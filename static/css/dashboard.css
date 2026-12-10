@@ -6022,7 +6022,11 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .fgt-adv-md { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 12px; align-items: start; }
 .fgt-adv-list, .fgt-adv-detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-border-radius); }
 .fgt-adv-list { overflow: hidden; }
-.fgt-adv-detail { padding: 14px 16px; position: sticky; top: 12px; min-width: 0; }
+/* Detail scrolls on its own: a sticky panel taller than the viewport kept its
+   bottom (the remediation CLI) out of reach until the list ended. 68px clears
+   the sticky topbar, as .settings-nav does. */
+.fgt-adv-detail { padding: 14px 16px; position: sticky; top: 68px; min-width: 0;
+  max-height: calc(100vh - 80px); overflow-y: auto; }
 .fgt-adv-empty { color: var(--text-muted); font-size: 13px; }
 .fgt-adv-grp { border-bottom: 1px solid var(--border); }
 .fgt-adv-grp:last-child { border-bottom: 0; }
@@ -6106,7 +6110,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 
 @media (max-width: 1000px) {
   .fgt-adv-md { grid-template-columns: minmax(0, 1fr); }
-  .fgt-adv-detail { position: static; }
+  .fgt-adv-detail { position: static; max-height: none; overflow-y: visible; }
 }
 @media (max-width: 600px) {
   .fgt-adv-flow { grid-template-columns: minmax(0, 1fr); }
