@@ -4,7 +4,8 @@
 """IP investigation, phase C: the customer report (.docx).
 
 Renders only what the client sends back (phase A and, if run, phase B
-results): nothing is queried here. Written for the customer's IT manager, so
+results, plus the device output pasted in phase E2, parsed again here):
+nothing is queried here. Written for the customer's IT manager, so
 every sentence is deterministic and worded as exposure or observed fact,
 never as a verdict ("compromised", "clean").
 """
@@ -21,6 +22,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Pt, RGBColor
 from docx.styles.style import ParagraphStyle
 
+from services import ip_evidence
 from services.ip_checklist import build_checklist
 from services.ip_investigation import book_name, parse_book
 from services.netsec_audit.docx_export import _set_cell_background
@@ -208,6 +210,8 @@ _TXT: Dict[str, tuple] = {
     "presence_no": ("nessuna voce ARP sui FortiGate interrogati",
                     "no ARP entry on the FortiGates queried"),
     "presence_unknown": ("non verificata", "not checked"),
+    "presence_no_pasted": ("nessuna voce ARP nell'output incollato da {fw}",
+                           "no ARP entry in the output pasted from {fw}"),
     "directions_h": ("Esposizione per direzione", "Exposure by direction"),
     "directions_intro": ("Per ogni direzione: cosa consentono le policy del backup, cosa bloccano "
                          "(protezioni presenti), se le policy che consentono registrano il traffico "
@@ -286,6 +290,17 @@ _TXT: Dict[str, tuple] = {
                    "richiesta: fonte, data e ora, indirizzi coinvolti.",
                    "Please share the details of the alert or report that originated the request: "
                    "source, date and time, addresses involved."),
+    "pasted_count": ("Verifiche sul dispositivo ({checks}): {n}.", "Device checks ({checks}): {n}."),
+    # Phase E2: checklist output pasted back.
+    "ran_h": ("Verifiche eseguite sul dispositivo", "Checks run on the device"),
+    "ran_intro": ("Output dei comandi di verifica incollato dal tecnico. SentinelNet lo rilegge alla "
+                  "generazione del report: righe riconosciute e osservazioni derivano da quell'output.",
+                  "Output of the verification commands pasted by the engineer. SentinelNet reads it "
+                  "again when the report is generated: recognised rows and observations derive from "
+                  "that output."),
+    "ran_when": ("Incollato il {ts}. {understood}", "Pasted on {ts}. {understood}"),
+    "ran_more": ("Altre {n} righe non riportate.", "{n} more rows not shown."),
+    "pasted_src": ("output incollato", "pasted output"),
     # Phase E1: commands to run on the device.
     "chk_h": ("Verifiche da eseguire sul dispositivo", "Checks to run on the device"),
     "chk_intro": ("Comandi di sola lettura che chiudono i limiti di questa analisi, generati da ciò che "
@@ -848,6 +863,7 @@ def _fmt_ts(ts: Optional[float]) -> str:
 def render(req: Dict[str, Any]) -> bytes:
     en = req.get("lang") == "en"
     i = 1 if en else 0
+    lang = "en" if en else "it"
 
     def t(key: str, **kw: Any) -> str:
         return _TXT[key][i].format_map(_Fmt(kw)) if kw else _TXT[key][i]
@@ -879,7 +895,8 @@ def render(req: Dict[str, Any]) -> bytes:
 
     def finding_text(f: Dict[str, Any]) -> str:
         pair = _FINDING.get(f["id"])
-        return pair[i].format_map(_Fmt(f.get("params") or {})) if pair else f["id"]
+        text = pair[i].format_map(_Fmt(f.get("params") or {})) if pair else f["id"]
+        return text + (f" ({t('pasted_src')})" if f.get("source") == "pasted" else "")
 
     def summary(ip: str, findings: List[Dict[str, Any]]) -> str:
         act = act_by_ip.get(ip)
@@ -890,6 +907,10 @@ def render(req: Dict[str, Any]) -> bytes:
         else:
             fs = act["findings"]
             parts = [t("act_count", n=count_text(len(fs), sum(f["severity"] == "high" for f in fs)))]
+        ps = pasted_findings.get(ip) or []
+        if ran.get(ip):
+            parts.append(t("pasted_count", checks=len(ran[ip]),
+                           n=count_text(len(ps), sum(f["severity"] == "high" for f in ps))))
         fired = [f for f in findings if f["status"] == "fired" and f["id"] != "same_segment_invisible"]
         parts.append(t("exp_count", n=count_text(len(fired), sum(f["severity"] == "high" for f in fired))))
         not_eval = sum(f["status"] == "not_evaluated" for f in findings)
@@ -978,14 +999,24 @@ def render(req: Dict[str, Any]) -> bytes:
     def yes_no(v: Optional[bool]) -> str:
         return t("not_evaluated").lower() if v is None else t("yes") if v else t("no")
 
-    def presence(act: Optional[Dict[str, Any]]) -> str:
+    def presence(act: Optional[Dict[str, Any]], ip: str) -> str:
         fws = (act or {}).get("firewalls") or []
         hits = [fw for fw in fws if fw.get("arp")]
         if hits:
-            return "; ".join(t("presence_yes", mac=fw["arp"].get("mac") or "-",
-                               intf=fw["arp"].get("interface") or "-", fw=fw_label(fw["device_ip"]))
-                             for fw in hits)
-        return t("presence_no") if any(fw.get("arp_read") for fw in fws) else t("presence_unknown")
+            out = "; ".join(t("presence_yes", mac=fw["arp"].get("mac") or "-",
+                              intf=fw["arp"].get("interface") or "-", fw=fw_label(fw["device_ip"]))
+                            for fw in hits)
+        else:
+            out = t("presence_no") if any(fw.get("arp_read") for fw in fws) else t("presence_unknown")
+        # A pasted ARP table is newer than phase B: shown next to it, marked by source.
+        for e, _item, parsed in ran.get(ip) or []:
+            arp = parsed.get("arp")
+            if arp is None:
+                continue
+            fw = fw_label(e["firewall"])
+            out += "; " + (t("presence_yes", mac=arp["mac"], intf=arp["interface"] or "-", fw=fw)
+                           + f" ({t('pasted_src')})" if arp["present"] else t("presence_no_pasted", fw=fw))
+        return out
 
     def peers_text(g: Dict[str, Any]) -> str:
         return "; ".join(f"{p['target']}: {p['ports']}" for p in g.get("peers") or [])
@@ -1072,6 +1103,27 @@ def render(req: Dict[str, Any]) -> bytes:
 
     results = exposure["results"]
     computed = _fmt_ts(req.get("computed_at"))
+    checklists = {r["ip"]: build_checklist(r, act_by_ip.get(r["ip"])) for r in results}
+
+    # Phase E2: every pasted output parsed again here; a paste that no longer
+    # matches the results it claims to belong to is refused (EvidenceError -> 422).
+    exp_fws = {fw["device_ip"]: fw for fw in exposure.get("firewalls", [])}
+    ran: Dict[str, List[tuple]] = {}
+    pasted_findings: Dict[str, List[Dict[str, Any]]] = {}
+    for e in req.get("evidence") or []:
+        fw = exp_fws.get(e["firewall"])
+        if e["ip"] not in checklists or fw is None or fw.get("config_type") not in ("fortios", "panos"):
+            raise ip_evidence.EvidenceError(
+                f"Pasted output for {e['ip']} on {e['firewall']} does not belong to these results.")
+        group = next((g for g in checklists[e["ip"]] if g["firewall"] == e["firewall"]), {})
+        item = next((x for x in [*group.get("items", []), *(group.get("hunt") or {}).get("internet", []),
+                                 *(group.get("hunt") or {}).get("internal", [])] if x["id"] == e["item"]), None)
+        parsed = ip_evidence.parse(e["kind"], fw["config_type"], e["text"], e["ip"],
+                                   probe=(item or {}).get("probe"), policies=(item or {}).get("policies"),
+                                   book=fw.get("address_book") or [], firewall=e["firewall"],
+                                   hostname=fw.get("hostname") or e["firewall"])
+        ran.setdefault(e["ip"], []).append((e, item, parsed))
+        pasted_findings.setdefault(e["ip"], []).extend(parsed["findings"])
 
     # 1. First page: question, scope, method, sources, summary.
     doc.add_heading(f"SentinelNet  |  {t('title')}", level=0)
@@ -1132,7 +1184,7 @@ def render(req: Dict[str, Any]) -> bytes:
         idn = r.get("identity") or {}
         _table(doc, [t("mac"), t("arp_source"), t("last_seen"), t("presence")],
                [[idn.get("mac") or t("not_resolved"), idn.get("arp_source") or "-",
-                 idn.get("last_seen") or "-", presence(act)]])
+                 idn.get("last_seen") or "-", presence(act, ip)]])
         placed = [fw for fw in r["firewalls"] if fw.get("placement") in ("gateway", "transit")]
         if placed:
             doc.add_paragraph()
@@ -1145,12 +1197,12 @@ def render(req: Dict[str, Any]) -> bytes:
                     for fw in placed])
 
         doc.add_heading(t("activity_h"), level=2)
+        fs = (act["findings"] if act else []) + (pasted_findings.get(ip) or [])
         if act is None:
             doc.add_paragraph(t("activity_not_run"))
-        elif not act["findings"]:
+        elif not fs:
             doc.add_paragraph(t("no_findings"))
-        else:
-            fs = act["findings"]
+        if fs:
             sev_table([t("severity"), "#", t("finding"), t("firewall")],
                       [[sev(f["severity"]), n, finding_text(f), fw_label(f.get("firewall") or "")]
                        for n, f in enumerate(fs, 1)], [f["severity"] for f in fs])
@@ -1162,6 +1214,21 @@ def render(req: Dict[str, Any]) -> bytes:
                     doc.add_paragraph(t("evidence_more", shown=EVIDENCE_INLINE, n=len(ev))
                                       ).runs[0].font.color.rgb = C_SLATE
             explain(fs)
+
+        if ran.get(ip):
+            doc.add_heading(t("ran_h"), level=2)
+            doc.add_paragraph(t("ran_intro"))
+            for e, item, parsed in ran[ip]:
+                title = item["title"][lang] if item else parsed["format"]
+                label(f"{title}  ·  {fw_label(e['firewall'])}")
+                doc.add_paragraph(t("ran_when", ts=_fmt_ts(e["pasted_at"]), understood=parsed["understood"][lang]))
+                for ins in parsed["insights"]:
+                    doc.add_paragraph(ins["text"][lang], style="List Bullet")
+                table = parsed["table"][lang]
+                if table["rows"]:
+                    _table(doc, table["head"], table["rows"])
+                if parsed["more"]:
+                    doc.add_paragraph(t("ran_more", n=parsed["more"])).runs[0].font.color.rgb = C_SLATE
 
         doc.add_heading(t("exposure_h"), level=2)
         fired = [f for f in r["findings"] if f["status"] == "fired" and f["id"] != "same_segment_invisible"]
@@ -1205,7 +1272,11 @@ def render(req: Dict[str, Any]) -> bytes:
     def act_limit(r: Dict[str, Any], ids: tuple) -> bool:
         return any(lim["id"] in ids for lim in (act_by_ip.get(r["ip"]) or {}).get("limits") or [])
 
-    for key, ips in (("need_present", ips_with(lambda r: act_limit(r, ("not_present_now",)))),
+    def pasted_present(r: Dict[str, Any]) -> bool:
+        return any((parsed.get("arp") or {}).get("present") for _e, _i, parsed in ran.get(r["ip"]) or [])
+
+    for key, ips in (("need_present", ips_with(lambda r: act_limit(r, ("not_present_now",))
+                                               and not pasted_present(r))),
                      ("need_window", ips_with(lambda r: act_limit(r, ("logs_truncated", "memory_logs")))),
                      ("need_published", ips_with(lambda r: any(
                          f["id"].startswith("published") and f["status"] == "fired"
@@ -1220,8 +1291,6 @@ def render(req: Dict[str, Any]) -> bytes:
     sect.page_width, sect.page_height = sect.page_height, sect.page_width
     doc.add_heading(t("appendix_h"), level=1)
     doc.add_paragraph(t("appendix_intro"))
-
-    lang = "en" if en else "it"
 
     def group_label(g: Dict[str, Any]) -> str:
         if g["vendor"] == "switch":
@@ -1320,7 +1389,7 @@ def render(req: Dict[str, Any]) -> bytes:
                 doc.add_paragraph(t(klass)).runs[0].italic = True
                 _table(doc, [t("source") if klass in ("internal_in", "vpn_in") else t("target")] + cols, rows)
         act = act_by_ip.get(r["ip"])
-        fs = (act or {}).get("findings") or []
+        fs = ((act or {}).get("findings") or []) + (pasted_findings.get(r["ip"]) or [])
         ev = evidence_rows(fs)
         if len(ev) > EVIDENCE_INLINE:
             doc.add_heading(f"{t('evidence_all_h')} - {t('activity_h')}", level=3)
@@ -1341,7 +1410,7 @@ def render(req: Dict[str, Any]) -> bytes:
                      t("scope_internet") if d.get("internet") else t("scope_internal")]
                     for d in dests])
 
-        checklist = build_checklist(r, act)
+        checklist = checklists[r["ip"]]
         if checklist:
             doc.add_heading(f"{t('chk_h')} - {r['ip']}", level=3)
             doc.add_paragraph(t("chk_intro"))

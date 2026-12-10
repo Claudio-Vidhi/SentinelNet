@@ -2,8 +2,9 @@
 # Copyright 2026 Claudio Vidhi
 # SPDX-License-Identifier: AGPL-3.0-only
 """Router IP investigation: exposure of up to 10 IPs from the tenant's firewall
-backups (phase A), their observed activity from the FortiGate API (phase B)
-and the customer report rendered from both (phase C).
+backups (phase A), their observed activity from the FortiGate API (phase B),
+the customer report rendered from both (phase C) and the output of the device
+checklist pasted back and parsed into evidence (phase E2).
 
 HTTP only: validation, tenant scope and backup loading. The analysis lives in
 services/ip_investigation.py and services/ip_activity.py.
@@ -24,6 +25,7 @@ from routers.deps import (assert_device_allowed, assert_group_allowed, devices_i
 from routers.policy_test import _load_device_backup_detail, _parse_environment
 from services import fortigate_service
 from services import ip_activity as ipa
+from services import ip_evidence as iev
 from services import ip_investigation as ipi
 from services import ip_investigation_report as ipr
 from services.client_diagnosis import _is_agent_probe
@@ -349,12 +351,50 @@ class ActivityRequest(InvestigationRequest):
     exposure: Optional[RptExposure] = None
 
 
+EvidenceKind = Literal["arp", "sessions", "lookup", "hits", "logs"]
+PastedText = Annotated[str, StringConstraints(max_length=iev.TEXT_CAP)]
+MAX_PASTED = 40   # pasted outputs carried by one report
+
+
+class EvProbe(BaseModel):
+    src: S64 = ""
+    dst: S64 = ""
+    proto: S64 = ""
+    port: Optional[int] = None
+    verdict: S64 = ""
+    policy_id: Optional[S255] = None
+
+
+class EvidenceRequest(BaseModel):
+    tenant: str = Field("", max_length=120)
+    ip: IPv4Str
+    firewall: IPv4Str
+    kind: EvidenceKind
+    text: PastedText
+    # From the checklist item: the phase A verdict (lookup) and the cited policies (hits).
+    probe: Optional[EvProbe] = None
+    policies: List[S255] = Field(default_factory=list, max_length=20)
+    # Phase D address book of the firewall, to name the addresses.
+    address_book: List[RptBookEntry] = Field(default_factory=list, max_length=ipi.BOOK_CAP)
+
+
+class RptPasted(BaseModel):
+    ip: IPv4Str
+    firewall: IPv4Str
+    item: S64
+    kind: EvidenceKind
+    text: PastedText
+    pasted_at: float
+
+
 class ReportRequest(BaseModel):
     lang: Literal["it", "en"] = "it"
     tenant: str = Field("", max_length=120)
     computed_at: float
     exposure: RptExposure
     activity: Optional[RptActivity] = None
+    # Phase E2: raw pasted outputs; the renderer parses them again (insights are never trusted).
+    evidence: List[RptPasted] = Field(default_factory=list, max_length=MAX_PASTED)
 
 
 def _tenant(raw: str) -> str:
@@ -465,6 +505,31 @@ def ip_activity(req: ActivityRequest, current_user=Depends(get_current_user)):
     return dict(out, excluded=[e for e in excluded if e["device_ip"] in fgt_ips])
 
 
+_EV_VENDOR = {"fortinet": "fortios", "fortigate": "fortios", "paloalto": "panos", "panos": "panos"}
+
+
+@router.post("/api/ip-investigation/evidence")
+def ip_investigation_evidence(req: EvidenceRequest, current_user=Depends(get_current_user)):
+    """One checklist output pasted back, parsed into evidence. Stateless: nothing
+    is stored or logged (pasted output is customer data)."""
+    tenant = _tenant(req.tenant)
+    devices, _tenants = _scope(tenant, current_user)
+    assert_device_allowed(current_user, req.firewall, tenant or None)
+    dev = next((d for d in ipi.firewall_devices(devices) if d["IP"] == req.firewall), None)
+    if dev is None:
+        raise HTTPException(status_code=403, detail=f"{req.firewall} is not a firewall of the selected tenant.")
+    vendor = _EV_VENDOR.get((dev.get("Vendor") or "").lower())
+    if vendor is None:
+        raise HTTPException(status_code=422, detail="Pasted output is parsed for FortiOS and PAN-OS only.")
+    try:
+        return iev.parse(req.kind, vendor, req.text, req.ip,
+                         probe=req.probe.model_dump() if req.probe else None, policies=req.policies,
+                         book=[e.model_dump() for e in req.address_book],
+                         firewall=req.firewall, hostname=dev.get("Hostname") or req.firewall)
+    except iev.EvidenceError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
 @router.post("/api/ip-investigation/report")
 def ip_investigation_report(req: ReportRequest, current_user=Depends(get_current_user)):
     """Customer .docx from results the client already holds: render only, no re-run."""
@@ -472,6 +537,10 @@ def ip_investigation_report(req: ReportRequest, current_user=Depends(get_current
     if tenant and tenant.lower() != "all":
         assert_group_allowed(current_user, tenant)
     stamp = time.strftime("%Y%m%d-%H%M")
-    return Response(content=ipr.render(req.model_dump(mode="json", by_alias=True)),
+    try:
+        content = ipr.render(req.model_dump(mode="json", by_alias=True))
+    except iev.EvidenceError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return Response(content=content,
                     media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     headers={"Content-Disposition": f'attachment; filename="ip-investigation-{stamp}.docx"'})

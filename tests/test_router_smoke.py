@@ -40,6 +40,7 @@ SMOKE_ENDPOINTS = [
     ("post", "/api/ip-investigation", {"ips": ["192.0.2.10"]}),
     ("post", "/api/ip-investigation/activity", {"ips": ["192.0.2.10"], "window": "nope"}),
     ("post", "/api/ip-investigation/report", {"computed_at": 0}),
+    ("post", "/api/ip-investigation/evidence", {"ip": "192.0.2.10", "kind": "nope"}),
     ("get", "/api/ip-investigation/firewalls?tenant=nope", None),
     ("get", "/api/cloud-backup/settings", None),
     ("get", "/api/cloud-backup/status", None),

@@ -456,6 +456,9 @@ class TestFullParity(unittest.TestCase):
                     "RptArp", "RptActPeer", "RptActDirection",
                     # Phase E1: internal networks named by the device checklist.
                     "RptNet",
+                    # Phase E2: POST /api/ip-investigation/evidence (same prefix) and
+                    # the raw pasted outputs carried by the report body.
+                    "EvidenceRequest", "EvProbe", "RptPasted",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

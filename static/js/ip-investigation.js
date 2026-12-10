@@ -9,6 +9,8 @@
 // published services, protections, current ARP presence, object names.
 // Phase E1: per IP, the commands to run on the device (gap checks + hunt),
 // built server-side in both languages and refreshed after phase B.
+// Phase E2: under each item with a parser, its output pasted back and parsed
+// server-side into evidence; kept in the page only and sent with the report.
 
 (function () {
     // Literal tr() calls: a key built at runtime escapes the i18n coverage check.
@@ -120,6 +122,19 @@
     let ipiExposureAt = 0;
     /** @type {any} */
     let ipiLastActivity = null;
+    // Phase E2: parsed pastes by `${ip}|${firewall}|${item id}`, and the checklist
+    // items they belong to (probe, policies). Never stored: pasted output is customer data.
+    /** @type {Map<string, any>} */
+    const ipiEvidence = new Map();
+    /** @type {Map<string, any>} */
+    const ipiChkItems = new Map();
+    const MAX_PASTED = 40;  // ReportRequest.evidence cap
+    let ipiPasteSeq = 0;
+
+    function clearEvidence() {
+        ipiEvidence.clear();
+        ipiChkItems.clear();
+    }
 
     function setReportEnabled() {
         const btn = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnIpiReport'));
@@ -313,6 +328,7 @@
                 ipiLastActivity = null;  // activity of other IPs does not belong in this report
             }
             ipiLastExposure = data;
+            clearEvidence();  // pastes belong to the run they were checked against
             bookCache.clear();
             ipiExposureAt = Date.now() / 1000;
             setReportEnabled();
@@ -359,7 +375,7 @@
             <h4>${escapeHtml(tr('ipiFindings'))}</h4>
             <div style="display:flex; flex-direction:column; gap:8px;">${findings}</div>
             ${limits ? `<h4>${escapeHtml(tr('ipiLimits'))}</h4><ul>${limits}</ul>` : ''}
-            <div class="ipi-chk" data-ipi-chk="${escapeHtml(r.ip)}">${renderChecklist(r.checklist || [])}</div>
+            <div class="ipi-chk" data-ipi-chk="${escapeHtml(r.ip)}">${renderChecklist(r.checklist || [], r.ip)}</div>
         </div>`;
     }
 
@@ -374,23 +390,100 @@
                 aria-label="${escapeHtml(tr('ipiChkCopyLabel', { title }))}"><i class="fa-regular fa-copy" aria-hidden="true"></i> ${escapeHtml(tr('ipiChkCopy'))}</button></div>`;
     }
 
-    function renderCheckItem(it) {
+    /** One insight: a lamp by geometry (ok filled, warn half-filled), info without one. */
+    function renderInsight(x) {
+        const lamp = x.level === 'ok' ? '<span class="cls-iso ok" aria-hidden="true"></span>'
+            : x.level === 'warn' ? '<span class="cls-iso warn" aria-hidden="true"></span>' : '';
+        return `<li class="ipi-ins is-${escapeHtml(x.level)}" data-insight="${escapeHtml(x.id)}">${lamp}<span>${escapeHtml(inLang(x.text))}</span></li>`;
+    }
+
+    function renderParsed(d) {
+        const tbl = (d.table || {})[currentLang] || (d.table || {}).en || { head: [], rows: [] };
+        const table = tbl.rows.length
+            ? `<div class="ipi-scroll"><table class="rt-cand" data-no-colpicker><thead><tr>${
+                tbl.head.map(h => `<th scope="col" data-no-sort="1">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${
+                tbl.rows.map(r => `<tr>${r.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+            : '';
+        return `<div class="ipi-paste-res"><p class="ipi-paste-ok">${escapeHtml(inLang(d.understood))}</p>
+            <ul class="ipi-ins-list">${(d.insights || []).map(renderInsight).join('')}</ul>
+            ${(d.findings || []).map(renderActFinding).join('')}${table}
+            ${d.more ? `<p class="form-hint">${escapeHtml(tr('ipiPasteMore', { n: d.more }))}</p>` : ''}</div>`;
+    }
+
+    function pasteBlock(key, title) {
+        const id = `ipiPaste${++ipiPasteSeq}`;
+        const ev = ipiEvidence.get(key);
+        return `<details class="ipi-paste"${ev ? ' open' : ''}><summary>${escapeHtml(tr('ipiPasteSummary'))}</summary>
+            <label for="${id}" class="ipi-legend">${escapeHtml(tr('ipiPasteLabel', { title }))}</label>
+            <textarea id="${id}" class="ipi-paste-text" rows="6" spellcheck="false">${escapeHtml(ev ? ev.text : '')}</textarea>
+            <div class="ipi-actions"><button type="button" class="btn btn-secondary btn-small" data-action="ipi-parse"
+                data-key="${escapeHtml(key)}">${escapeHtml(tr('ipiPasteRun'))}</button>
+                <span class="form-hint">${escapeHtml(tr('ipiPasteHint'))}</span></div>
+            <div class="ipi-paste-out" aria-live="polite">${ev ? renderParsed(ev.result) : ''}</div></details>`;
+    }
+
+    async function parsePasted(btn) {
+        const key = btn.dataset.key || '';
+        const it = ipiChkItems.get(key);
+        const box = btn.closest('.ipi-paste');
+        const ta = box ? box.querySelector('textarea') : null;
+        const out = box ? box.querySelector('.ipi-paste-out') : null;
+        if (!it || !(ta instanceof HTMLTextAreaElement) || !(out instanceof HTMLElement)) return;
+        const [ip, firewall] = key.split('|');
+        const msg = text => { out.innerHTML = `<p class="form-hint">${escapeHtml(text)}</p>`; };
+        if (!ta.value.trim()) return msg(tr('ipiPasteEmpty'));
+        if (!ipiEvidence.has(key) && ipiEvidence.size >= MAX_PASTED) return msg(tr('ipiPasteLimit', { n: MAX_PASTED }));
+        const fw = ((ipiLastExposure || {}).firewalls || []).find(f => f.device_ip === firewall) || {};
+        btn.disabled = true;
+        msg(tr('ipiPasteRunning'));
+        try {
+            const res = await apiFetch('/api/ip-investigation/evidence', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tenant: ipiTenant, ip, firewall, kind: it.parse, text: ta.value,
+                    probe: it.probe || null, policies: it.policies || [], address_book: fw.address_book || [] }),
+            });
+            const data = res ? await res.json().catch(() => ({})) : {};
+            if (!res || !res.ok) {
+                ipiEvidence.delete(key);
+                const detail = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join('; ')
+                    : (data.detail || tr('ipiErrGeneric'));
+                return msg(`${tr('ipiPasteFailed')} ${detail}`);
+            }
+            ipiEvidence.set(key, { ip, firewall, item: it.id, kind: it.parse, text: ta.value,
+                pasted_at: Date.now() / 1000, result: data });
+            out.innerHTML = renderParsed(data);
+        } catch (e) {
+            msg(tr('ipiErrGeneric'));
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function renderCheckItem(it, ip, fw) {
         const active = it.kind === 'active';
         const title = inLang(it.title);
+        let paste = '';
+        if (it.parse && fw) {
+            const key = `${ip}|${fw}|${it.id}`;
+            ipiChkItems.set(key, it);
+            paste = pasteBlock(key, title);
+        }
         // State by geometry and text: a half-filled isolator marks the active items.
         const kind = active
             ? `<span class="ipi-chk-kind is-active"><span class="cls-iso warn" aria-hidden="true"></span>${escapeHtml(tr('ipiChkActive'))}</span>`
             : `<span class="ipi-chk-kind">${escapeHtml(tr('ipiChkReadOnly'))}</span>`;
-        return `<li class="ipi-chk-item${active ? ' is-active' : ''}">
+        return `<li class="ipi-chk-item${active ? ' is-active' : ''}" data-refs="${escapeHtml((it.refs || []).join(' '))}">
             <div class="ipi-chk-head"><span class="ipi-chk-title">${escapeHtml(title)}</span>${kind}</div>
             <p class="ipi-chk-why">${escapeHtml(inLang(it.why))}</p>
             ${it.note ? `<p class="form-hint">${escapeHtml(inLang(it.note))}</p>` : ''}
             ${(it.commands || []).length ? cmdBlock(it.commands, title) : ''}
             ${(it.stop || []).length ? `<div class="ipi-legend">${escapeHtml(tr('ipiChkStop'))}</div>${cmdBlock(it.stop, `${title} · ${tr('ipiChkStop')}`)}` : ''}
+            ${paste}
         </li>`;
     }
 
-    function renderChecklist(groups) {
+    function renderChecklist(groups, ip) {
         if (!groups.length) return '';
         const body = groups.map(g => {
             const scope = g.vdom ? ` · VDOM ${g.vdom}` : g.vsys ? ` · vsys ${g.vsys}` : '';
@@ -398,9 +491,9 @@
             const hunt = g.hunt || {};
             const huntItems = (hunt.internet || []).length + (hunt.internal || []).length;
             const sub = (key, label) => (hunt[key] || []).length
-                ? `<div class="ipi-legend">${escapeHtml(label)}</div><ul class="ipi-chk-list">${hunt[key].map(renderCheckItem).join('')}</ul>` : '';
+                ? `<div class="ipi-legend">${escapeHtml(label)}</div><ul class="ipi-chk-list">${hunt[key].map(it => renderCheckItem(it, ip, g.firewall)).join('')}</ul>` : '';
             return `<section class="ipi-chk-fw"><h5>${escapeHtml(head)}</h5>
-                <ul class="ipi-chk-list">${(g.items || []).map(renderCheckItem).join('')}</ul>
+                <ul class="ipi-chk-list">${(g.items || []).map(it => renderCheckItem(it, ip, g.firewall)).join('')}</ul>
                 ${huntItems ? `<details class="ipi-hunt"><summary>${escapeHtml(tr('ipiHuntH'))} (${huntItems})</summary>
                     ${sub('internet', tr('ipiHuntInternet'))}${sub('internal', tr('ipiHuntInternal'))}</details>` : ''}
             </section>`;
@@ -416,7 +509,7 @@
             if (!r.checklist) return;
             const box = Array.from(document.querySelectorAll('#ipiResults [data-ipi-chk]'))
                 .find(el => el instanceof HTMLElement && el.dataset.ipiChk === r.ip);
-            if (box) box.innerHTML = renderChecklist(r.checklist);
+            if (box) box.innerHTML = renderChecklist(r.checklist, r.ip);
             const exp = ((ipiLastExposure || {}).results || []).find(x => x.ip === r.ip);
             if (exp) exp.checklist = r.checklist;
         });
@@ -724,6 +817,9 @@
                     computed_at: ipiExposureAt,
                     exposure: ipiLastExposure,
                     activity: ipiLastActivity,
+                    // Raw pasted texts only: the server parses them again.
+                    evidence: [...ipiEvidence.values()].map(e => ({ ip: e.ip, firewall: e.firewall, item: e.item,
+                        kind: e.kind, text: e.text, pasted_at: e.pasted_at })),
                 }),
             });
             if (!res || !res.ok) throw new Error(res ? String(res.status) : '');
@@ -769,6 +865,8 @@
         if (btn instanceof HTMLElement) openTrace(btn);
         const copy = t instanceof Element ? t.closest('[data-action="ipi-copy"]') : null;
         if (copy instanceof HTMLElement) copyCommands(copy);
+        const parse = t instanceof Element ? t.closest('[data-action="ipi-parse"]') : null;
+        if (parse instanceof HTMLButtonElement) parsePasted(parse);
     });
     // Results belong to the tenant they were computed for.
     window.addEventListener('globalTenantChanged', () => {
@@ -779,6 +877,7 @@
         ipiExposure = {};
         ipiLastExposure = null;
         ipiLastActivity = null;
+        clearEvidence();
         setReportEnabled();
         loadIpiDevices();
     });

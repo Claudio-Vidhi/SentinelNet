@@ -6184,3 +6184,18 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .ipi-hunt { margin-top: 8px; }
 .ipi-hunt > summary { font-weight: 600; color: var(--text); cursor: pointer; }
 .ipi-hunt .ipi-legend { margin-top: 10px; }
+/* Pasted output (phase E2): a collapsed field under its item, the reading below it. */
+.ipi-paste { margin-top: 6px; }
+.ipi-paste > summary { font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; }
+.ipi-paste > label { display: block; margin: 10px 0 4px; }
+.ipi-paste-text { font-family: var(--font-code); font-size: 12px; line-height: 1.5; white-space: pre;
+  overflow-x: auto; resize: vertical; }
+.ipi-paste .ipi-actions { margin-top: 8px; }
+.ipi-paste-res { margin-top: 12px; padding-top: 10px; border-top: var(--seam) solid var(--border); }
+.ipi-paste-ok { margin: 0 0 6px; font-weight: 600; color: var(--text); }
+.ipi-ins-list { list-style: none; margin: 0 0 8px; padding: 0; max-width: 75ch; }
+.ipi-ins { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; padding: 2px 0; }
+.ipi-ins > .cls-iso { margin-top: 5px; }
+.ipi-ins > span:last-child { grid-column: 2; }
+.ipi-ins .cls-iso.ok { border-color: var(--lamp-up-ink); background-color: var(--lamp-up-ink); }
+.ipi-paste-res .pt-finding-card { margin: 8px 0; }

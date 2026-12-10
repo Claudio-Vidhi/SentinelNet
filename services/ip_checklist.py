@@ -34,10 +34,10 @@ CAT_TRAFFIC, CAT_VIRUS, CAT_WEB, CAT_IPS, CAT_ANOMALY, CAT_APP, CAT_DNS = 0, 2, 
 _T: Dict[str, Tuple[str, str]] = {
     # Gap-driven checks.
     "arp_t": ("Presenza in rete (ARP)", "Presence on the network (ARP)"),
-    "arp_w_absent": ("Nessun FortiGate interrogato ha ora una voce ARP per {ip} (not_present_now): "
-                     "confermare sul firewall che ne è il gateway.",
-                     "No FortiGate queried has an ARP entry for {ip} now (not_present_now): confirm "
-                     "on the firewall that is its gateway."),
+    "arp_w_absent": ("Nessun FortiGate interrogato ha ora una voce ARP per {ip}: confermare sul "
+                     "firewall che ne è il gateway.",
+                     "No FortiGate queried has an ARP entry for {ip} now: confirm on the firewall that "
+                     "is its gateway."),
     "arp_w_unread": ("Presenza attuale di {ip} non verificata: tabella ARP non letta ({why}).",
                      "Current presence of {ip} not checked: ARP table not read ({why})."),
     "ping_t": ("Ping dall'interfaccia del firewall", "Ping from the firewall interface"),
@@ -77,17 +77,19 @@ _T: Dict[str, Tuple[str, str]] = {
                        "Probe flow undetermined offline (policy {pid}): the firewall states which "
                        "policy really decides it."),
     "look_w_high": ("Policy {pid} consente questo flusso ed è citata dal rilievo ad alta gravità "
-                    "{fid}: confermare sul firewall che sia lei a deciderlo.",
-                    "Policy {pid} allows this flow and is cited by the high-severity finding {fid}: "
+                    "{finding}: confermare sul firewall che sia lei a deciderlo.",
+                    "Policy {pid} allows this flow and is cited by the high-severity finding {finding}: "
                     "confirm on the firewall that it is the one deciding it."),
-    "look_n": ("Policy lookup via REST API (stessa funzione di Policy Lookup nella GUI); non genera "
-               "traffico.",
-               "Policy lookup through the REST API (same function as Policy Lookup in the GUI); it "
-               "generates no traffic."),
+    "look_n": ("Policy lookup via REST API; non genera traffico. Nella GUI la stessa funzione è in "
+               "Policy & Objects → Firewall Policy → Policy Lookup. Per incollare qui il risultato "
+               "serve la risposta JSON della chiamata REST.",
+               "Policy lookup through the REST API; it generates no traffic. In the GUI the same "
+               "function is under Policy & Objects → Firewall Policy → Policy Lookup. To paste the "
+               "result here, use the JSON answer of the REST call."),
     "hits_t": ("Contatori di utilizzo delle policy", "Policy hit counters"),
-    "hits_w": ("Policy che consentono il traffico di {ip}, citate dai rilievi {fids}: {pids}. Hit "
+    "hits_w": ("Policy che consentono il traffico di {ip}, citate dai rilievi {findings}: {pids}. Hit "
                "count e ultimo utilizzo dicono se sono in uso.",
-               "Policies allowing {ip}'s traffic, cited by findings {fids}: {pids}. Hit count and "
+               "Policies allowing {ip}'s traffic, cited by findings {findings}: {pids}. Hit count and "
                "last use tell whether they are in use."),
     "logs_t": ("Log sul dispositivo", "Logs on the device"),
     "logs_w": ("Attività da verificare sul dispositivo: {why}. I log locali di {ip}, come origine e "
@@ -95,24 +97,24 @@ _T: Dict[str, Tuple[str, str]] = {
                "Activity to check on the device: {why}. The local logs of {ip}, as source and as "
                "destination."),
     "trace_t": ("Traccia del flusso (debug flow)", "Flow trace (debug flow)"),
-    "trace_w": ("Il traffico di {ip} è consentito senza essere registrato (not_logged) dalle policy "
-                "{pids}: la traccia mostra il traffico che vi passa.",
-                "{ip}'s traffic is allowed without being logged (not_logged) by policy {pids}: the "
-                "trace shows the traffic going through it."),
+    "trace_w": ("Il traffico di {ip} è consentito senza essere registrato dalle policy {pids}: la "
+                "traccia mostra il traffico che vi passa.",
+                "{ip}'s traffic is allowed without being logged by policy {pids}: the trace shows the "
+                "traffic going through it."),
     "trace_n": ("Attivo: debug sul piano dati, impatto sulla CPU. Eseguirlo per poco tempo, si ferma "
                 "da solo dopo 20 pacchetti; fermarlo comunque con i comandi indicati.",
                 "Active: data-plane debug, CPU impact. Run it briefly; it stops by itself after 20 "
                 "packets; stop it anyway with the commands shown."),
     "vpn_t": ("Utenti VPN collegati", "Connected VPN users"),
-    "vpn_w": ("{ip} è raggiungibile dagli utenti SSL-VPN (inbound_vpn, policy {pids}): utenti "
-              "collegati ora e log degli eventi VPN.",
-              "{ip} is reachable by SSL-VPN users (inbound_vpn, policy {pids}): users connected now "
-              "and VPN event logs."),
+    "vpn_w": ("{ip} è raggiungibile dagli utenti SSL-VPN (policy {pids}): utenti collegati ora e log "
+              "degli eventi VPN.",
+              "{ip} is reachable by SSL-VPN users (policy {pids}): users connected now and VPN event "
+              "logs."),
     "sw_t": ("Sullo switch, non sul firewall", "On the switch, not the firewall"),
-    "sw_w": ("Il traffico nello stesso segmento non attraversa il firewall (same_segment_invisible): "
-             "MAC e porta di {ip} si leggono sullo switch di accesso. Esempi in sintassi Cisco.",
-             "Same-segment traffic never crosses the firewall (same_segment_invisible): MAC and port "
-             "of {ip} are read on the access switch. Cisco-style examples."),
+    "sw_w": ("Il traffico nello stesso segmento non attraversa il firewall: MAC e porta di {ip} si "
+             "leggono sullo switch di accesso. Esempi in sintassi Cisco.",
+             "Same-segment traffic never crosses the firewall: MAC and port of {ip} are read on the "
+             "access switch. Cisco-style examples."),
     # Why the logs were not (fully) read.
     "r_activity_not_run": ("attività non verificata", "activity not checked"),
     "r_not_queried": ("firewall non interrogato via API", "firewall not queried through the API"),
@@ -127,36 +129,36 @@ _T: Dict[str, Tuple[str, str]] = {
     "r_arp_unavailable": ("tabella ARP non leggibile", "ARP table unreadable"),
     # Suspicious activity hunt.
     "h_traffic_t": ("Traffico avviato da {ip}", "Traffic started by {ip}"),
-    "h_traffic_w": ("Molte destinazioni o porte distinte (activity_scan) e volumi alti verso una "
-                    "destinazione (activity_large_upload).",
-                    "Many distinct destinations or ports (activity_scan) and large volumes to one "
-                    "destination (activity_large_upload)."),
+    "h_traffic_w": ("Molte destinazioni o porte distinte ({t_activity_scan}) e volumi alti verso una "
+                    "destinazione ({t_activity_large_upload}).",
+                    "Many distinct destinations or ports ({t_activity_scan}) and large volumes to one "
+                    "destination ({t_activity_large_upload})."),
     "h_traffic_n": ("Contare dstip e dstport distinti; sommare sentbyte per dstip (oltre 500 MB verso "
                     "un indirizzo internet).",
                     "Count distinct dstip and dstport; sum sentbyte per dstip (over 500 MB to an "
                     "internet address)."),
     "h_denied_t": ("Connessioni negate", "Denied connections"),
-    "h_denied_w": ("Molte connessioni avviate da {ip} e negate (activity_denied).",
-                   "Many connections started by {ip} and denied (activity_denied)."),
+    "h_denied_w": ("Molte connessioni avviate da {ip} e negate ({t_activity_denied}).",
+                   "Many connections started by {ip} and denied ({t_activity_denied})."),
     "h_risky_t": ("Porte a rischio verso internet", "Risky ports to the internet"),
-    "h_risky_w": ("Traffico su 23, 25, 445, 3389 verso indirizzi internet (activity_risky_outbound).",
-                  "Traffic on 23, 25, 445, 3389 to internet addresses (activity_risky_outbound)."),
+    "h_risky_w": ("Traffico su 23, 25, 445, 3389 verso indirizzi internet ({t_activity_risky_outbound}).",
+                  "Traffic on 23, 25, 445, 3389 to internet addresses ({t_activity_risky_outbound})."),
     "h_dns_t": ("DNS verso resolver esterni", "DNS to external resolvers"),
-    "h_dns_w": ("Query DNS dirette verso resolver che non sono quelli aziendali (dns_any).",
-                "Direct DNS queries to resolvers that are not the company ones (dns_any)."),
+    "h_dns_w": ("Query DNS dirette verso resolver che non sono quelli aziendali ({t_dns_any}).",
+                "Direct DNS queries to resolvers that are not the company ones ({t_dns_any})."),
     "h_dns_n": ("Righe con dstip diverso dai resolver interni.",
                 "Rows whose dstip is not an internal resolver."),
     "h_sec_t": ("Eventi di sicurezza", "Security events"),
-    "h_sec_w": ("Eventi IPS, antivirus, filtro web e DNS, anomalie (activity_security_event).",
-                "IPS, antivirus, web and DNS filter, anomaly events (activity_security_event)."),
+    "h_sec_w": ("Eventi IPS, antivirus, filtro web e DNS, anomalie ({t_activity_security_event}).",
+                "IPS, antivirus, web and DNS filter, anomaly events ({t_activity_security_event})."),
     "h_anon_t": ("Proxy e anonimizzatori", "Proxies and anonymisers"),
-    "h_anon_w": ("Applicazioni proxy o di anonimizzazione (activity_anonymizer).",
-                 "Proxy or anonymising applications (activity_anonymizer)."),
+    "h_anon_w": ("Applicazioni proxy o di anonimizzazione ({t_activity_anonymizer}).",
+                 "Proxy or anonymising applications ({t_activity_anonymizer})."),
     "h_anon_n": ("Righe con categoria applicativa Proxy (tor, psiphon, ultrasurf...).",
                  "Rows with application category Proxy (tor, psiphon, ultrasurf...)."),
     "h_gui_t": ("Viste della GUI", "GUI views"),
-    "h_gui_w": ("Riepiloghi già pronti per {ip} (activity_security_event, activity_large_upload).",
-                "Ready-made summaries for {ip} (activity_security_event, activity_large_upload)."),
+    "h_gui_w": ("Riepiloghi già pronti per {ip} ({t_activity_security_event}, {t_activity_large_upload}).",
+                "Ready-made summaries for {ip} ({t_activity_security_event}, {t_activity_large_upload})."),
     "h_gui_n": ("FortiView: Sources, Destinations e Threats filtrati su {ip}; FortiAnalyzer: la "
                 "vista degli indicatori di compromissione (IOC). Nessun comando CLI.",
                 "FortiView: Sources, Destinations and Threats filtered on {ip}; FortiAnalyzer: the "
@@ -168,42 +170,59 @@ _T: Dict[str, Tuple[str, str]] = {
     "h_lat_t": ("Porte di amministrazione e OT verso le reti interne",
                 "Admin and OT ports to the internal networks"),
     "h_lat_w": ("Movimento laterale: {ip} verso 22, 23, 445, 3389, 5985, 5900, 102, 502 "
-                "(lateral_admin). Reti interne: {nets}.",
-                "Lateral movement: {ip} to 22, 23, 445, 3389, 5985, 5900, 102, 502 (lateral_admin). "
+                "({t_lateral_admin}). Reti interne: {nets}.",
+                "Lateral movement: {ip} to 22, 23, 445, 3389, 5985, 5900, 102, 502 ({t_lateral_admin}). "
                 "Internal networks: {nets}."),
     "h_lat_n": ("Righe con dstip nelle reti interne elencate.",
                 "Rows whose dstip is in the internal networks listed."),
     "h_isess_t": ("Sessioni verso le reti interne", "Sessions to the internal networks"),
-    "h_isess_w": ("Molti host interni contattati (activity_scan). Reti: {nets}.",
-                  "Many internal hosts contacted (activity_scan). Networks: {nets}."),
+    "h_isess_w": ("Molti host interni contattati ({t_activity_scan}). Reti: {nets}.",
+                  "Many internal hosts contacted ({t_activity_scan}). Networks: {nets}."),
     "h_idenied_t": ("Connessioni negate verso le reti interne", "Denied connections to the internal networks"),
-    "h_idenied_w": ("Connessioni negate verso le reti interne (activity_denied). Reti: {nets}.",
-                    "Denied connections to the internal networks (activity_denied). Networks: {nets}."),
+    "h_idenied_w": ("Connessioni negate verso le reti interne ({t_activity_denied}). Reti: {nets}.",
+                    "Denied connections to the internal networks ({t_activity_denied}). Networks: {nets}."),
     "h_iattack_t": ("Attacchi verso le reti interne", "Attacks on the internal networks"),
-    "h_iattack_w": ("Eventi IPS e anomalie con {ip} come origine (activity_security_event). Reti: "
+    "h_iattack_w": ("Eventi IPS e anomalie con {ip} come origine ({t_activity_security_event}). Reti: "
                     "{nets}.",
-                    "IPS and anomaly events with {ip} as source (activity_security_event). Networks: "
+                    "IPS and anomaly events with {ip} as source ({t_activity_security_event}). Networks: "
                     "{nets}."),
     "h_izone_t": ("Traffico verso le zone interne", "Traffic to the internal zones"),
-    "h_izone_w": ("Traffico e sessioni di {ip} verso le zone interne {zones} (activity_scan, "
-                  "activity_denied).",
-                  "Traffic and sessions of {ip} to the internal zones {zones} (activity_scan, "
-                  "activity_denied)."),
+    "h_izone_w": ("Traffico e sessioni di {ip} verso le zone interne {zones} ({t_activity_scan}, "
+                  "{t_activity_denied}).",
+                  "Traffic and sessions of {ip} to the internal zones {zones} ({t_activity_scan}, "
+                  "{t_activity_denied})."),
     "no_nets": ("nessuna dal backup", "none in the backup"),
 }
 
 
+def _titles(n: int) -> Dict[str, str]:
+    """{t_<finding id>: "title"} in language n: prose names findings by their report title."""
+    # Imported here: the report module imports this one.
+    from services.ip_investigation_report import _EXPLAIN
+    return {f"t_{fid}": f"“{e['title'][n]}”" for fid, e in _EXPLAIN.items() if "title" in e}
+
+
+def _fmt(key: str, n: int, **kw: Any) -> str:
+    return _T[key][n].format(**_titles(n), **kw)
+
+
 def _both(key: str, **kw: Any) -> Dict[str, str]:
-    it, en = _T[key]
-    return {"it": it.format(**kw), "en": en.format(**kw)}
+    return {"it": _fmt(key, 0, **kw), "en": _fmt(key, 1, **kw)}
+
+
+def _ftitles(fids: List[str]) -> Tuple[str, str]:
+    """Finding titles in both languages, for prose that cites findings."""
+    it, en = _titles(0), _titles(1)
+    return ", ".join(it.get(f"t_{f}", f) for f in fids), ", ".join(en.get(f"t_{f}", f) for f in fids)
 
 
 def _item(iid: str, vendor: str, title: Dict[str, str], why: Dict[str, str], commands: List[str],
           refs: List[str], note: Optional[Dict[str, str]] = None, active: bool = False,
-          stop: Optional[List[str]] = None) -> Dict[str, Any]:
+          stop: Optional[List[str]] = None, parse: Optional[str] = None, **extra: Any) -> Dict[str, Any]:
+    # parse: the phase E2 evidence kind its pasted output is read as (None = not parsed).
     return {"id": iid, "vendor": vendor, "kind": "active" if active else "read_only",
             "title": title, "why": why, "commands": commands, "note": note,
-            "stop": stop or [], "refs": refs}
+            "stop": stop or [], "refs": refs, "parse": parse, **extra}
 
 
 def _wrap(lines: List[str], vdom: str) -> List[str]:
@@ -281,11 +300,12 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
         else:
             r = ("activity_not_run" if act is None else "arp_unavailable" if "arp_unavailable" in lim_ids
                  else "not_queried")
-            why = {k: _T["arp_w_unread"][n].format(ip=ip, why=_T[f"r_{r}"][n])
+            why = {k: _fmt("arp_w_unread", n, ip=ip, why=_T[f"r_{r}"][n])
                    for n, k in enumerate(("it", "en"))}
             refs = [r]
         items.append(_item("arp", vendor, _both("arp_t"), why,
-                           cli(["get system arp", "diagnose ip arp list"]) if fgt else ["show arp all"], refs))
+                           cli(["get system arp", "diagnose ip arp list"]) if fgt else ["show arp all"], refs,
+                           parse="arp"))
         if fgt:
             ping = cli(([f"execute ping-options source {src}"] if src else []) + [f"execute ping {ip}"])
             stop = ["Ctrl+C", "execute ping-options reset"]
@@ -317,26 +337,34 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
     else:
         sess = [f"show session all filter source {ip}", f"show session all filter destination {ip}"]
     items.append(_item("sessions", vendor, _both("sess_t"),
-                       {k: _T["sess_w"][n].format(ip=ip, placement=_T[fw.get("placement") or "transit"][n])
-                        for n, k in enumerate(("it", "en"))}, sess, [fw.get("placement") or ""]))
+                       {k: _fmt("sess_w", n, ip=ip, placement=_T[fw.get("placement") or "transit"][n])
+                        for n, k in enumerate(("it", "en"))}, sess, [fw.get("placement") or ""],
+                       parse="sessions"))
 
     # 4. Rule confirmation per undetermined or high-finding flow.
     for n, (p, reason, fid) in enumerate(_lookups(fw, findings), 1):
         pid = p.get("policy_id") or "-"
-        why = _both("look_w_unknown", pid=pid) if reason == "unknown" else _both("look_w_high", pid=pid, fid=fid)
+        if reason == "unknown":
+            why = _both("look_w_unknown", pid=pid)
+        else:
+            ft = _ftitles([fid])
+            why = {k: _fmt("look_w_high", n, pid=pid, finding=ft[n]) for n, k in enumerate(("it", "en"))}
         refs = ["unknown_probes"] if reason == "unknown" else [fid]
         proto, port = p.get("proto") or "tcp", p.get("port") or 0
         title = _both("look_t", proto=proto, port=port, src=p.get("src") or "-", dst=p.get("dst") or "-")
+        # The phase A verdict the pasted answer is compared with.
+        probe = {k: p.get(k) for k in ("src", "dst", "proto", "port", "verdict", "policy_id")}
         if fgt:
             q = (f"GET /api/v2/monitor/firewall/policy-lookup?srcintf={p.get('ingress') or intf}"
                  f"&sourceip={p.get('src')}&dest={p.get('dst')}&protocol={_proto_num(proto)}"
                  + (f"&destport={port}" if proto in ("tcp", "udp") else "") + (f"&vdom={vdom}" if vdom else ""))
-            items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs, note=_both("look_n")))
+            items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs, note=_both("look_n"),
+                               parse="lookup", probe=probe))
         else:
             q = (f"test security-policy-match from {p.get('from_zone') or '<from-zone>'} "
                  f"to {p.get('to_zone') or '<to-zone>'} source {p.get('src')} destination {p.get('dst')} "
                  f"protocol {_proto_num(proto)}" + (f" destination-port {port}" if proto in ("tcp", "udp") else ""))
-            items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs))
+            items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs, parse="lookup", probe=probe))
 
     # 5. Hit counters of every allowing policy a finding cites.
     pids = sorted({pid for f in mine for pid in f.get("policy_ids") or []})[:MAX_HIT_POLICIES]
@@ -344,8 +372,12 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
         fids = sorted({f["id"] for f in mine if f.get("policy_ids")})
         cmds = (cli([f"diagnose firewall iprope show 100004 {pid}" for pid in pids]) if fgt
                 else [f"show rule-hit-count vsys {vsys} rule-base security rules all"])
+        ft = _ftitles(fids)
+        # FortiOS iprope output is not parsed: its format is not documented in docs/reference.
         items.append(_item("hits", vendor, _both("hits_t"),
-                           _both("hits_w", ip=ip, fids=", ".join(fids), pids=", ".join(pids)), cmds, fids))
+                           {k: _fmt("hits_w", n, ip=ip, findings=ft[n], pids=", ".join(pids))
+                            for n, k in enumerate(("it", "en"))}, cmds, fids,
+                           parse=None if fgt else "hits", policies=pids))
 
     # 6. Logs on the device: whenever phase B did not read them in full.
     if act is None:
@@ -358,7 +390,7 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
         reasons = [r for r in LOG_LIMITS if r in lim_ids]
     if reasons:
         reasons = list(dict.fromkeys(reasons))
-        why = {k: _T["logs_w"][n].format(ip=ip, why=", ".join(_T[f"r_{r}"][n] for r in reasons))
+        why = {k: _fmt("logs_w", n, ip=ip, why=", ".join(_T[f"r_{r}"][n] for r in reasons))
                for n, k in enumerate(("it", "en"))}
         if fgt:
             dev = (act_fws.get(fw_ip) or {}).get("log_source") or "disk"
@@ -366,7 +398,7 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
         else:
             cmds = [f"show log traffic src in {ip}", f"show log traffic dst in {ip}",
                     f"show log threat src in {ip}", f"show log threat dst in {ip}"]
-        items.append(_item("logs", vendor, _both("logs_t"), why, cmds, reasons))
+        items.append(_item("logs", vendor, _both("logs_t"), why, cmds, reasons, parse="logs"))
 
     # 7. Not-logged policies: an active trace (FortiOS only).
     unlogged = sorted({pid for f in mine if f["id"] == "not_logged" for pid in f.get("policy_ids") or []})
@@ -396,7 +428,7 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
     nets_txt = _nets_text(nets)
 
     def with_nets(key: str, **kw: Any) -> Dict[str, str]:
-        return {k: _T[key][n].format(ip=ip, nets=nets_txt[n], **kw) for n, k in enumerate(("it", "en"))}
+        return {k: _fmt(key, n, ip=ip, nets=nets_txt[n], **kw) for n, k in enumerate(("it", "en"))}
 
     if vendor == "fortios":
         def cli(lines: List[str]) -> List[str]:
@@ -406,19 +438,21 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
         out = [
             _item("h-traffic", vendor, _both("h_traffic_t", ip=ip), _both("h_traffic_w"),
                   cli(_fgt_logs(dev, [("srcip", ip)])), ["activity_scan", "activity_large_upload"],
-                  note=_both("h_traffic_n")),
+                  note=_both("h_traffic_n"), parse="logs"),
             _item("h-denied", vendor, _both("h_denied_t"), _both("h_denied_w", ip=ip),
-                  cli(_fgt_logs(dev, [("srcip", ip), ("action", "deny")])), ["activity_denied"]),
+                  cli(_fgt_logs(dev, [("srcip", ip), ("action", "deny")])), ["activity_denied"], parse="logs"),
             _item("h-risky", vendor, _both("h_risky_t"), _both("h_risky_w"),
                   cli([ln for p in RISKY_OUT for ln in _fgt_logs(dev, [("srcip", ip), ("dstport", str(p))])]),
-                  ["activity_risky_outbound"]),
+                  ["activity_risky_outbound"], parse="logs"),
             _item("h-dns", vendor, _both("h_dns_t"), _both("h_dns_w"),
-                  cli(_fgt_logs(dev, [("srcip", ip), ("dstport", "53")])), ["dns_any"], note=_both("h_dns_n")),
+                  cli(_fgt_logs(dev, [("srcip", ip), ("dstport", "53")])), ["dns_any"], note=_both("h_dns_n"),
+                  parse="logs"),
             _item("h-security", vendor, _both("h_sec_t"), _both("h_sec_w"),
                   cli([ln for c in (CAT_IPS, CAT_VIRUS, CAT_WEB, CAT_DNS, CAT_ANOMALY)
-                       for ln in _fgt_logs(dev, [("srcip", ip)], c)]), ["activity_security_event"]),
+                       for ln in _fgt_logs(dev, [("srcip", ip)], c)]), ["activity_security_event"], parse="logs"),
             _item("h-anonymizer", vendor, _both("h_anon_t"), _both("h_anon_w"),
-                  cli(_fgt_logs(dev, [("srcip", ip)], CAT_APP)), ["activity_anonymizer"], note=_both("h_anon_n")),
+                  cli(_fgt_logs(dev, [("srcip", ip)], CAT_APP)), ["activity_anonymizer"], note=_both("h_anon_n"),
+                  parse="logs"),
             _item("h-gui", vendor, _both("h_gui_t"), _both("h_gui_w", ip=ip), [],
                   ["activity_security_event", "activity_large_upload"], note=_both("h_gui_n", ip=ip)),
         ]
@@ -431,40 +465,41 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
         internal = [
             _item("h-lateral", vendor, _both("h_lat_t"), with_nets("h_lat_w"),
                   cli([ln for p in LATERAL for ln in _fgt_logs(dev, [("srcip", ip), ("dstport", str(p))])]),
-                  ["lateral_admin"], note=_both("h_lat_n")),
+                  ["lateral_admin"], note=_both("h_lat_n"), parse="logs"),
             _item("h-int-denied", vendor, _both("h_idenied_t"), with_nets("h_idenied_w"),
                   cli(_fgt_logs(dev, [("srcip", ip), ("action", "deny")])), ["activity_denied"],
-                  note=_both("h_lat_n")),
+                  note=_both("h_lat_n"), parse="logs"),
             _item("h-int-attack", vendor, _both("h_iattack_t"), with_nets("h_iattack_w"),
                   cli([ln for c in (CAT_IPS, CAT_ANOMALY) for ln in _fgt_logs(dev, [("srcip", ip)], c)]),
-                  ["activity_security_event"], note=_both("h_lat_n")),
+                  ["activity_security_event"], note=_both("h_lat_n"), parse="logs"),
         ]
         if sess:
             internal.insert(1, _item("h-int-sessions", vendor, _both("h_isess_t"), with_nets("h_isess_w"),
-                                     cli(sess), ["activity_scan"]))
+                                     cli(sess), ["activity_scan"], parse="sessions"))
         return {"internet": out, "internal": internal}
 
     q = f"show log traffic src in {ip}"
     out = [
         _item("h-traffic", vendor, _both("h_traffic_t", ip=ip), _both("h_traffic_w"),
               [f"show session all filter source {ip} count yes", f"show session all filter source {ip}"],
-              ["activity_scan", "activity_large_upload"], note=_both("h_traffic_n")),
+              ["activity_scan", "activity_large_upload"], note=_both("h_traffic_n"), parse="sessions"),
         _item("h-denied", vendor, _both("h_denied_t"), _both("h_denied_w", ip=ip),
-              [f"{q} action equal deny"], ["activity_denied"]),
+              [f"{q} action equal deny"], ["activity_denied"], parse="logs"),
         _item("h-risky", vendor, _both("h_risky_t"), _both("h_risky_w"),
-              [f"{q} dport equal {p}" for p in RISKY_OUT], ["activity_risky_outbound"]),
+              [f"{q} dport equal {p}" for p in RISKY_OUT], ["activity_risky_outbound"], parse="logs"),
         _item("h-dns", vendor, _both("h_dns_t"), _both("h_dns_w"), [f"{q} dport equal 53"], ["dns_any"],
-              note=_both("h_dns_n")),
+              note=_both("h_dns_n"), parse="logs"),
         _item("h-security", vendor, _both("h_sec_t"), _both("h_sec_w"),
               [f"show log threat src in {ip}", f"show log url src in {ip}", f"show log wildfire src in {ip}"],
-              ["activity_security_event"]),
+              ["activity_security_event"], parse="logs"),
         _item("h-gui", vendor, _both("h_gui_t"), _both("h_gui_w", ip=ip), [],
               ["activity_security_event", "activity_large_upload", "activity_anonymizer"],
               note=_both("h_gui_n_pa", ip=ip)),
     ]
     zones = sorted({n["zone"] for n in nets if n.get("zone") and n["zone"] != fw.get("zone")})
     internal = [_item("h-lateral", vendor, _both("h_lat_t"), with_nets("h_lat_w"),
-                      [f"{q} dport equal {p}" for p in LATERAL], ["lateral_admin"], note=_both("h_lat_n"))]
+                      [f"{q} dport equal {p}" for p in LATERAL], ["lateral_admin"], note=_both("h_lat_n"),
+                      parse="logs")]
     if zones:
         internal.append(_item("h-int-zones", vendor, _both("h_izone_t"),
                               _both("h_izone_w", ip=ip, zones=", ".join(zones)),
