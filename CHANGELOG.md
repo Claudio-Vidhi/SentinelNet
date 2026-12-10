@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-10
+
 ### Added
 
 - **IP investigation (phase A).** New panel next to Policy validation: up to
