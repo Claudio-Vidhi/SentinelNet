@@ -450,7 +450,7 @@ class TestFullParity(unittest.TestCase):
                     "RptLimit", "RptProbe", "RptObject", "RptVip", "RptExpFirewall",
                     "RptIdentity", "RptExpResult", "RptFirewall", "RptExposure",
                     "RptDestination", "RptActFirewall", "RptActResult", "RptActFwInfo",
-                    "RptActivity",
+                    "RptActivity", "RptRule", "RptExcerpt", "RptFwRef",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

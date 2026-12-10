@@ -40,6 +40,8 @@ class PanOSPolicyEnvironment:
     # Rule name -> {"profiles": {type: [names]} (group resolved), "profile_group",
     # "log_start", "log_end", "log_setting"}. Same role as FortiOS policy_ips.
     policy_ips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    # Rule name -> names as written, same keys as FortiOS policy_names (+ application).
+    policy_names: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     # A syslog server profile or a Panorama server is configured.
     remote_log: bool = False
 
@@ -491,6 +493,10 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
             "log_end": sr.get("log_end") or "yes",
             "log_setting": sr.get("log_setting") or "",
         }
+        env.policy_names[sr["name"]] = {
+            "srcintf": list(sr.get("from") or []), "dstintf": list(sr.get("to") or []),
+            "srcaddr": list(sr.get("source") or []), "dstaddr": list(sr.get("destination") or []),
+            "service": list(svc_names), "application": list(sr.get("application") or [])}
         env.policies.append(Rule(
             id=sr["name"],
             name=sr["name"],

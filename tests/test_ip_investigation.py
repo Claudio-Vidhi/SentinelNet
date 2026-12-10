@@ -414,3 +414,140 @@ class BroadRuleTest(unittest.TestCase):
             ingress_intfs={"port3"}, egress_intfs={"port1"}))))
         self.assertFalse(ipi._any_any(Rule(id="4", fields=FieldSet(
             dst_ports=PortSet.from_list([(443, 443)])))))
+
+
+class ExcerptTest(unittest.TestCase):
+    def test_fortios_block_is_the_backup_text_and_only_cited_policies(self):
+        r = ipi.investigate_ip("10.0.20.20", [_fgt()])
+        ex = r["firewalls"][0]["policy_excerpts"]
+        self.assertEqual([e["policy_id"] for e in ex], ["20"])
+        self.assertTrue(ex[0]["text"].startswith("edit 20\n"))
+        self.assertTrue(ex[0]["text"].endswith("next"))
+        self.assertIn('set name "dmz-any"', ex[0]["text"])
+        self.assertNotIn("edit 30", ex[0]["text"])
+        self.assertNotIn("config router", ex[0]["text"])
+
+    def test_fortios_vdom_and_nested_config(self):
+        cfg = ("config vdom\nedit root\nconfig firewall policy\n    edit 7\n        set name \"a\"\n"
+               "        config sub\n            edit 1\n            next\n        end\n"
+               "        set action accept\n    next\nend\nnext\nedit dmz\n"
+               "config firewall policy\n    edit 7\n        set name \"b\"\n    next\nend\nnext\nend\n")
+        blocks = ipi.fortios_policy_blocks(cfg)
+        self.assertEqual([v for v, _t in blocks["7"]], ["root", "dmz"])
+        self.assertIn("set action accept", blocks["7"][0][1])  # nested end/next did not close it
+        self.assertIn('set name "b"', blocks["7"][1][1])
+        self.assertEqual(ipi.fortios_policy_blocks(FGT)["20"][0][0], "")
+
+    def test_truncation_and_secret_scrubbing(self):
+        long_block = "edit 9\n" + "".join(f"    set comments \"line {i}\"\n" for i in range(400)) + "next"
+        fw = dict(_fgt(), policy_blocks={"9": [("", long_block)], "8": [("", (
+            "edit 8\n    set password ENC AbCdEf==\n    set psksecret plain-text\n"
+            "    set comments \"key ENC Zz9\"\nnext"))]})
+        ex = {e["policy_id"]: e for e in ipi._excerpts(fw, ["8", "9"])["policy_excerpts"]}
+        self.assertTrue(ex["9"]["truncated"])
+        self.assertLessEqual(len(ex["9"]["text"]), ipi.EXCERPT_CAP + len(ipi.TRUNCATED_MARK))
+        self.assertTrue(ex["9"]["text"].endswith(ipi.TRUNCATED_MARK))
+        self.assertFalse(ex["8"]["truncated"])
+        for secret in ("AbCdEf", "plain-text", "Zz9"):
+            self.assertNotIn(secret, ex["8"]["text"])
+        self.assertIn("set password <redacted>", ex["8"]["text"])
+        self.assertEqual(ipi.scrub("<password>s3cret</password>"), "<password><redacted></password>")
+
+    def test_panos_set_and_xml(self):
+        r = ipi.investigate_ip("10.1.20.20", [_pa(PANOS)])
+        ex = r["firewalls"][0]["policy_excerpts"]
+        self.assertEqual(ex[0]["policy_id"], "allow-all")
+        self.assertIn("set rulebase security rules allow-all action allow", ex[0]["text"])
+        r = ipi.investigate_ip("10.1.10.10", [_pa(PANOS_XML)])
+        ex = r["firewalls"][0]["policy_excerpts"]
+        self.assertEqual((ex[0]["policy_id"], ex[0]["vdom"]), ("web-in", "vsys1"))
+        self.assertTrue(ex[0]["text"].startswith('<entry name="web-in">'))
+        self.assertNotIn("dmz-out", ex[0]["text"])
+
+    def test_matching_rules_carry_the_rule_columns(self):
+        rules = {m["id"]: m for m in ipi.investigate_ip("10.0.10.10", [_fgt()])["firewalls"][0]["matching_rules"]}
+        self.assertEqual((rules["40"]["srcintf"], rules["40"]["dstintf"]), ("port2", "port3"))
+        self.assertEqual(rules["40"]["src_names"], "lan-servers")
+        self.assertEqual(rules["40"]["service"], "RDP")
+        self.assertEqual(rules["40"]["profiles"], "ips-sensor default; av-profile default")
+        self.assertEqual(rules["40"]["logging"], "logtraffic all")
+        self.assertEqual(rules["10"]["profiles"], "")
+        pa = {m["id"]: m for m in ipi.investigate_ip("10.1.10.10", [_pa(PANOS_XML)])["firewalls"][0]["matching_rules"]}
+        self.assertEqual(pa["trust-out"]["profiles"], "group pg-strict; virus default; vulnerability strict")
+        self.assertEqual(pa["web-in"]["logging"], "log-start no, log-end yes, log-setting fwd-all")
+
+
+class DeviceSelectionApiTest(unittest.TestCase):
+    PA_A = dict(PA_DEV)
+    SWITCH = {"IP": "192.0.2.20", "Hostname": "switch-01", "Vendor": "cisco", "Group": "tenant-a"}
+    OTHER = dict(FGT_DEV, IP="192.0.2.9", Group="tenant-b")
+    INVENTORY = [FGT_DEV, PA_A, SWITCH, OTHER]
+
+    def _call(self, method, url, body=None):
+        from fastapi.testclient import TestClient
+        import app_server
+        from routers.deps import get_current_user
+
+        app_server.app.dependency_overrides[get_current_user] = (
+            lambda: {"sub": "tester", "role": "operator"})
+        try:
+            with patch("services.inventory_manager.get_all_devices", return_value=self.INVENTORY), \
+                 patch("routers.deps.user_manager.get_user_groups", return_value=["tenant-a"]), \
+                 patch("routers.deps.user_manager.effective_tabs", return_value=None), \
+                 patch("ai.config_analyzer._find_freshest_backup",
+                       side_effect=lambda ip, g=None: ("x.conf", g) if ip == "192.0.2.1" else (None, None)), \
+                 patch("routers.ip_investigation._load_device_backup_detail",
+                       side_effect=__import__("fastapi").HTTPException(status_code=404)), \
+                 patch("services.fortigate_service.token_status", return_value={"192.0.2.1": {}}), \
+                 patch("routers.ip_investigation._is_agent_probe", return_value=False), \
+                 patch("services.ip_activity.local_events",
+                       return_value={"count": 0, "rows": [], "truncated": False}), \
+                 patch("services.ip_activity.collect_firewall",
+                       return_value={"source": None, "source_errors": {},
+                                     "per_ip": {"10.0.0.1": {"rows": [], "truncated": [], "sessions": None}},
+                                     "limits": []}), \
+                 patch("collectors.mac_history.search_arp", return_value=[]):
+                return getattr(TestClient(app_server.app), method)(url, **({"json": body} if body else {}))
+        finally:
+            app_server.app.dependency_overrides.pop(get_current_user, None)
+
+    def test_firewalls_endpoint_lists_only_the_tenant_firewalls(self):
+        r = self._call("get", "/api/ip-investigation/firewalls?tenant=tenant-a")
+        self.assertEqual(r.status_code, 200, r.text)
+        fws = {f["device_ip"]: f for f in r.json()["firewalls"]}
+        self.assertEqual(set(fws), {"192.0.2.1", "192.0.2.2"})  # no switch, no other tenant
+        self.assertEqual((fws["192.0.2.1"]["has_backup"], fws["192.0.2.1"]["api"]), (True, "token"))
+        self.assertEqual((fws["192.0.2.2"]["has_backup"], fws["192.0.2.2"]["api"]), (False, "n/a"))
+        self.assertEqual(self._call("get", "/api/ip-investigation/firewalls?tenant=tenant-b").status_code, 403)
+        # "all" for a scoped user is the user's own scope.
+        all_ = self._call("get", "/api/ip-investigation/firewalls?tenant=all").json()["firewalls"]
+        self.assertEqual({f["device_ip"] for f in all_}, {"192.0.2.1", "192.0.2.2"})
+
+    def test_subset_is_honoured_and_the_rest_reported_excluded(self):
+        body = {"ips": ["10.0.0.1"], "tenant": "tenant-a", "devices": ["192.0.2.2"]}
+        r = self._call("post", "/api/ip-investigation", body)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([f["device_ip"] for f in r.json()["firewalls"]], ["192.0.2.2"])
+        self.assertEqual(r.json()["excluded"], [{"device_ip": "192.0.2.1", "hostname": "fw-01"}])
+        # Activity: the only FortiGate was left out, so none is queried.
+        r = self._call("post", "/api/ip-investigation/activity", body)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["firewalls"], [])
+        self.assertEqual([e["device_ip"] for e in r.json()["excluded"]], ["192.0.2.1"])
+        r = self._call("post", "/api/ip-investigation/activity", dict(body, devices=["192.0.2.1"]))
+        self.assertEqual([f["device_ip"] for f in r.json()["firewalls"]], ["192.0.2.1"])
+        self.assertEqual(r.json()["excluded"], [])  # the PAN-OS is not a FortiGate
+
+    def test_device_outside_the_tenant_is_refused(self):
+        for url in ("/api/ip-investigation", "/api/ip-investigation/activity"):
+            for dev in ("192.0.2.9", "192.0.2.20"):  # other tenant's firewall, own switch
+                with self.subTest(url=url, dev=dev):
+                    r = self._call("post", url, {"ips": ["10.0.0.1"], "tenant": "tenant-a",
+                                                 "devices": ["192.0.2.1", dev]})
+                    self.assertEqual(r.status_code, 403, r.text)
+
+    def test_empty_or_bad_selection_is_invalid(self):
+        for devices in ([], ["nope"], [f"192.0.2.{i}" for i in range(51)]):
+            with self.subTest(devices=devices):
+                r = self._call("post", "/api/ip-investigation", {"ips": ["10.0.0.1"], "devices": devices})
+                self.assertEqual(r.status_code, 422)

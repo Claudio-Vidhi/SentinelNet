@@ -58,6 +58,8 @@ class FortiOSPolicyEnvironment:
     policy_routes: List[Dict[str, Any]] = field(default_factory=list)
     policy_nat_pools: Dict[str, List[str]] = field(default_factory=dict)
     policy_dst_names: Dict[str, List[str]] = field(default_factory=dict)
+    # Policy id -> object names as written: srcintf, dstintf, srcaddr, dstaddr, service.
+    policy_names: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     # 'config ips sensor': sensor name -> entries {id, cve: [CVE ids], action, status}.
     ips_sensors: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
     # Policy id -> {"utm_status": bool, "ips_sensor": name or "", "logtraffic",
@@ -510,6 +512,10 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                 if poolnames:
                     env.policy_nat_pools[str(pid)] = poolnames
             env.policy_dst_names[str(pid)] = list(dstaddr_list)
+            env.policy_names[str(pid)] = {
+                "srcintf": list(srcintf_list), "dstintf": list(dstintf_list),
+                "srcaddr": list(srcaddr_list), "dstaddr": list(dstaddr_list),
+                "service": list(service_list)}
             env.policy_ips[str(pid)] = {
                 "utm_status": _forti_set1(entry, "utm-status", "disable").lower() == "enable",
                 "ips_sensor": _forti_set1(entry, "ips-sensor", ""),

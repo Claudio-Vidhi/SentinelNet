@@ -42,7 +42,7 @@ SCAN_PORTS = 20                     # distinct ports to a single host
 DENIED_MIN = 100                    # denied connections started by the IP
 LARGE_UPLOAD_BYTES = 500_000_000    # sent to a single global destination
 RISKY_PORTS = {23, 25, 445, 3389}
-SAMPLES = 5
+EVIDENCE_ROWS = 200                 # log rows kept per finding, newest first
 TOP_N = 20
 LOCAL_EVENTS_CAP = 200
 DENY_ACTIONS = {"deny", "denied", "block", "blocked", "drop", "dropped"}
@@ -105,16 +105,19 @@ def _norm(raw: Dict[str, Any], log_type: str, direction: str) -> Dict[str, Any]:
             "botnet": bool(raw.get("botnetdomain") or raw.get("botnetip"))}
 
 
-def _sample(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [{"ts": r["ts"], "dst": r["dst"], "port": r["port"], "action": r["action"]}
-            for r in rows[:SAMPLES]]
-
-
 def _evidence(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Rows behind a finding, grouped by log type: EVIDENCE_ROWS in all, "total" per type."""
     by_type: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for r in rows:
         by_type[r["type"]].append(r)
-    return [{"log_type": t, "samples": _sample(rs)} for t, rs in by_type.items()]
+    out, budget = [], EVIDENCE_ROWS
+    for t, rs in by_type.items():
+        keep = sorted(rs, key=lambda r: -(r["ts"] or 0))[:budget]
+        budget -= len(keep)
+        out.append({"log_type": t, "total": len(rs), "samples": [
+            {"ts": r["ts"], "src": r["src"], "dst": r["dst"], "proto": r["proto"],
+             "port": r["port"], "action": r["action"]} for r in keep]})
+    return out
 
 
 def _severity(levels: List[str]) -> str:

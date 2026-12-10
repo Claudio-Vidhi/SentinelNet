@@ -3,13 +3,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """IP investigation phase C: customer .docx rendered from phase A + B results."""
 
+import inspect
 import io
 import json
+import re
 import unittest
 from unittest.mock import patch
 
 from docx import Document
 
+from services import ip_activity as ipa
 from services import ip_investigation as ipi
 from services import ip_investigation_report as ipr
 from services.policy_test.fortios import parse_fortios_config
@@ -104,6 +107,82 @@ class TestRender(unittest.TestCase):
         self.assertIn("Activity was not checked", text)
 
 
+def _emitted_finding_ids():
+    """Every finding id phases A and B can emit, read from their source so a new
+    id without an explanation fails here."""
+    src = inspect.getsource(ipi) + inspect.getsource(ipa)
+    ids = set(re.findall(r'\badd\("(\w+)"', src))
+    ids |= set(re.findall(r'(?:out|findings)\.append\(\{"id": "(\w+)"', src))
+    return ids | set(ipi.PROFILE_FINDINGS)
+
+
+class TestExplanations(unittest.TestCase):
+    def test_every_finding_id_is_explained_in_both_languages(self):
+        ids = _emitted_finding_ids()
+        self.assertGreaterEqual(len(ids), 16, ids)  # the regexes still see the code
+        for fid in sorted(ids):
+            for vendor in ("", "fortios", "panos"):
+                for part in ("title", "what", "why", "action"):
+                    for i in (0, 1):
+                        with self.subTest(fid=fid, vendor=vendor, part=part, lang=i):
+                            text = ipr.explanation(fid, vendor, part, i)
+                            self.assertTrue(text.strip())
+                            self.assertNotRegex(text.lower(), r"compromess|compromised|pulit|\bclean\b")
+
+    def test_panos_wording_differs_where_the_mechanism_does(self):
+        for fid in ("published", "no_inspection", "not_logged", "no_log_destination"):
+            self.assertNotEqual(ipr.explanation(fid, "panos", "action", 1),
+                                ipr.explanation(fid, "fortios", "action", 1), fid)
+
+
+def _big_activity(ip, n):
+    payload = _activity(ip)
+    f = payload["results"][0]["findings"][0]
+    f["evidence"] = [{"log_type": "traffic/forward", "total": n + 40, "samples": [
+        {"ts": NOW - i, "src": ip, "dst": f"203.0.113.{i % 250 + 1}", "proto": "tcp", "port": 445,
+         "action": "accept"} for i in range(n)]}]
+    return payload
+
+
+class TestNewSections(unittest.TestCase):
+    def _payload(self, lang):
+        p = _payload(lang)
+        p["exposure"]["excluded"] = [{"device_ip": "192.0.2.3", "hostname": "fw-branch-01"}]
+        p["activity"] = _big_activity("10.0.20.20", ipa.EVIDENCE_ROWS)
+        return p
+
+    def test_english(self):
+        text = _render(self._payload("en"))
+        for phrase in ("What the findings mean", "What it means.", "Why it matters.",
+                       "Recommended action.", "Rules that match the address",
+                       "Configuration excerpts", "Firewalls selected for this investigation: fw-01 (192.0.2.1).",
+                       "Firewalls left out by the operator: fw-branch-01 (192.0.2.3).",
+                       "First 10 rows of 200; the full list is in the appendix.",
+                       "traffic/forward: 200 of 240 rows read are listed.",
+                       'set name "dmz-any"', "logtraffic disable"):
+            self.assertIn(phrase, text)
+
+    def test_italian(self):
+        text = _render(self._payload("it"))
+        for phrase in ("Cosa significano i rilievi", "Cosa significa.", "Perché conta.",
+                       "Azione consigliata.", "Regole che citano l'indirizzo",
+                       "Estratti della configurazione", "Firewall esclusi dall'operatore",
+                       "Prime 10 righe di 200; l'elenco completo è in appendice."):
+            self.assertIn(phrase, text)
+
+    def test_all_evidence_rows_and_mono_excerpts_in_landscape_appendix(self):
+        doc = Document(io.BytesIO(ipr.render(_dump(self._payload("en")))))
+        full = [t for t in doc.tables if t.rows[0].cells[0].text == "#" and len(t.rows) > 11]
+        self.assertEqual(len(full[0].rows), 1 + ipa.EVIDENCE_ROWS)
+        code = [p for p in doc.paragraphs if p.style.name == "SN Code"]
+        self.assertTrue(code[0].text.startswith("edit 20"))
+        self.assertEqual(code[0].runs[0].font.name or code[0].style.font.name, "Consolas")
+        self.assertEqual(doc.sections[-1].orientation, 1)  # landscape
+
+    def test_no_selection_says_every_firewall(self):
+        self.assertIn("Every firewall of the tenant was used.", _render(_payload("en")))
+
+
 class TestApi(unittest.TestCase):
     def _post(self, body, groups=("tenant-a",), auth=True):
         from fastapi.testclient import TestClient
@@ -119,6 +198,11 @@ class TestApi(unittest.TestCase):
                 return TestClient(app_server.app).post("/api/ip-investigation/report", json=body)
         finally:
             app_server.app.dependency_overrides.pop(get_current_user, None)
+
+    def test_full_size_evidence_is_accepted(self):
+        body = _payload("en")
+        body["activity"] = _big_activity("10.0.20.20", ipa.EVIDENCE_ROWS)
+        self.assertEqual(self._post(body).status_code, 200)
 
     def test_docx_and_filename(self):
         r = self._post(_payload("en"))
@@ -140,8 +224,13 @@ class TestApi(unittest.TestCase):
         big["exposure"]["results"][0]["firewalls"][0]["probes"] *= 200
         long_str = json.loads(json.dumps(base))
         long_str["exposure"]["results"][0]["findings"][0]["params"]["ports"] = "x" * 5000
+        long_excerpt = json.loads(json.dumps(base))
+        long_excerpt["exposure"]["results"][0]["firewalls"][0]["policy_excerpts"][0]["text"] = "x" * 5000
+        many_rows = json.loads(json.dumps(base))
+        many_rows["activity"] = _big_activity("10.0.20.20", ipa.EVIDENCE_ROWS + 1)
         for name, body in (("too_many", too_many), ("bad_ip", bad_ip), ("big", big),
-                           ("long_str", long_str), ("lang", dict(base, lang="fr")),
+                           ("long_str", long_str), ("long_excerpt", long_excerpt),
+                           ("many_rows", many_rows), ("lang", dict(base, lang="fr")),
                            ("no_exposure", {"computed_at": NOW})):
             with self.subTest(name=name):
                 self.assertEqual(self._post(body).status_code, 422)

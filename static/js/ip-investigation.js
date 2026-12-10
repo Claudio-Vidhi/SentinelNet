@@ -74,7 +74,19 @@
         not_connected: () => tr('ipiActStatusNotConnected'),
         agent_probe: () => tr('ipiActStatusAgentProbe'),
     };
+    /** @type {Record<string, () => string>} */
+    const DEV_API_TEXT = {
+        token: () => tr('ipiDevApiToken'),
+        no_token: () => tr('ipiDevApiNoToken'),
+        agent_probe: () => tr('ipiDevApiAgent'),
+        'n/a': () => tr('ipiDevApiNa'),
+    };
+    // Log rows shown per evidence group before the "show all" expander.
+    const EVIDENCE_PREVIEW = 5;
     let ipiTenant = '';
+    // Tenant firewalls for the picker; null = not loaded (no restriction sent).
+    /** @type {any[]|null} */
+    let ipiDevices = null;
     // Phase A finding ids per IP, to flag activity missing by configuration.
     /** @type {Record<string, string[]>} */
     let ipiExposure = {};
@@ -95,7 +107,100 @@
     }
 
     function loadIpInvestigationTab() {
-        // Nothing to fetch up front: the analysis runs on demand.
+        loadIpiDevices();
+    }
+
+    function currentTenant() {
+        const g = window.globalSelectedTenant;
+        return (g && g !== 'all') ? g : '';
+    }
+
+    async function loadIpiDevices() {
+        const box = document.getElementById('ipiDevices');
+        if (!box) return;
+        ipiDevices = null;
+        box.innerHTML = `<p class="form-hint">${escapeHtml(tr('ipiDevLoading'))}</p>`;
+        updateRunState();
+        try {
+            const res = await apiFetch('/api/ip-investigation/firewalls?tenant=' + encodeURIComponent(currentTenant()));
+            if (!res || !res.ok) throw new Error(res ? String(res.status) : '');
+            const data = await res.json();
+            ipiDevices = data.firewalls || [];
+            renderDevices();
+        } catch (e) {
+            box.innerHTML = `<p class="form-hint">${escapeHtml(tr('ipiDevLoadFailed'))}</p>`;
+        }
+        updateRunState();
+    }
+
+    function renderDevices() {
+        const box = document.getElementById('ipiDevices');
+        if (!box || !ipiDevices) return;
+        if (!ipiDevices.length) {
+            box.innerHTML = '';
+            return;
+        }
+        const rows = ipiDevices.map((d, n) => `<tr>
+            <td><input type="checkbox" class="ipi-dev-cb" id="ipiDev${n}" value="${escapeHtml(d.device_ip)}" checked></td>
+            <td><label for="ipiDev${n}">${escapeHtml(d.hostname)}</label></td>
+            <td>${escapeHtml(d.device_ip)}</td>
+            <td>${escapeHtml(d.vendor)}</td>
+            <td>${escapeHtml(d.has_backup ? tr('ipiDevBackupYes') : tr('ipiDevBackupNo'))}</td>
+            <td>${escapeHtml((DEV_API_TEXT[d.api] || (() => d.api))())}</td></tr>`).join('');
+        // A short pick list: no sorting, no column picker.
+        const th = label => `<th scope="col" data-no-sort="1">${escapeHtml(label)}</th>`;
+        box.innerHTML = `<div class="ipi-scroll"><table class="rt-cand ipi-dev-table" data-no-colpicker><thead><tr>
+            <th scope="col" data-no-sort="1"><input type="checkbox" id="ipiDevAll" checked aria-label="${escapeHtml(tr('ipiDevAll'))}"></th>
+            ${th(tr('ipiDevHost'))}${th('IP')}${th(tr('ipiDevVendor'))}${th(tr('ipiDevBackup'))}${th(tr('ipiDevApi'))}
+            </tr></thead><tbody>${rows}</tbody></table></div>
+            <p id="ipiDevCount" class="form-hint"></p>`;
+    }
+
+    /** Checked firewall IPs, or null when the picker is not loaded. */
+    function selectedDevices() {
+        if (!ipiDevices) return null;
+        return Array.from(document.querySelectorAll('#ipiDevices .ipi-dev-cb'))
+            .filter(cb => cb instanceof HTMLInputElement && cb.checked)
+            .map(cb => /** @type {HTMLInputElement} */ (cb).value);
+    }
+
+    function updateRunState() {
+        const sel = selectedDevices();
+        let reason = '';
+        if (ipiDevices && !ipiDevices.length) reason = tr('ipiNoFirewalls');
+        else if (sel && !sel.length) reason = tr('ipiDevNoneSelected');
+        ['btnIpiRun', 'btnIpiActivity'].forEach(id => {
+            const b = /** @type {HTMLButtonElement|null} */ (document.getElementById(id));
+            if (b) b.disabled = !!reason;
+        });
+        const why = document.getElementById('ipiDevReason');
+        if (why) {
+            why.hidden = !reason;
+            why.innerHTML = reason ? `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(reason)}` : '';
+        }
+        const all = /** @type {HTMLInputElement|null} */ (document.getElementById('ipiDevAll'));
+        if (all && sel && ipiDevices) {
+            all.checked = sel.length === ipiDevices.length;
+            all.indeterminate = sel.length > 0 && sel.length < ipiDevices.length;
+        }
+        const count = document.getElementById('ipiDevCount');
+        if (count && sel && ipiDevices) count.textContent = tr('ipiDevCount', { n: sel.length, total: ipiDevices.length });
+    }
+
+    function onDeviceToggle(e) {
+        const t = e.target;
+        if (!(t instanceof HTMLInputElement)) return;
+        if (t.id === 'ipiDevAll') {
+            document.querySelectorAll('#ipiDevices .ipi-dev-cb').forEach(cb => {
+                if (cb instanceof HTMLInputElement) cb.checked = t.checked;
+            });
+        }
+        updateRunState();
+    }
+
+    function requestBody(extra) {
+        const devices = selectedDevices();
+        return JSON.stringify(Object.assign({}, extra, devices ? { devices } : {}));
     }
 
     function parseIps(text) {
@@ -119,14 +224,13 @@
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiNoInput'))}</div>`;
             return;
         }
-        const g = window.globalSelectedTenant;
-        ipiTenant = (g && g !== 'all') ? g : '';
+        ipiTenant = currentTenant();
         out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiRunning'))}</div>`;
         try {
             const res = await apiFetch('/api/ip-investigation', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ips, tenant: ipiTenant }),
+                body: requestBody({ ips, tenant: ipiTenant }),
             });
             const data = res ? await res.json().catch(() => ({})) : {};
             if (!res || !res.ok) {
@@ -147,14 +251,20 @@
             ipiLastExposure = data;
             ipiExposureAt = Date.now() / 1000;
             setReportEnabled();
-            out.innerHTML = renderBanner(data.firewalls || [])
+            out.innerHTML = renderBanner(data.firewalls || [], data.excluded || [])
                 + (data.results || []).map(renderResult).join('');
         } catch (e) {
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiErrGeneric'))}</div>`;
         }
     }
 
-    function renderBanner(firewalls) {
+    function excludedLine(excluded) {
+        return excluded.length
+            ? `<div class="form-hint">${escapeHtml(tr('ipiDevExcluded', { list: excluded.map(e => `${e.hostname} (${e.device_ip})`).join(', ') }))}</div>`
+            : '';
+    }
+
+    function renderBanner(firewalls, excluded) {
         if (!firewalls.length) {
             return `<div class="panel">${escapeHtml(tr('ipiNoFirewalls'))}</div>`;
         }
@@ -164,7 +274,7 @@
             return `<li>${escapeHtml(fw.hostname)} (${escapeHtml(fw.device_ip)}): ${escapeHtml(state)}</li>`;
         }).join('');
         return `<div class="panel"><strong>${escapeHtml(tr('ipiPhaseNote'))}</strong>
-            <div class="form-hint">${escapeHtml(tr('ipiBackupAges'))}</div><ul>${rows}</ul></div>`;
+            <div class="form-hint">${escapeHtml(tr('ipiBackupAges'))}</div><ul>${rows}</ul>${excludedLine(excluded)}</div>`;
     }
 
     function renderResult(r) {
@@ -192,16 +302,27 @@
         const vips = (fw.vips || []).map(v => `${v.name} ${v.extip} [${v.ports}]`).join(', ') || '-';
         const rules = (fw.matching_rules || []).map(m =>
             `<tr><td>${escapeHtml(m.id)}</td><td>${escapeHtml(m.name || '')}</td><td>${escapeHtml(m.action)}</td>`
-            + `<td>${escapeHtml(sideText(m.src))}</td><td>${escapeHtml(sideText(m.dst))}</td></tr>`).join('');
+            + `<td>${escapeHtml(`${m.srcintf || 'any'} → ${m.dstintf || 'any'}`)}</td>`
+            + `<td>${escapeHtml(`${m.src_names || '-'} (${sideText(m.src)})`)}</td>`
+            + `<td>${escapeHtml(`${m.dst_names || '-'} (${sideText(m.dst)})`)}</td>`
+            + `<td>${escapeHtml(m.service || '-')}</td><td>${escapeHtml(m.profiles || tr('ipiNone'))}</td>`
+            + `<td>${escapeHtml(m.logging || '-')}</td></tr>`).join('');
+        const excerpts = (fw.policy_excerpts || []).map(x => `<div class="ipi-excerpt-h">${escapeHtml(tr('ipiPolicy'))} ${escapeHtml(x.policy_id)}${
+            x.vdom ? ` · ${escapeHtml(x.vdom)}` : ''}${x.truncated ? ` · ${escapeHtml(tr('ipiExcerptTruncated'))}` : ''}</div>
+            <pre class="ipi-excerpt">${escapeHtml(x.text)}</pre>`).join('')
+            + (fw.excerpts_omitted ? `<p class="form-hint">${escapeHtml(tr('ipiExcerptsOmitted', { n: fw.excerpts_omitted }))}</p>` : '');
         return `<div class="pt-finding-card" style="margin:10px 0;">
             <div><strong>${escapeHtml(fw.hostname)}</strong> (${escapeHtml(fw.device_ip)}) — ${escapeHtml((PLACEMENT_TEXT[fw.placement] || (() => fw.placement))())}</div>
             <div>${escapeHtml(tr('ipiInterface'))}: ${escapeHtml(fw.interface || '-')}${fw.zone ? ` · ${escapeHtml(tr('ipiZone'))}: ${escapeHtml(fw.zone)}` : ''}</div>
             <div>${escapeHtml(tr('ipiAddrObjects'))}: ${escapeHtml(objs)}</div>
             <div>${escapeHtml(tr('ipiVips'))}: ${escapeHtml(vips)}</div>
             <details><summary>${escapeHtml(tr('ipiMatchingRules'))} (${(fw.matching_rules || []).length})</summary>
-                <table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiPolicy'))}</th><th>${escapeHtml(tr('ipiName'))}</th>
-                <th>${escapeHtml(tr('ipiAction'))}</th><th>${escapeHtml(tr('ipiSrc'))}</th><th>${escapeHtml(tr('ipiDst'))}</th></tr></thead>
-                <tbody>${rules}</tbody></table></details>
+                <div class="ipi-scroll"><table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiPolicy'))}</th><th>${escapeHtml(tr('ipiName'))}</th>
+                <th>${escapeHtml(tr('ipiAction'))}</th><th>${escapeHtml(tr('ipiIntf'))}</th><th>${escapeHtml(tr('ipiSrc'))}</th>
+                <th>${escapeHtml(tr('ipiDst'))}</th><th>${escapeHtml(tr('ipiService'))}</th><th>${escapeHtml(tr('ipiProfiles'))}</th>
+                <th>${escapeHtml(tr('ipiLogging'))}</th></tr></thead>
+                <tbody>${rules}</tbody></table></div></details>
+            ${excerpts ? `<details><summary>${escapeHtml(tr('ipiExcerpts'))} (${(fw.policy_excerpts || []).length})</summary>${excerpts}</details>` : ''}
             <details><summary>${escapeHtml(tr('ipiProbeMatrix'))}</summary>${renderMatrix(fw.probes || [])}</details>
         </div>`;
     }
@@ -227,8 +348,8 @@
                 }).join('');
                 return `<tr><th scope="row">${escapeHtml(t)}</th>${cells}</tr>`;
             }).join('');
-            return `<h5>${escapeHtml(CLASS_TEXT[cls]())}</h5><table class="rt-cand"><thead><tr><th></th>`
-                + cols.map(c => `<th>${escapeHtml(c)}</th>`).join('') + `</tr></thead><tbody>${body}</tbody></table>`;
+            return `<h5>${escapeHtml(CLASS_TEXT[cls]())}</h5><div class="ipi-scroll"><table class="rt-cand"><thead><tr><th></th>`
+                + cols.map(c => `<th>${escapeHtml(c)}</th>`).join('') + `</tr></thead><tbody>${body}</tbody></table></div>`;
         }).join('');
     }
 
@@ -268,14 +389,12 @@
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiNoInput'))}</div>`;
             return;
         }
-        const g = window.globalSelectedTenant;
-        const tenant = (g && g !== 'all') ? g : '';
         out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiActRunning'))}</div>`;
         try {
             const res = await apiFetch('/api/ip-investigation/activity', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ips, tenant, window: win.value }),
+                body: requestBody({ ips, tenant: currentTenant(), window: win.value }),
             });
             const data = res ? await res.json().catch(() => ({})) : {};
             if (!res || !res.ok) {
@@ -305,7 +424,7 @@
             return `<li>${escapeHtml(fw.hostname)} (${escapeHtml(fw.device_ip)}): ${escapeHtml(st + src)}</li>`;
         }).join('');
         return `<div class="panel"><strong>${escapeHtml(tr('ipiActTitle', { since: fmtTime(data.since), until: fmtTime(data.until) }))}</strong>
-            <ul>${rows}</ul></div>`;
+            <ul>${rows}</ul>${excludedLine(data.excluded || [])}</div>`;
     }
 
     function renderActivity(r) {
@@ -370,15 +489,24 @@
         const cls = f.severity === 'high' ? 'is-high' : f.severity === 'medium' ? 'is-medium' : '';
         const badge = f.severity === 'high' ? 'badge badge-danger' : f.severity === 'medium' ? 'badge badge-warning' : 'badge';
         const text = (ACT_FINDING_TEXT[f.id] || (() => f.id))(f.params || {});
-        const ev = (f.evidence || []).map(e => `<li>${escapeHtml(e.log_type)}: ${e.samples.map(x =>
-            escapeHtml(`${fmtTime(x.ts)} → ${x.dst}:${x.port || ''} ${x.action || ''}`)).join('; ')}</li>`).join('');
+        const line = x => `<li>${escapeHtml(`${fmtTime(x.ts)} ${x.src || ''} → ${x.dst}:${x.port || ''} ${x.action || ''}`)}</li>`;
+        const ev = (f.evidence || []).map(e => {
+            const rest = e.samples.slice(EVIDENCE_PREVIEW);
+            const more = rest.length
+                ? `<details><summary>${escapeHtml(tr('ipiActShowAll', { n: e.samples.length }))}</summary><ul>${rest.map(line).join('')}</ul></details>`
+                : '';
+            const capped = e.total > e.samples.length
+                ? `<div class="form-hint">${escapeHtml(tr('ipiActEvidenceCapped', { shown: e.samples.length, total: e.total }))}</div>`
+                : '';
+            return `<li><strong>${escapeHtml(e.log_type)}</strong><ul>${e.samples.slice(0, EVIDENCE_PREVIEW).map(line).join('')}</ul>${more}${capped}</li>`;
+        }).join('');
         return `<div class="pt-finding-card ${cls}">
             <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span>${escapeHtml(text)}</span>
                 <span class="${badge}">${escapeHtml(String(f.severity || '').toUpperCase())}</span>
             </div>
             <div class="form-hint">${escapeHtml(f.hostname ? `${f.hostname} (${f.firewall})` : '')}</div>
-            <details><summary>${escapeHtml(tr('ipiActEvidence'))}</summary><ul>${ev}</ul></details>
+            <details class="ipi-ev"><summary>${escapeHtml(tr('ipiActEvidence'))}</summary><ul>${ev}</ul></details>
         </div>`;
     }
 
@@ -434,6 +562,7 @@
     document.getElementById('btnIpiRun')?.addEventListener('click', runIpInvestigation);
     document.getElementById('btnIpiActivity')?.addEventListener('click', runIpActivity);
     document.getElementById('btnIpiReport')?.addEventListener('click', exportIpiReport);
+    document.getElementById('ipiDevices')?.addEventListener('change', onDeviceToggle);
     document.getElementById('ipiResults')?.addEventListener('click', e => {
         const t = e.target;
         const btn = t instanceof Element ? t.closest('[data-action="ipi-open-trace"]') : null;
@@ -449,6 +578,7 @@
         ipiLastExposure = null;
         ipiLastActivity = null;
         setReportEnabled();
+        loadIpiDevices();
     });
 
     window.loadIpInvestigationTab = loadIpInvestigationTab;

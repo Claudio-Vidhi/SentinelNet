@@ -14,6 +14,10 @@ import io
 from typing import Any, Dict, List, Optional, cast
 
 from docx import Document
+from docx.enum.section import WD_ORIENT, WD_SECTION
+from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 from docx.shared import Pt, RGBColor
 from docx.styles.style import ParagraphStyle
 
@@ -24,6 +28,7 @@ from services.status_report.docx_render import _table
 C_NAVY = RGBColor(15, 23, 42)
 C_SLATE = RGBColor(71, 85, 105)
 _SEV_FILL = {"high": "fee2e2", "medium": "fef3c7", "low": "f1f5f9", "info": "f1f5f9"}
+EVIDENCE_INLINE = 10  # log rows shown next to the findings; the rest go to the appendix
 
 _TXT: Dict[str, tuple] = {
     "title": ("Indagine su indirizzi IP", "IP investigation"),
@@ -118,6 +123,65 @@ _TXT: Dict[str, tuple] = {
     "scope_internet": ("internet", "internet"),
     "scope_internal": ("interno", "internal"),
     "none": ("nessuna", "none"),
+    "none_m": ("nessuno", "none"),
+    # Firewall selection.
+    "selection_all": ("Sono stati usati tutti i firewall del tenant.",
+                      "Every firewall of the tenant was used."),
+    "selected": ("Firewall selezionati per questa indagine: {list}.",
+                 "Firewalls selected for this investigation: {list}."),
+    "left_out": ("Firewall esclusi dall'operatore: {list}. Quello che solo loro vedono non è "
+                 "coperto da questo documento.",
+                 "Firewalls left out by the operator: {list}. What only they see is not covered "
+                 "by this document."),
+    # Explanations.
+    "explain_h": ("Cosa significano i rilievi", "What the findings mean"),
+    "what": ("Cosa significa.", "What it means."),
+    "why": ("Perché conta.", "Why it matters."),
+    "action_rec": ("Azione consigliata.", "Recommended action."),
+    # Evidence.
+    "evidence_more": ("Prime {shown} righe di {n}; l'elenco completo è in appendice.",
+                      "First {shown} rows of {n}; the full list is in the appendix."),
+    "evidence_all_h": ("Righe di log", "Log rows"),
+    "evidence_capped": ("{type}: riportate {shown} righe su {total} lette.",
+                        "{type}: {shown} of {total} rows read are listed."),
+    "source": ("Origine", "Source"),
+    # Matching rules and excerpts.
+    "rules_h": ("Regole che citano l'indirizzo", "Rules that match the address"),
+    "rules_intro": ("Ogni regola attiva la cui origine o destinazione contiene l'indirizzo, "
+                    "anche tramite \"any\". \"Esplicita\" indica un oggetto che lo contiene; "
+                    "\"via any\" indica che è contenuto solo perché la regola accetta qualsiasi "
+                    "indirizzo.",
+                    "Every enabled rule whose source or destination contains the address, "
+                    "\"any\" included. \"Explicit\" means an object that contains it; \"via "
+                    "any\" means it is contained only because the rule accepts any address."),
+    "rule_id": ("ID", "ID"),
+    "name": ("Nome", "Name"),
+    "interfaces": ("Interfacce", "Interfaces"),
+    "service": ("Servizio", "Service"),
+    "match": ("Corrispondenza", "Match"),
+    "profiles": ("Profili", "Profiles"),
+    "logging": ("Log", "Logging"),
+    "explicit": ("esplicita", "explicit"),
+    "via_any": ("via any", "via any"),
+    "src_short": ("orig.", "src"),
+    "dst_short": ("dest.", "dst"),
+    "permit": ("consenti", "allow"),
+    "excerpts_h": ("Estratti della configurazione", "Configuration excerpts"),
+    "excerpts_intro": ("Il blocco di configurazione di ogni policy citata da un rilievo, copiato "
+                       "dal backup. Solo quei blocchi sono riportati; valori simili a credenziali "
+                       "sono oscurati.",
+                       "The configuration block of every policy cited by a finding, copied from "
+                       "the backup. Only those blocks are reproduced; credential-like values are "
+                       "redacted."),
+    "policy_n": ("Policy {id}", "Policy {id}"),
+    "vdom": ("VDOM/vsys {vdom}", "VDOM/vsys {vdom}"),
+    "excerpt_truncated": ("Blocco troncato a 4 KB.", "Block truncated at 4 KB."),
+    "excerpts_omitted": ("Altre {n} policy citate non sono riportate.",
+                         "{n} more cited policies are not reproduced."),
+    "appendix_intro": ("Dettaglio a supporto dei rilievi: regole, configurazione, flussi di prova "
+                       "e righe di log.",
+                       "Detail behind the findings: rules, configuration, probe flows and log "
+                       "rows."),
     # Summary sentence pieces.
     "act_not_checked": ("Attività osservata: non verificata.", "Observed activity: not checked."),
     "act_no_evidence": ("Attività osservata: nessuna evidenza disponibile.",
@@ -249,6 +313,295 @@ _LIMIT: Dict[str, tuple] = {
 }
 
 
+# Per-finding explanation for the customer: what it means, why it matters,
+# what to do. Generic per finding id (the facts are in the finding sentence and
+# the tables), "@panos" overrides the vendor-specific wording. Exposure and
+# observed fact only: never a verdict on the address.
+_EXPLAIN: Dict[str, Dict[str, tuple]] = {
+    "outbound_any": {
+        "title": ("Internet su ogni porta", "Internet on any port"),
+        "what": ("Le regole del firewall consentono a questo indirizzo di aprire connessioni verso "
+                 "internet su qualsiasi porta e protocollo.",
+                 "The firewall rules let this address open connections to the internet on any "
+                 "port and protocol."),
+        "why": ("Se il sistema venisse usato da un attaccante o da software indesiderato, nulla "
+                "nella configurazione limita dove può inviare dati o da dove può ricevere comandi.",
+                "If the system were misused by an attacker or unwanted software, nothing in the "
+                "configuration limits where it can send data or receive commands from."),
+        "action": ("Limitare i servizi consentiti a quelli che il sistema usa davvero (ad esempio "
+                   "HTTPS verso destinazioni note) e negare il resto.",
+                   "Restrict the allowed services to those the system actually uses (for example "
+                   "HTTPS to known destinations) and deny the rest."),
+    },
+    "outbound_risky": {
+        "title": ("Porte a rischio verso internet", "Risky ports to the internet"),
+        "what": ("Il sistema può raggiungere internet su porte che di norma non escono dalla rete: "
+                 "Telnet (23), SMTP (25), SMB (445) o RDP (3389).",
+                 "The system can reach the internet on ports that normally stay inside the "
+                 "network: Telnet (23), SMTP (25), SMB (445) or RDP (3389)."),
+        "why": ("Sono porte di amministrazione remota, condivisione file e invio diretto di posta: "
+                "in uscita sono un canale tipico per diffondere malware, inviare spam o trasferire "
+                "dati.",
+                "These are remote administration, file sharing and direct mail ports: outbound, "
+                "they are a typical channel to spread malware, send spam or move data out."),
+        "action": ("Negare queste porte verso internet, salvo un'esigenza documentata; in quel caso "
+                   "limitarle alle destinazioni necessarie.",
+                   "Deny these ports to the internet unless there is a documented need; in that "
+                   "case limit them to the required destinations."),
+    },
+    "dns_any": {
+        "title": ("DNS esterno diretto", "Direct external DNS"),
+        "what": ("Il sistema può interrogare server DNS su internet direttamente, invece di passare "
+                 "solo dai resolver interni.",
+                 "The system can query DNS servers on the internet directly, instead of going "
+                 "only through the internal resolvers."),
+        "why": ("Il DNS diretto aggira il filtro DNS e i log dei resolver interni, e può essere "
+                "usato come canale nascosto per trasferire dati.",
+                "Direct DNS bypasses DNS filtering and the internal resolvers' logs, and can be "
+                "used as a covert channel to move data."),
+        "action": ("Consentire il DNS solo verso i resolver interni o autorizzati e negare la porta "
+                   "53 verso il resto di internet.",
+                   "Allow DNS only to the internal or authorised resolvers and deny port 53 to "
+                   "the rest of the internet."),
+    },
+    "published": {
+        "title": ("Pubblicato su internet", "Published to the internet"),
+        "what": ("Un VIP (NAT di destinazione) rende il sistema raggiungibile da internet sulle "
+                 "porte indicate.",
+                 "A VIP (destination NAT) makes the system reachable from the internet on the "
+                 "listed ports."),
+        "why": ("Qualsiasi host su internet può tentare connessioni verso il servizio pubblicato: "
+                "vulnerabilità o credenziali deboli del servizio sono esposte direttamente.",
+                "Any host on the internet can attempt connections to the published service: its "
+                "vulnerabilities or weak credentials are directly exposed."),
+        "action": ("Verificare che la pubblicazione serva ancora, limitarla alle origini e alle "
+                   "porte necessarie e applicare un profilo IPS alla policy che la consente.",
+                   "Check that the publication is still needed, limit it to the required sources "
+                   "and ports, and apply an IPS profile to the policy that allows it."),
+    },
+    "published@panos": {
+        "what": ("Una regola NAT di destinazione rende il sistema raggiungibile da internet sulle "
+                 "porte indicate.",
+                 "A destination NAT rule makes the system reachable from the internet on the "
+                 "listed ports."),
+        "action": ("Verificare che la pubblicazione serva ancora, limitarla alle origini e alle "
+                   "porte necessarie e applicare un profilo Vulnerability Protection alla regola "
+                   "di sicurezza che la consente.",
+                   "Check that the publication is still needed, limit it to the required sources "
+                   "and ports, and apply a Vulnerability Protection profile to the security rule "
+                   "that allows it."),
+    },
+    "lateral_admin": {
+        "title": ("Porte di amministrazione verso altre zone", "Admin ports to other zones"),
+        "what": ("Il sistema può raggiungere porte di amministrazione (SSH, Telnet, SMB, RDP, "
+                 "WinRM) su host in altre subnet o zone.",
+                 "The system can reach administration ports (SSH, Telnet, SMB, RDP, WinRM) on "
+                 "hosts in other subnets or zones."),
+        "why": ("Sono i protocolli con cui ci si sposta da un sistema all'altro dentro la rete: se "
+                "il sistema venisse usato da un attaccante, potrebbe raggiungere quelle zone.",
+                "These are the protocols used to move from one system to another inside the "
+                "network: if the system were misused by an attacker, it could reach those "
+                "zones."),
+        "action": ("Consentire l'amministrazione solo da postazioni o jump host dedicati e negarla "
+                   "dagli altri sistemi.",
+                   "Allow administration only from dedicated workstations or jump hosts and deny "
+                   "it from other systems."),
+    },
+    "broad_rule": {
+        "title": ("Regola senza filtri", "Rule with no filter"),
+        "what": ("Il traffico consentito passa da una regola che accetta qualsiasi origine, "
+                 "destinazione e servizio, senza vincolo su almeno un'interfaccia.",
+                 "Allowed traffic goes through a rule that accepts any source, destination and "
+                 "service, with no constraint on at least one interface."),
+        "why": ("Una regola così ampia consente anche flussi che nessuno ha previsto e nasconde le "
+                "regole più specifiche che la seguono.",
+                "A rule this broad also allows flows nobody planned for, and hides the more "
+                "specific rules after it."),
+        "action": ("Sostituire la regola con regole specifiche per origine, destinazione e "
+                   "servizio, poi disattivarla.",
+                   "Replace the rule with rules specific to source, destination and service, "
+                   "then disable it."),
+    },
+    "no_inspection": {
+        "title": ("Traffico senza ispezione", "Traffic not inspected"),
+        "what": ("Una policy che consente il traffico di questo sistema non applica profili di "
+                 "sicurezza (IPS, antivirus, filtro web o DNS).",
+                 "A policy allowing this system's traffic applies no security profile (IPS, "
+                 "antivirus, web or DNS filter)."),
+        "why": ("Il traffico passa senza ispezione: exploit, malware o accessi a siti malevoli "
+                "attraverso quella policy non vengono rilevati né bloccati.",
+                "The traffic passes uninspected: exploits, malware or visits to malicious sites "
+                "through that policy are neither detected nor blocked."),
+        "action": ("Abilitare sulla policy i profili adatti al traffico: almeno IPS; antivirus e "
+                   "filtro web/DNS per il traffico verso internet.",
+                   "Enable the profiles that fit the traffic on the policy: IPS at least; "
+                   "antivirus and web/DNS filtering for internet traffic."),
+    },
+    "no_inspection@panos": {
+        "what": ("Una regola di sicurezza che consente il traffico di questo sistema non ha "
+                 "profili di sicurezza né un gruppo di profili.",
+                 "A security rule allowing this system's traffic has no security profile and no "
+                 "profile group."),
+        "action": ("Assegnare alla regola un gruppo di profili (antivirus, anti-spyware, "
+                   "Vulnerability Protection, filtro URL).",
+                   "Assign a profile group to the rule (antivirus, anti-spyware, Vulnerability "
+                   "Protection, URL filtering)."),
+    },
+    "not_logged": {
+        "title": ("Traffico non registrato", "Traffic not logged"),
+        "what": ("Una policy che consente il traffico di questo sistema non lo registra nei log "
+                 "(logtraffic disable, oppure utm senza profili attivi).",
+                 "A policy allowing this system's traffic does not log it (logtraffic disable, "
+                 "or utm without active profiles)."),
+        "why": ("Senza log non si può ricostruire a posteriori cosa abbia fatto il sistema "
+                "attraverso quella policy: quell'attività manca per configurazione.",
+                "Without logs there is no way to reconstruct afterwards what the system did "
+                "through that policy: that activity is missing by configuration."),
+        "action": ("Registrare tutte le sessioni sulla policy (logtraffic all).",
+                   "Log all sessions on the policy (logtraffic all)."),
+    },
+    "not_logged@panos": {
+        "what": ("Una regola di sicurezza che consente il traffico di questo sistema non lo "
+                 "registra (Log at Session End disattivato).",
+                 "A security rule allowing this system's traffic does not log it (Log at Session "
+                 "End disabled)."),
+        "action": ("Abilitare Log at Session End sulla regola.",
+                   "Enable Log at Session End on the rule."),
+    },
+    "no_log_destination": {
+        "title": ("Log solo sul firewall", "Logs kept on the firewall only"),
+        "what": ("I log del firewall restano sull'apparato: non è configurata una destinazione "
+                 "esterna (FortiAnalyzer, FortiCloud o syslog).",
+                 "The firewall's logs stay on the device: no off-box destination is configured "
+                 "(FortiAnalyzer, FortiCloud or syslog)."),
+        "why": ("I log locali hanno capienza limitata, vengono sovrascritti in fretta e non sono "
+                "disponibili se l'apparato si guasta.",
+                "Local logs have limited capacity, are overwritten quickly and are unavailable "
+                "if the device fails."),
+        "action": ("Inviare i log a FortiAnalyzer, FortiCloud o a un server syslog.",
+                   "Send the logs to FortiAnalyzer, FortiCloud or a syslog server."),
+    },
+    "no_log_destination@panos": {
+        "what": ("I log di questo traffico non escono dal firewall: manca un server syslog o "
+                 "Panorama, oppure la regola che lo consente non ha un profilo di inoltro dei log.",
+                 "Logs of this traffic do not leave the firewall: there is no syslog server or "
+                 "Panorama, or the rule allowing it has no log forwarding profile."),
+        "action": ("Configurare un server syslog o Panorama e assegnare alla regola un profilo di "
+                   "inoltro dei log.",
+                   "Configure a syslog server or Panorama and assign a log forwarding profile to "
+                   "the rule."),
+    },
+    "same_segment_invisible": {
+        "title": ("Traffico nello stesso segmento", "Same-segment traffic"),
+        "what": ("Il traffico tra host della stessa VLAN o dello stesso hypervisor non attraversa "
+                 "il firewall.",
+                 "Traffic between hosts in the same VLAN or on the same hypervisor does not "
+                 "cross the firewall."),
+        "why": ("Quel traffico non compare né nella configurazione analizzata né nei log del "
+                "firewall: questa indagine non lo copre.",
+                "That traffic appears neither in the analysed configuration nor in the firewall "
+                "logs: this investigation does not cover it."),
+        "action": ("Se serve visibilità su quel traffico, usare una segmentazione più fine o i log "
+                   "di switch e hypervisor.",
+                   "If visibility on that traffic is needed, use finer segmentation or the "
+                   "switch and hypervisor logs."),
+    },
+    "activity_scan": {
+        "title": ("Molte destinazioni contattate", "Many destinations contacted"),
+        "what": ("Nella finestra analizzata il sistema ha contattato molti host distinti, o molte "
+                 "porte sullo stesso host.",
+                 "In the analysed window the system contacted many distinct hosts, or many "
+                 "ports on the same host."),
+        "why": ("È il comportamento di una scansione della rete; può anche essere legittimo "
+                "(monitoraggio, inventario, backup).",
+                "This is how a network scan behaves; it can also be legitimate (monitoring, "
+                "inventory, backup)."),
+        "action": ("Verificare con il responsabile del sistema se l'attività è prevista; se non lo "
+                   "è, esaminare i processi in esecuzione sul sistema.",
+                   "Check with the system owner whether the activity is expected; if not, "
+                   "examine the processes running on the system."),
+    },
+    "activity_denied": {
+        "title": ("Molte connessioni negate", "Many denied connections"),
+        "what": ("Il firewall ha negato molte connessioni avviate da questo sistema.",
+                 "The firewall denied many connections started by this system."),
+        "why": ("Può indicare un'applicazione configurata male, oppure tentativi di raggiungere "
+                "destinazioni non autorizzate.",
+                "It can point to a misconfigured application, or to attempts to reach "
+                "destinations that are not allowed."),
+        "action": ("Esaminare destinazioni e porte negate nelle righe di log e individuare il "
+                   "processo che le genera.",
+                   "Review the denied destinations and ports in the log rows and identify the "
+                   "process generating them."),
+    },
+    "activity_risky_outbound": {
+        "title": ("Traffico su porte a rischio verso internet", "Traffic on risky ports to the internet"),
+        "what": ("Il firewall ha consentito traffico da questo sistema verso indirizzi internet su "
+                 "porte a rischio (23, 25, 445, 3389).",
+                 "The firewall allowed traffic from this system to internet addresses on risky "
+                 "ports (23, 25, 445, 3389)."),
+        "why": ("Queste connessioni sono avvenute: su queste porte passano amministrazione "
+                "remota, condivisione file e posta diretta.",
+                "These connections took place: remote administration, file sharing and direct "
+                "mail run on these ports."),
+        "action": ("Verificare le destinazioni nelle righe di log, negare queste porte verso "
+                   "internet e controllare il sistema.",
+                   "Check the destinations in the log rows, deny these ports to the internet and "
+                   "check the system."),
+    },
+    "activity_security_event": {
+        "title": ("Eventi di sicurezza registrati", "Security events logged"),
+        "what": ("I profili di sicurezza del firewall (IPS, antivirus, filtro web/DNS, anomalie) "
+                 "hanno registrato eventi legati a questo sistema.",
+                 "The firewall's security profiles (IPS, antivirus, web/DNS filter, anomaly) "
+                 "logged events involving this system."),
+        "why": ("Ogni evento è traffico che ha corrisposto a una firma o a una categoria di "
+                "rischio; l'azione registrata dice se è stato bloccato.",
+                "Each event is traffic that matched a signature or a risk category; the logged "
+                "action states whether it was blocked."),
+        "action": ("Esaminare ogni evento (tipo, dettaglio, azione) e, per quelli non bloccati, "
+                   "verificare il sistema coinvolto.",
+                   "Review each event (type, detail, action) and, for those not blocked, check "
+                   "the system involved."),
+    },
+    "activity_large_upload": {
+        "title": ("Grande volume in uscita", "Large outbound volume"),
+        "what": ("Il sistema ha inviato più di 500 MB verso una singola destinazione internet "
+                 "nella finestra analizzata.",
+                 "The system sent more than 500 MB to a single internet destination in the "
+                 "analysed window."),
+        "why": ("Grandi volumi in uscita possono essere backup o sincronizzazioni legittime, ma "
+                "anche un trasferimento di dati non autorizzato.",
+                "Large outbound volumes can be legitimate backups or synchronisation, but also "
+                "an unauthorised data transfer."),
+        "action": ("Identificare la destinazione e verificare con il responsabile del sistema che "
+                   "il trasferimento sia previsto.",
+                   "Identify the destination and check with the system owner that the transfer "
+                   "is expected."),
+    },
+    "activity_anonymizer": {
+        "title": ("Proxy o anonimizzatori", "Proxies or anonymisers"),
+        "what": ("Il firewall ha classificato parte del traffico del sistema come proxy o "
+                 "servizio di anonimizzazione.",
+                 "The firewall classified part of the system's traffic as a proxy or "
+                 "anonymising service."),
+        "why": ("Questi servizi nascondono la destinazione reale del traffico e aggirano i "
+                "controlli del firewall.",
+                "These services hide the real destination of the traffic and bypass the "
+                "firewall's controls."),
+        "action": ("Individuare l'applicazione che genera il traffico e bloccare la categoria se "
+                   "non è autorizzata.",
+                   "Identify the application generating the traffic and block the category if it "
+                   "is not authorised."),
+    },
+}
+
+
+def explanation(fid: str, vendor: str, part: str, i: int) -> str:
+    """One part of a finding's explanation, vendor wording first. KeyError = missing text."""
+    return _EXPLAIN.get(f"{fid}@{vendor}", {}).get(part, _EXPLAIN[fid][part])[i]
+
+
 class _Fmt(dict):
     def __missing__(self, key: str) -> str:
         return "-"
@@ -318,11 +671,70 @@ def render(req: Dict[str, Any]) -> bytes:
         style = cast(ParagraphStyle, doc.styles[name])
         style.font.name = "Arial"
         style.font.color.rgb = C_NAVY
+    # Config excerpts: monospace on a light tone, tight lines, never split by Word.
+    code = cast(ParagraphStyle, doc.styles.add_style("SN Code", WD_STYLE_TYPE.PARAGRAPH))
+    code.base_style = normal
+    code.font.name = "Consolas"
+    code.font.size = Pt(8)
+    code.paragraph_format.space_before = Pt(2)
+    code.paragraph_format.space_after = Pt(8)
+    code.paragraph_format.line_spacing = 1.0
+    code.paragraph_format.keep_together = True
 
     def sev_table(header: List[str], rows: List[List[Any]], codes: List[str]) -> None:
         table = _table(doc, header, rows)
         for row, code in zip(table.rows[1:], codes):
             _set_cell_background(row.cells[0], _SEV_FILL.get(code, "f1f5f9"))
+
+    def label(text: str) -> None:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.keep_with_next = True
+        p.add_run(text).bold = True
+
+    def code_block(text: str) -> None:
+        p = doc.add_paragraph(style="SN Code")
+        p._p.get_or_add_pPr().append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:fill="f1f5f9"/>'))
+        lines = text.split("\n")
+        for n, line in enumerate(lines):
+            run = p.add_run(line)
+            if n < len(lines) - 1:
+                run.add_break()
+
+    vendor_of = {fw["device_ip"]: fw.get("config_type") or "" for fw in exposure.get("firewalls", [])}
+
+    def explain(findings: List[Dict[str, Any]]) -> None:
+        """What / why / action once per finding id (and vendor), citing the table rows."""
+        groups: Dict[tuple, List[int]] = {}
+        for n, f in enumerate(findings, 1):
+            vendor = vendor_of.get(f.get("firewall") or "", "")
+            groups.setdefault((f["id"], "panos" if vendor == "panos" else ""), []).append(n)
+        if not groups:
+            return
+        doc.add_heading(t("explain_h"), level=3)
+        for (fid, vendor), nums in groups.items():
+            if fid not in _EXPLAIN:
+                continue
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(6)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.keep_with_next = True
+            p.add_run(explanation(fid, vendor, "title", i)).bold = True
+            p.add_run("  " + ", ".join(f"#{n}" for n in nums)).font.color.rgb = C_SLATE
+            for part, key in (("what", "what"), ("why", "why"), ("action", "action_rec")):
+                q = doc.add_paragraph()
+                q.paragraph_format.left_indent = Pt(12)
+                q.paragraph_format.space_after = Pt(2)
+                q.add_run(t(key) + " ").bold = True
+                q.add_run(explanation(fid, vendor, part, i))
+
+    def evidence_rows(fs: List[Dict[str, Any]]) -> List[List[Any]]:
+        return [[n, e["log_type"], _fmt_ts(s.get("ts")), s.get("src") or "",
+                 s.get("dst") or "", f"{s.get('proto') or ''}/{s.get('port') or ''}".strip("/"),
+                 s.get("action") or ""]
+                for n, f in enumerate(fs, 1) for e in f.get("evidence") or [] for s in e["samples"]]
+
+    ev_header = ["#", t("log_type"), t("time"), t("source"), t("destination"), t("port"), t("action")]
 
     results = exposure["results"]
     computed = _fmt_ts(req.get("computed_at"))
@@ -355,6 +767,18 @@ def render(req: Dict[str, Any]) -> bytes:
         if not any(fw["device_ip"] == ip for fw in exposure.get("firewalls", [])):
             rows.append([fw_label(ip), "-", a.get("log_source") or t("not_queried")])
     _table(doc, [t("firewall"), t("backup"), t("log_source")], rows)
+    selected = list(dict.fromkeys(
+        [fw["device_ip"] for fw in exposure.get("firewalls", [])] + list(act_fw)))
+    left_out = {e["device_ip"]: e for e in exposure.get("excluded", []) + (activity or {}).get("excluded", [])
+                if e["device_ip"] not in selected}
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(8)
+    if left_out:
+        p.add_run(t("selected", list=", ".join(fw_label(ip) for ip in selected) or t("none_m")))
+        p.add_run(" " + t("left_out", list=", ".join(
+            f"{e.get('hostname') or e['device_ip']} ({e['device_ip']})" for e in left_out.values())))
+    else:
+        p.add_run(t("selection_all"))
 
     doc.add_heading(t("summary_h"), level=1)
     _table(doc, [t("address"), t("summary")], [[r["ip"], summary(r["ip"], r["findings"])] for r in results])
@@ -396,20 +820,23 @@ def render(req: Dict[str, Any]) -> bytes:
             sev_table([t("severity"), "#", t("finding"), t("firewall")],
                       [[sev(f["severity"]), n, finding_text(f), fw_label(f.get("firewall") or "")]
                        for n, f in enumerate(fs, 1)], [f["severity"] for f in fs])
-            ev = [[n, e["log_type"], _fmt_ts(s.get("ts")), s.get("dst") or "", s.get("port") or "",
-                   s.get("action") or ""]
-                  for n, f in enumerate(fs, 1) for e in f.get("evidence") or [] for s in e["samples"]]
+            ev = evidence_rows(fs)
             if ev:
-                doc.add_paragraph(t("evidence_h")).runs[0].bold = True
-                _table(doc, ["#", t("log_type"), t("time"), t("destination"), t("port"), t("action")], ev)
+                label(t("evidence_h"))
+                _table(doc, ev_header, ev[:EVIDENCE_INLINE])
+                if len(ev) > EVIDENCE_INLINE:
+                    doc.add_paragraph(t("evidence_more", shown=EVIDENCE_INLINE, n=len(ev))
+                                      ).runs[0].font.color.rgb = C_SLATE
+            explain(fs)
 
         doc.add_heading(t("exposure_h"), level=2)
         fired = [f for f in r["findings"] if f["status"] == "fired" and f["id"] != "same_segment_invisible"]
         if fired:
-            sev_table([t("severity"), t("finding"), t("firewall"), t("policies")],
-                      [[sev(f["severity"]), finding_text(f), fw_label(f.get("firewall") or ""),
-                        ", ".join(f.get("policy_ids") or []) or "-"] for f in fired],
+            sev_table([t("severity"), "#", t("finding"), t("firewall"), t("policies")],
+                      [[sev(f["severity"]), n, finding_text(f), fw_label(f.get("firewall") or ""),
+                        ", ".join(f.get("policy_ids") or []) or "-"] for n, f in enumerate(fired, 1)],
                       [f["severity"] for f in fired])
+            explain(fired)
         else:
             doc.add_paragraph(t("no_findings"))
 
@@ -431,17 +858,59 @@ def render(req: Dict[str, Any]) -> bytes:
         for text in dict.fromkeys(limits):  # dedup, keep order
             doc.add_paragraph(text, style="List Bullet")
 
-    # 3. Appendix: probe matrix and top destinations.
-    doc.add_page_break()
+    # 3. Appendix, landscape: wide rule tables and CLI blocks read without wrapping.
+    sect = doc.add_section(WD_SECTION.NEW_PAGE)
+    sect.orientation = WD_ORIENT.LANDSCAPE
+    sect.page_width, sect.page_height = sect.page_height, sect.page_width
     doc.add_heading(t("appendix_h"), level=1)
-    for r in results:
+    doc.add_paragraph(t("appendix_intro"))
+
+    def side(code: Optional[str]) -> str:
+        return t(code) if code in ("explicit", "via_any") else "-"
+
+    for n_ip, r in enumerate(results):
+        if n_ip:
+            doc.add_page_break()
         doc.add_heading(r["ip"], level=2)
         for fw in r["firewalls"]:
+            rules = fw.get("matching_rules") or []
+            excerpts = fw.get("policy_excerpts") or []
             probes = fw.get("probes") or []
-            if not probes:
+            if not (rules or excerpts or probes):
                 continue
-            doc.add_heading(f"{t('matrix_h')} - {fw_label(fw['device_ip'])}", level=3)
-            doc.add_paragraph(t("matrix_intro"))
+            doc.add_heading(fw_label(fw["device_ip"]), level=3)
+            if rules:
+                label(t("rules_h"))
+                doc.add_paragraph(t("rules_intro"))
+                _table(doc, [t("rule_id"), t("name"), t("interfaces"), t("source"), t("destination"),
+                             t("service"), t("action"), t("match"), t("profiles"), t("logging")],
+                       [[m["id"], m.get("name") or "",
+                         f"{m.get('srcintf') or 'any'} → {m.get('dstintf') or 'any'}",
+                         m.get("src_names") or "-", m.get("dst_names") or "-", m.get("service") or "-",
+                         t("permit") if m.get("action") == "permit" else t("deny")
+                         if m.get("action") == "deny" else t("unknown"),
+                         f"{t('src_short')} {side(m.get('src'))}, {t('dst_short')} {side(m.get('dst'))}",
+                         m.get("profiles") or t("none_m"), m.get("logging") or "-"]
+                        for m in rules])
+            if excerpts:
+                label(t("excerpts_h"))
+                doc.add_paragraph(t("excerpts_intro"))
+                for ex in excerpts:
+                    head = t("policy_n", id=ex["policy_id"])
+                    if ex.get("vdom"):
+                        head += "  ·  " + t("vdom", vdom=ex["vdom"])
+                    p = doc.add_paragraph()
+                    p.paragraph_format.keep_with_next = True
+                    p.paragraph_format.space_after = Pt(0)
+                    p.add_run(head).bold = True
+                    if ex.get("truncated"):
+                        p.add_run("  " + t("excerpt_truncated")).font.color.rgb = C_SLATE
+                    code_block(ex["text"])
+                if fw.get("excerpts_omitted"):
+                    doc.add_paragraph(t("excerpts_omitted", n=fw["excerpts_omitted"]))
+            if probes:
+                label(t("matrix_h"))
+                doc.add_paragraph(t("matrix_intro"))
             for klass in ("internet", "lateral", "inbound"):
                 ps = [p for p in probes if p["class"] == klass]
                 if not ps:
@@ -461,9 +930,19 @@ def render(req: Dict[str, Any]) -> bytes:
                                    if p["verdict"] == "DENY" else t("unknown"))
                         row.append(verdict + (f" #{p['policy_id']}" if p.get("policy_id") else ""))
                     rows.append(row)
-                doc.add_paragraph(t(klass)).runs[0].bold = True
+                doc.add_paragraph(t(klass)).runs[0].italic = True
                 _table(doc, [t("target")] + cols, rows)
         act = act_by_ip.get(r["ip"])
+        fs = (act or {}).get("findings") or []
+        ev = evidence_rows(fs)
+        if len(ev) > EVIDENCE_INLINE:
+            doc.add_heading(f"{t('evidence_all_h')} - {t('activity_h')}", level=3)
+            for f in fs:
+                for e in f.get("evidence") or []:
+                    if (e.get("total") or 0) > len(e["samples"]):
+                        doc.add_paragraph(t("evidence_capped", type=e["log_type"],
+                                            shown=len(e["samples"]), total=e["total"]))
+            _table(doc, ev_header, ev)
         for fw in (act or {}).get("firewalls", []):
             dests = fw.get("top_destinations") or []
             if not dests:

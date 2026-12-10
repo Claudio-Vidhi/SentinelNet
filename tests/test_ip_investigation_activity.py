@@ -54,7 +54,7 @@ class TestFindings(unittest.TestCase):
         f = [x for x in ipa.analyze(over)["findings"] if x["id"] == "activity_scan"][0]
         self.assertEqual(f["params"]["host"], "10.0.20.5")
         self.assertEqual(f["evidence"][0]["log_type"], "traffic/forward")
-        self.assertLessEqual(len(f["evidence"][0]["samples"]), ipa.SAMPLES)
+        self.assertLessEqual(len(f["evidence"][0]["samples"]), ipa.EVIDENCE_ROWS)
 
     def test_denied_boundary(self):
         at = _rows([_row(action="deny")] * ipa.DENIED_MIN)
@@ -108,6 +108,15 @@ class TestFindings(unittest.TestCase):
         self.assertEqual(res["top_destinations"][0]["ip"], "198.51.100.7")
         self.assertTrue(res["top_destinations"][0]["internet"])
         self.assertEqual(res["top_countries"], [{"country": "Italy", "count": 1}])
+
+    def test_evidence_keeps_up_to_the_cap_newest_first(self):
+        n = ipa.EVIDENCE_ROWS + 50
+        rows = _rows([_row(dst=f"10.0.{i // 200}.{i % 200}", ago=i) for i in range(n)])
+        f = [x for x in ipa.analyze(rows)["findings"] if x["id"] == "activity_scan"][0]
+        ev = f["evidence"][0]
+        self.assertEqual((ev["total"], len(ev["samples"])), (n, ipa.EVIDENCE_ROWS))
+        self.assertEqual(ev["samples"][0]["dst"], "10.0.0.0")  # ago=0, the newest
+        self.assertEqual(set(ev["samples"][0]), {"ts", "src", "dst", "proto", "port", "action"})
 
     def test_eventtime_units(self):
         for et in (1_800_000_000, 1_800_000_000_000, 1_800_000_000_000_000_000):

@@ -6027,6 +6027,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
    the sticky topbar, as .settings-nav does. */
 .fgt-adv-detail { padding: 14px 16px; position: sticky; top: 68px; min-width: 0;
   max-height: calc(100vh - 80px); overflow-y: auto; }
+.fgt-adv-detail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .fgt-adv-empty { color: var(--text-muted); font-size: 13px; }
 .fgt-adv-grp { border-bottom: 1px solid var(--border); }
 .fgt-adv-grp:last-child { border-bottom: 0; }
@@ -6039,7 +6040,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   padding: 9px 12px 9px 14px; background: none; color: var(--text); border: 0; border-left: 3px solid transparent;
   border-radius: 0; cursor: pointer; font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0; }
 .fgt-adv-item:hover { background: var(--surface-2); }
-.fgt-adv-item[aria-pressed="true"] { background: var(--surface-3); border-left-color: var(--cta); }
+.fgt-adv-item[aria-pressed="true"] { background: var(--surface-3); border-left-color: var(--text); }
 .fgt-adv-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .fgt-adv-item .fgt-adv-dot { margin-top: 5px; }
 .fgt-adv-ti { display: block; font-weight: 500; }
@@ -6047,7 +6048,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 
 .fgt-adv-dh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .fgt-adv-id { margin-left: auto; color: var(--text-soft); }
-.fgt-adv-title { font-size: 16px; margin: 8px 0 0; outline: none; }
+.fgt-adv-title { font-size: 17px; margin: 8px 0 0; outline: none; }
 .fgt-adv-sec { margin-top: 16px; }
 .fgt-adv-sec > h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
   color: var(--text-soft); font-weight: 700; display: flex; align-items: center; gap: 8px; }
@@ -6058,19 +6059,19 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 13px; }
 .fgt-adv-traffic { margin-left: auto; font-size: 12px; color: var(--text-soft); }
 .fgt-adv-flow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px; }
-.fgt-adv-node { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; background: var(--bg); min-width: 0; }
+.fgt-adv-node { border: 1px solid var(--border); border-radius: 0; padding: 8px 10px; background: var(--bg); min-width: 0; }
 .fgt-adv-node .k { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-soft); font-weight: 700; display: flex; gap: 6px; }
 .fgt-adv-node .v { font-family: var(--font-code); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
 .fgt-adv-node .s, .fgt-adv-gate .s { font-family: var(--font-code); font-size: 11px; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
 .fgt-adv-node.hit { border-color: var(--lamp-warn); box-shadow: inset 0 0 0 1px var(--lamp-warn); background: var(--lamp-warn-wash); }
-.fgt-adv-arrow { color: var(--text-soft); font-size: 18px; }
+.fgt-adv-arrow { color: var(--text-soft); font-size: 17px; }
 .fgt-adv-gate { text-align: center; }
 .fgt-adv-kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
 .fgt-adv-kv > div { padding: 7px 12px; border-top: 1px solid var(--border); font-size: 12px; }
 .fgt-adv-kv > .k { color: var(--text-muted); }
 .fgt-adv-kv > .v { font-family: var(--font-code); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
 .fgt-adv-kv > .hit { background: var(--lamp-warn-wash); }
-.fgt-adv-prof { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px;
+.fgt-adv-prof { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 0;
   border: 1px solid var(--border); font-family: var(--font-code); font-size: 11px; color: var(--text); }
 .fgt-adv-prof b { font-family: var(--font-legend); font-size: 10px; color: var(--text-soft); text-transform: uppercase; }
 .fgt-adv-prof.none { border-style: dashed; color: var(--text-soft); }
@@ -6087,8 +6088,10 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .fgt-adv-ok { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
 .fgt-adv-ok-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); margin-bottom: 2px; }
 .fgt-adv-tick { color: var(--lamp-up-ink); }
-.fgt-adv-risk { margin-top: 8px; padding: 10px 12px; border-radius: 6px; background: var(--surface-2);
-  border-left: 3px solid var(--lamp-warn); color: var(--text-muted); font-size: 13px; }
+/* Caution carried by the icon (geometry) and a full hairline, not a side stripe. */
+.fgt-adv-risk { margin-top: 8px; padding: 10px 12px; border-radius: 0; background-color: var(--lamp-warn-wash);
+  border: 1px solid var(--lamp-warn); color: var(--text-muted); font-size: 13px; display: flex; gap: 8px; align-items: flex-start; }
+.fgt-adv-risk > i { color: var(--lamp-warn-ink); margin-top: 2px; flex: none; }
 .fgt-adv-risk b { color: var(--text); }
 
 .fgt-adv-diff { width: 100%; border-collapse: collapse; border: 1px solid var(--border); font-size: 12px; }
@@ -6118,3 +6121,31 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   .fgt-adv-kv { grid-template-columns: minmax(0, 1fr); }
   .fgt-adv-kv > .v { border-top: 0; padding-top: 0; }
 }
+
+/* IP investigation controls: four groups on one plate (addresses, firewalls,
+   activity, export), scored apart on the xl step, tight inside on sm. */
+.ipi-controls { display: flex; flex-direction: column; gap: 18px; }
+.ipi-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ipi-group + .ipi-group { padding-top: 18px; border-top: var(--seam) solid var(--border); }
+.ipi-group > .form-group { margin-bottom: 0; }
+/* Same engraving as .form-group label: the group title is a field label for the list. */
+.ipi-legend { font-family: var(--font-legend); font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--text-soft); }
+.ipi-group .form-hint { margin: 0; max-width: 66ch; }
+.ipi-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ipi-actions > .btn { margin: 0; flex: none; }
+.ipi-actions > .form-hint { flex: 1 1 240px; }
+.ipi-window select { max-width: 240px; }
+.ipi-reason { color: var(--text); display: flex; align-items: center; gap: 8px; }
+.ipi-reason i { color: var(--lamp-warn-ink); }
+.ipi-scroll { overflow-x: auto; max-width: 100%; }
+.ipi-dev-table td, .ipi-dev-table th { vertical-align: middle; }
+.rt-cand.ipi-dev-table td:first-child, .rt-cand.ipi-dev-table th:first-child { width: 1%; padding-right: 12px; }
+.ipi-dev-table input[type="checkbox"] { margin: 0; display: block; }
+.ipi-dev-table label { color: var(--text); cursor: pointer; }
+.ipi-excerpt-h { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text); }
+.ipi-excerpt { margin: 0 0 8px; padding: 8px 12px; overflow-x: auto; white-space: pre; border-radius: 0;
+  font-family: var(--font-code); font-size: 12px; line-height: 1.5; color: var(--text);
+  background-color: var(--surface-2); border: var(--seam) solid var(--border); }
+.ipi-ev ul { margin: 4px 0; padding-left: 18px; }
+.ipi-ev li li { font-family: var(--font-code); font-size: 12px; }

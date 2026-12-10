@@ -13,10 +13,11 @@ import ipaddress
 import time
 from typing import Annotated, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
+from ai import config_analyzer
 from collectors import mac_history
 from routers.deps import (assert_device_allowed, assert_group_allowed, devices_in_scope,
                           get_current_user, require_tab, user_group_scope)
@@ -31,11 +32,29 @@ router = APIRouter(dependencies=[Depends(require_tab("tab-ip-investigation"))],
                    tags=["IP Investigation"])
 
 MAX_IPS = 10
+MAX_DEVICES = 50
+
+S64 = Annotated[str, StringConstraints(max_length=64)]
+S255 = Annotated[str, StringConstraints(max_length=255)]
+S2K = Annotated[str, StringConstraints(max_length=2000)]
+
+
+def _ipv4(v: str) -> str:
+    try:
+        return str(ipaddress.IPv4Address(v.strip()))
+    except ValueError:
+        raise ValueError(f"'{v}' is not an IPv4 address")
+
+
+IPv4Str = Annotated[S64, AfterValidator(_ipv4)]
 
 
 class InvestigationRequest(BaseModel):
     ips: List[str] = Field(..., max_length=100)
     tenant: str = Field("", max_length=120)
+    # Firewalls to use; None = every firewall of the tenant. Empty is refused:
+    # an investigation over no firewall answers nothing.
+    devices: Optional[List[IPv4Str]] = Field(None, min_length=1, max_length=MAX_DEVICES)
 
     @field_validator("ips")
     @classmethod
@@ -59,20 +78,6 @@ class ActivityRequest(InvestigationRequest):
 
 
 # --- Phase C report body: only what the renderer reads, everything capped. ---
-S64 = Annotated[str, StringConstraints(max_length=64)]
-S255 = Annotated[str, StringConstraints(max_length=255)]
-S2K = Annotated[str, StringConstraints(max_length=2000)]
-
-
-def _ipv4(v: str) -> str:
-    try:
-        return str(ipaddress.IPv4Address(v.strip()))
-    except ValueError:
-        raise ValueError(f"'{v}' is not an IPv4 address")
-
-
-IPv4Str = Annotated[S64, AfterValidator(_ipv4)]
-
 
 class RptFinding(BaseModel):
     id: S64
@@ -86,14 +91,17 @@ class RptFinding(BaseModel):
 
 class RptSample(BaseModel):
     ts: Optional[float] = None
+    src: S64 = ""
     dst: S64 = ""
+    proto: S64 = ""
     port: Optional[int] = None
     action: S64 = ""
 
 
 class RptEvidence(BaseModel):
     log_type: S64
-    samples: List[RptSample] = Field(default_factory=list, max_length=10)
+    total: Optional[int] = None
+    samples: List[RptSample] = Field(default_factory=list, max_length=ipa.EVIDENCE_ROWS)
 
 
 class RptActFinding(RptFinding):
@@ -123,6 +131,28 @@ class RptObject(BaseModel):
     prefix: S64 = ""
 
 
+class RptRule(BaseModel):
+    id: S255
+    name: S255 = ""
+    action: S64 = ""
+    src: Optional[S64] = None
+    dst: Optional[S64] = None
+    srcintf: S2K = ""
+    dstintf: S2K = ""
+    src_names: S2K = ""
+    dst_names: S2K = ""
+    service: S2K = ""
+    profiles: S2K = ""
+    logging: S255 = ""
+
+
+class RptExcerpt(BaseModel):
+    policy_id: S255
+    vdom: S255 = ""
+    text: Annotated[str, StringConstraints(max_length=ipi.EXCERPT_CAP + len(ipi.TRUNCATED_MARK))]
+    truncated: bool = False
+
+
 class RptVip(BaseModel):
     name: Optional[S255] = None
     extip: Optional[S64] = None
@@ -139,6 +169,12 @@ class RptExpFirewall(BaseModel):
     vips: List[RptVip] = Field(default_factory=list, max_length=20)
     # Phase A probes every connected subnet: a large firewall yields hundreds.
     probes: List[RptProbe] = Field(default_factory=list, max_length=1000)
+    # Every enabled rule whose source or destination contains the IP, "any" included.
+    matching_rules: List[RptRule] = Field(default_factory=list, max_length=2000)
+    # A policy can exist once per VDOM/vsys: room for a few copies of each.
+    policy_excerpts: List[RptExcerpt] = Field(default_factory=list,
+                                              max_length=4 * ipi.MAX_EXCERPTS)
+    excerpts_omitted: int = 0
 
 
 class RptIdentity(BaseModel):
@@ -164,9 +200,15 @@ class RptFirewall(BaseModel):
     status: S64 = ""
 
 
+class RptFwRef(BaseModel):
+    device_ip: S64
+    hostname: S255 = ""
+
+
 class RptExposure(BaseModel):
     results: List[RptExpResult] = Field(..., min_length=1, max_length=MAX_IPS)
-    firewalls: List[RptFirewall] = Field(default_factory=list, max_length=50)
+    firewalls: List[RptFirewall] = Field(default_factory=list, max_length=MAX_DEVICES)
+    excluded: List[RptFwRef] = Field(default_factory=list, max_length=MAX_DEVICES)
 
 
 class RptDestination(BaseModel):
@@ -205,7 +247,8 @@ class RptActivity(BaseModel):
     window: Literal["1h", "24h", "7d"]
     since: float
     until: float
-    firewalls: List[RptActFwInfo] = Field(default_factory=list, max_length=50)
+    firewalls: List[RptActFwInfo] = Field(default_factory=list, max_length=MAX_DEVICES)
+    excluded: List[RptFwRef] = Field(default_factory=list, max_length=MAX_DEVICES)
     results: List[RptActResult] = Field(default_factory=list, max_length=MAX_IPS)
 
 
@@ -217,11 +260,13 @@ class ReportRequest(BaseModel):
     activity: Optional[RptActivity] = None
 
 
-def _scope(req: InvestigationRequest, current_user):
+def _tenant(raw: str) -> str:
+    tenant = raw.strip()
+    return "" if tenant.lower() == "all" else tenant
+
+
+def _scope(tenant: str, current_user):
     """(devices of the selected tenant, tenant list for local lookups or None = all)."""
-    tenant = req.tenant.strip()
-    if tenant.lower() == "all":
-        tenant = ""
     if tenant:
         assert_group_allowed(current_user, tenant)
     devices = [d for d in devices_in_scope(current_user)
@@ -232,13 +277,54 @@ def _scope(req: InvestigationRequest, current_user):
     return devices, None if scope is None else sorted(scope)
 
 
+def _select(firewalls: list, req: InvestigationRequest, current_user, tenant: str):
+    """(selected, excluded) firewalls. Every requested IP must be a firewall of
+    the tenant: one outside it is refused, never silently dropped."""
+    if req.devices is None:
+        return firewalls, []
+    in_tenant = {d["IP"] for d in firewalls}
+    for ip in req.devices:
+        assert_device_allowed(current_user, ip, tenant or None)
+        if ip not in in_tenant:
+            raise HTTPException(status_code=403,
+                                detail=f"{ip} is not a firewall of the selected tenant.")
+    wanted = set(req.devices)
+    return ([d for d in firewalls if d["IP"] in wanted],
+            [{"device_ip": d["IP"], "hostname": d.get("Hostname") or d["IP"]}
+             for d in firewalls if d["IP"] not in wanted])
+
+
+@router.get("/api/ip-investigation/firewalls")
+def ip_investigation_firewalls(tenant: str = Query("", max_length=120),
+                               current_user=Depends(get_current_user)):
+    """The tenant's firewalls for the device picker, with what each can contribute."""
+    tenant = _tenant(tenant)
+    devices, _tenants = _scope(tenant, current_user)
+    tokens = fortigate_service.token_status()
+    out = []
+    for d in ipi.firewall_devices(devices):
+        if ipa.fortigates([d]):
+            api = ("agent_probe" if _is_agent_probe(d.get("Probe") or "central")
+                   else "token" if d["IP"] in tokens else "no_token")
+        else:
+            api = "n/a"
+        out.append({"device_ip": d["IP"], "hostname": d.get("Hostname") or d["IP"],
+                    "vendor": d.get("Vendor") or "", "tenant": d.get("Group") or "",
+                    "has_backup": bool(config_analyzer._find_freshest_backup(
+                        d["IP"], d.get("Group"))[0]),
+                    "api": api})
+    return {"firewalls": out}
+
+
 @router.post("/api/ip-investigation")
 def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current_user)):
     """What each IP is allowed to do according to the tenant's firewall backups."""
-    devices, tenants = _scope(req, current_user)
+    tenant = _tenant(req.tenant)
+    devices, tenants = _scope(tenant, current_user)
+    selected, excluded = _select(ipi.firewall_devices(devices), req, current_user, tenant)
 
     firewalls = []
-    for d in ipi.firewall_devices(devices):
+    for d in selected:
         try:
             content, config_type, backup_ts = _load_device_backup_detail(
                 d["IP"], current_user, d.get("Group") or None)
@@ -259,19 +345,23 @@ def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current
         # search_arp matches by prefix; investigate_ip keeps exact matches only.
         arp_rows.extend(mac_history.search_arp(ip=ip, tenants=tenants, limit=50))
 
-    return ipi.investigate(req.ips, firewalls, arp_rows)
+    return dict(ipi.investigate(req.ips, firewalls, arp_rows), excluded=excluded)
 
 
 @router.post("/api/ip-investigation/activity")
 def ip_activity(req: ActivityRequest, current_user=Depends(get_current_user)):
     """What each IP actually did, from the tenant's FortiGates reached via REST API."""
-    devices, tenants = _scope(req, current_user)
-    fgts = ipa.fortigates(devices)
+    tenant = _tenant(req.tenant)
+    devices, tenants = _scope(tenant, current_user)
+    selected, excluded = _select(ipi.firewall_devices(devices), req, current_user, tenant)
+    fgts = ipa.fortigates(selected)
     for d in fgts:
         assert_device_allowed(current_user, d["IP"], d.get("Group") or None)
-    return ipa.investigate_activity(req.ips, fgts, req.window,
-                                    fortigate_service.token_status(), _is_agent_probe,
-                                    tenants)
+    fgt_ips = {d["IP"] for d in ipa.fortigates(ipi.firewall_devices(devices))}
+    return dict(ipa.investigate_activity(req.ips, fgts, req.window,
+                                         fortigate_service.token_status(), _is_agent_probe,
+                                         tenants),
+                excluded=[e for e in excluded if e["device_ip"] in fgt_ips])
 
 
 @router.post("/api/ip-investigation/report")

@@ -10,6 +10,37 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- **IP investigation: firewall picker.** The panel lists the tenant's
+  firewalls with hostname, IP, vendor, whether a backup exists and whether an
+  API token is configured, all ticked by default with a select-all toggle;
+  it reloads when the tenant changes. Exposure, activity and the report use
+  only the ticked firewalls; a firewall outside the tenant is refused (403),
+  an empty selection disables the run buttons with the reason shown. New
+  `GET /api/ip-investigation/firewalls?tenant=`.
+- **IP investigation: richer report.** Per firewall and IP, the table of
+  matching rules (interfaces, source, destination, service, action, explicit
+  or via any, security profiles, logging); the raw configuration block of
+  every policy cited by a finding (FortiOS `edit … next`, VDOM-aware; PAN-OS
+  set lines or XML entry; capped at 4 KB, credential-like values redacted);
+  for every finding a "what it means / why it matters / recommended action"
+  in both languages, PAN-OS wording where the mechanism differs; which
+  firewalls were selected and which were left out. Appendix in landscape,
+  CLI blocks in monospace.
+- **IP investigation: full log evidence.** Each activity finding keeps up to
+  200 log rows (was 5), newest first, with source and protocol and the total
+  read; the panel shows 5 with a "show all" expander, the report prints them
+  all in the appendix.
+
+### Changed
+
+- IP investigation panel: controls grouped (addresses, firewalls, activity,
+  export) with consistent spacing.
+- FortiGate Advisor: the detail panel is a focusable, labelled region; the
+  risk note drops the side stripe for a full caution border and icon; type
+  and radius values moved onto the design-system steps.
+
 ## [0.71.0] - 2026-12-10
 
 ### Added

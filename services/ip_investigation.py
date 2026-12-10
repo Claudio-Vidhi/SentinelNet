@@ -11,6 +11,8 @@ controls inspect or log that traffic. Pure: the router loads the backups.
 
 from __future__ import annotations
 
+import re
+import textwrap
 from typing import Any, Dict, List, Optional, Tuple
 
 from services.netsec_audit.model import FAIL
@@ -32,6 +34,14 @@ FIREWALL_VENDORS = {"fortinet", "fortigate", "paloalto", "panos", "juniper", "ju
 PROFILE_FINDINGS = ("no_inspection", "not_logged", "no_log_destination")
 PROFILE_VENDORS = ("fortios", "panos")
 _SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
+EXCERPT_CAP = 4096          # characters per policy excerpt
+MAX_EXCERPTS = 50           # cited policies excerpted per firewall and IP
+TRUNCATED_MARK = "# ... truncated"
+# Policy blocks carry no credentials, but a backup does elsewhere: redact any
+# value that looks like one before it leaves this module.
+_SECRET_RE = re.compile(r"(?i)\b(password|passwd|secret|psksecret|pre-shared-key|private-key"
+                        r"|api-key|phash|passphrase)\b(\s+|>|\s*=\s*)[^<\n]+")
+_ENC_RE = re.compile(r"\bENC\s+\S+")
 
 
 def firewall_devices(devices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -40,11 +50,84 @@ def firewall_devices(devices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if (d.get("Vendor") or "").lower() in FIREWALL_VENDORS and d.get("IP")]
 
 
+def scrub(text: str) -> str:
+    """Redact credential-looking values from a config excerpt."""
+    return _ENC_RE.sub("ENC <redacted>", _SECRET_RE.sub(r"\1\2<redacted>", text))
+
+
+def _cap(text: str) -> Tuple[str, bool]:
+    if len(text) <= EXCERPT_CAP:
+        return text, False
+    cut = text[:EXCERPT_CAP]
+    return cut[:cut.rfind("\n") + 1 or EXCERPT_CAP] + TRUNCATED_MARK, True
+
+
+def fortios_policy_blocks(content: str) -> Dict[str, List[Tuple[str, str]]]:
+    """Policy id -> [(vdom, raw `edit <id> ... next` block)] from a FortiOS backup.
+
+    Line-based so the block is the backup's own text. VDOM is the `edit` under
+    `config vdom` that encloses the policy table ("" on a single-VDOM box).
+    """
+    blocks: Dict[str, List[Tuple[str, str]]] = {}
+    stack: List[Tuple[str, str]] = []  # ("config"|"edit", name) of every open level
+    cur: Optional[Tuple[str, str, List[str]]] = None
+    depth = 0
+    for raw in (content or "").splitlines():
+        s = raw.strip()
+        low = s.lower()
+        if cur is not None:
+            cur[2].append(raw.rstrip())
+            if low.startswith(("config ", "edit ")):
+                depth += 1
+            elif low in ("next", "end"):
+                if depth == 0:
+                    blocks.setdefault(cur[0], []).append(
+                        (cur[1], textwrap.dedent("\n".join(cur[2]))))
+                    cur = None
+                    stack.pop()
+                else:
+                    depth -= 1
+            continue
+        if low.startswith("config "):
+            stack.append(("config", low[7:].strip()))
+        elif low.startswith("edit "):
+            name = s[5:].strip().strip('"')
+            if stack and stack[-1] == ("config", "firewall policy"):
+                vdom = next((stack[i + 1][1] for i in range(len(stack) - 1)
+                             if stack[i] == ("config", "vdom") and stack[i + 1][0] == "edit"), "")
+                cur, depth = (name, vdom, [raw.rstrip()]), 0
+            stack.append(("edit", name))
+        elif low in ("next", "end") and stack:
+            stack.pop()
+    return blocks
+
+
+def panos_policy_blocks(content: str, env: Any) -> Dict[str, List[Tuple[str, str]]]:
+    """Rule name -> [(vsys, raw text)]: the XML <entry> or the parser's set lines."""
+    if content.lstrip().startswith("<"):
+        from xml.etree import ElementTree as ET
+
+        from drivers.paloalto_panos import _safe_xml_root
+        try:
+            root = _safe_xml_root(content)
+        except (ET.ParseError, ValueError):
+            return {}
+        blocks: Dict[str, List[Tuple[str, str]]] = {}
+        scopes = [((v.attrib.get("name") or ""), v) for v in root.findall(".//vsys/entry")] or [("", root)]
+        for vsys, node in scopes:
+            for rule in node.findall(".//rulebase/security/rules/entry"):
+                blocks.setdefault(rule.attrib.get("name") or "", []).append(
+                    (vsys, ET.tostring(rule, encoding="unicode").strip()))
+        return blocks
+    return {r.id: [("", r.raw_text)] for r in getattr(env, "policies", None) or []}
+
+
 def _fw_base(device: Dict[str, Any], status: str) -> Dict[str, Any]:
     return {"device_ip": device.get("IP") or "",
             "hostname": device.get("Hostname") or device.get("IP") or "",
             "tenant": device.get("Group") or "", "status": status,
-            "config_type": "", "backup_ts": None, "env": None, "remote_log": None}
+            "config_type": "", "backup_ts": None, "env": None, "remote_log": None,
+            "policy_blocks": {}}
 
 
 def unavailable_firewall(device: Dict[str, Any], status: str) -> Dict[str, Any]:
@@ -59,9 +142,22 @@ def firewall_context(device: Dict[str, Any], content: str, config_type: str,
     fw.update(config_type=config_type, backup_ts=backup_ts, env=env)
     if config_type == "fortios":
         fw["remote_log"] = check_remote_logging(parse_with_lines(content)).status != FAIL
+        fw["policy_blocks"] = fortios_policy_blocks(content)
     elif config_type == "panos":
         fw["remote_log"] = env.remote_log
+        fw["policy_blocks"] = panos_policy_blocks(content, env)
+    else:
+        fw["policy_blocks"] = {r.id: [("", r.raw_text)] for r in getattr(env, "policies", None) or []}
     return fw
+
+
+def _excerpts(fw: Dict[str, Any], policy_ids: List[str]) -> Dict[str, Any]:
+    out = []
+    for pid in policy_ids[:MAX_EXCERPTS]:
+        for vdom, text in fw["policy_blocks"].get(pid, []):
+            body, truncated = _cap(scrub(text))
+            out.append({"policy_id": pid, "vdom": vdom, "text": body, "truncated": truncated})
+    return {"policy_excerpts": out, "excerpts_omitted": max(0, len(policy_ids) - MAX_EXCERPTS)}
 
 
 def _route_interface(route: Route, env: Any) -> str:
@@ -112,7 +208,31 @@ def _side(cubes, ip_int: int) -> Optional[str]:
     return "explicit" if any(not c.is_any() for c in hits) else "via_any"
 
 
+def _profiles_text(prof: Optional[Dict[str, Any]]) -> str:
+    """Security profiles on a policy, as config tokens ("" = none)."""
+    prof = prof or {}
+    if "profiles" in prof:  # PAN-OS
+        parts = [f"group {prof['profile_group']}"] if prof.get("profile_group") else []
+        parts += [f"{k} {', '.join(v)}" for k, v in sorted(prof["profiles"].items()) if v]
+        return "; ".join(parts)
+    if not prof.get("utm_status"):
+        return ""
+    return "; ".join(f"{k.replace('_', '-')} {prof[k]}" for k in (
+        "ips_sensor", "av_profile", "webfilter_profile", "dnsfilter_profile",
+        "application_list") if prof.get(k))
+
+
+def _logging_text(prof: Optional[Dict[str, Any]]) -> str:
+    prof = prof or {}
+    if "profiles" in prof:  # PAN-OS
+        return (f"log-start {prof.get('log_start') or 'no'}, log-end {prof.get('log_end') or 'yes'}"
+                + (f", log-setting {prof['log_setting']}" if prof.get("log_setting") else ""))
+    return f"logtraffic {prof['logtraffic']}" if prof.get("logtraffic") else ""
+
+
 def _matching_rules(env: Any, ip_int: int) -> List[Dict[str, Any]]:
+    names = getattr(env, "policy_names", None) or {}
+    profiles = getattr(env, "policy_ips", None) or {}
     out = []
     for r in getattr(env, "policies", None) or []:
         if r.disabled:
@@ -121,8 +241,25 @@ def _matching_rules(env: Any, ip_int: int) -> List[Dict[str, Any]]:
         dst = _side(r.fields.dst_ips, ip_int)
         if not src and not dst:
             continue
+        n = names.get(r.id) or {}
+        f = r.fields
+
+        def join(key: str, fallback: Optional[set] = None) -> str:
+            if n.get(key):
+                return ", ".join(n[key])
+            return ", ".join(sorted(fallback)) if fallback else "any" if key.endswith("intf") else ""
+
+        service = join("service")
+        apps = [a for a in n.get("application") or [] if a.lower() != "any"]
+        if apps:
+            service += f" (app {', '.join(apps)})"
         out.append({"id": r.id, "name": r.name, "action": r.action,
-                    "src": src, "dst": dst, "unresolved": bool(r.unresolved)})
+                    "src": src, "dst": dst, "unresolved": bool(r.unresolved),
+                    "srcintf": join("srcintf", f.ingress_intfs),
+                    "dstintf": join("dstintf", f.egress_intfs),
+                    "src_names": join("srcaddr"), "dst_names": join("dstaddr"),
+                    "service": service, "profiles": _profiles_text(profiles.get(r.id)),
+                    "logging": _logging_text(profiles.get(r.id))})
     return out
 
 
@@ -354,14 +491,17 @@ def investigate_ip(ip: str, firewalls: List[Dict[str, Any]],
         vips = [v for v in (getattr(env, "vips", None) or {}).values()
                 if v.get("mappedip") == ip]
         probes = _probes(env, ip, intf, vips)
+        fw_findings = _fw_findings(fw, probes)
+        cited = sorted({pid for f in fw_findings for pid in f["policy_ids"]})
         fw_out.append(dict(
             base, placement=placement, interface=intf, zone=_zone(env, intf),
             address_objects=_address_objects(env, ip_int),
             vips=[{"name": v.get("name"), "extip": v.get("extip"),
                    "ports": ", ".join(f"{p}/{n}" for p, n in _vip_ports(v))
                    if v.get("portforward") else "*"} for v in vips],
-            matching_rules=_matching_rules(env, ip_int), probes=probes))
-        findings.extend(_fw_findings(fw, probes))
+            matching_rules=_matching_rules(env, ip_int), probes=probes,
+            **_excerpts(fw, cited)))
+        findings.extend(fw_findings)
         if env.route_table.dynamic_routing_present:
             limits.append({"id": "dynamic_routing", "firewall": fw["device_ip"]})
         unknown = sum(1 for p in probes if p["verdict"] == "UNKNOWN")

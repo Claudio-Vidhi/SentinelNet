@@ -5060,31 +5060,50 @@
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
     </div>
 
-    <div class="panel">
-      <div class="form-group">
-        <label for="ipiInput" data-i18n="ipiInputLabel">Indirizzi IPv4 (uno per riga o separati da virgola, max 10)</label>
-        <textarea id="ipiInput" rows="3" placeholder="192.0.2.10"></textarea>
+    <!-- Four groups, in the order the work happens: addresses, firewalls, activity, export. -->
+    <div class="panel ipi-controls">
+      <div class="ipi-group">
+        <div class="form-group">
+          <label for="ipiInput" data-i18n="ipiInputLabel">Indirizzi IPv4 (uno per riga o separati da virgola, max 10)</label>
+          <textarea id="ipiInput" rows="3" placeholder="192.0.2.10"></textarea>
+        </div>
+        <div class="ipi-actions">
+          <button type="button" id="btnIpiRun" class="btn btn-primary btn-small" aria-describedby="ipiDevReason">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="ipiRun">Analizza</span>
+          </button>
+          <p id="ipiScope" class="form-hint" data-i18n="ipiPhaseNote">Esposizione dalla configurazione, non attivit&agrave; osservata.</p>
+        </div>
       </div>
-      <button type="button" id="btnIpiRun" class="btn btn-primary btn-small">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="ipiRun">Analizza</span>
-      </button>
-      <p id="ipiScope" class="form-hint" data-i18n="ipiPhaseNote">Esposizione dalla configurazione, non attivit&agrave; osservata.</p>
-      <div class="form-group">
-        <label for="ipiWindow" data-i18n="ipiActWindowLabel">Finestra dell'attivit&agrave;</label>
-        <select id="ipiWindow">
-          <option value="1h" data-i18n="ipiActWindow1h">Ultima ora</option>
-          <option value="24h" selected data-i18n="ipiActWindow24h">Ultime 24 ore</option>
-          <option value="7d" data-i18n="ipiActWindow7d">Ultimi 7 giorni</option>
-        </select>
+      <div class="ipi-group" role="group" aria-labelledby="ipiDevLegend">
+        <div id="ipiDevLegend" class="ipi-legend" data-i18n="ipiDevLegend">Firewall da usare</div>
+        <p class="form-hint" data-i18n="ipiDevHint">Esposizione dai backup, attivit&agrave; via API e report usano solo i firewall selezionati.</p>
+        <div id="ipiDevices" aria-live="polite"></div>
+        <p id="ipiDevReason" class="form-hint ipi-reason" hidden></p>
       </div>
-      <button type="button" id="btnIpiActivity" class="btn btn-secondary btn-small">
-        <i class="fa-solid fa-wave-square" aria-hidden="true"></i> <span data-i18n="ipiActRun">Verifica attivit&agrave; (API)</span>
-      </button>
-      <p class="form-hint" data-i18n="ipiActNote">Attivit&agrave; osservata dai log e dalle sessioni dei FortiGate collegati via API. Niente viene salvato.</p>
-      <button type="button" id="btnIpiReport" class="btn btn-secondary btn-small" disabled>
-        <i class="fa-solid fa-file-word" aria-hidden="true"></i> <span data-i18n="ipiReportBtn">Esporta report</span>
-      </button>
-      <p class="form-hint" data-i18n="ipiReportNote">Documento .docx per il cliente, dai risultati mostrati qui (l'analisi non viene rieseguita).</p>
+      <div class="ipi-group">
+        <div class="form-group ipi-window">
+          <label for="ipiWindow" data-i18n="ipiActWindowLabel">Finestra dell'attivit&agrave;</label>
+          <select id="ipiWindow">
+            <option value="1h" data-i18n="ipiActWindow1h">Ultima ora</option>
+            <option value="24h" selected data-i18n="ipiActWindow24h">Ultime 24 ore</option>
+            <option value="7d" data-i18n="ipiActWindow7d">Ultimi 7 giorni</option>
+          </select>
+        </div>
+        <div class="ipi-actions">
+          <button type="button" id="btnIpiActivity" class="btn btn-secondary btn-small" aria-describedby="ipiDevReason">
+            <i class="fa-solid fa-wave-square" aria-hidden="true"></i> <span data-i18n="ipiActRun">Verifica attivit&agrave; (API)</span>
+          </button>
+          <p class="form-hint" data-i18n="ipiActNote">Attivit&agrave; osservata dai log e dalle sessioni dei FortiGate collegati via API. Niente viene salvato.</p>
+        </div>
+      </div>
+      <div class="ipi-group">
+        <div class="ipi-actions">
+          <button type="button" id="btnIpiReport" class="btn btn-secondary btn-small" disabled>
+            <i class="fa-solid fa-file-word" aria-hidden="true"></i> <span data-i18n="ipiReportBtn">Esporta report</span>
+          </button>
+          <p class="form-hint" data-i18n="ipiReportNote">Documento .docx per il cliente, dai risultati mostrati qui (l'analisi non viene rieseguita).</p>
+        </div>
+      </div>
     </div>
 
     <div id="ipiResults" aria-live="polite"></div>

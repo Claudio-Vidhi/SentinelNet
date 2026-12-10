@@ -657,8 +657,8 @@ function _fgtVerdictHtml(v, flow) {
                   background:color-mix(in srgb, ${v.color} 8%, transparent);
                   padding:14px 16px; margin-bottom:12px;">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <i class="fa-solid ${v.icon}" style="color:${v.color}; font-size:20px;" aria-hidden="true"></i>
-          <strong style="font-size:18px; color:${v.color}; letter-spacing:.3px;">${escapeHtml(v.label)}</strong>
+          <i class="fa-solid ${v.icon}" style="color:${v.color}; font-size:17px;" aria-hidden="true"></i>
+          <strong style="font-size:17px; color:${v.color}; letter-spacing:.3px;">${escapeHtml(v.label)}</strong>
           ${policyLine}
         </div>
         ${v.note ? `<div style="margin-top:6px; font-size:12px; color:var(--text-muted);">${escapeHtml(v.note)}</div>` : ''}
@@ -934,7 +934,7 @@ function _fgtAdvRender(el) {
     const sel = vis.find(r => r.id === st.sel);
     el.innerHTML = bar + `<div class="fgt-adv-md">
         <div class="fgt-adv-list">${_fgtAdvListHtml(vis, st)}</div>
-        <div class="fgt-adv-detail">${sel ? _fgtAdvDetailHtml(sel, recs)
+        <div class="fgt-adv-detail" tabindex="0" role="region" aria-label="${escapeHtml(tr('fgtAdvDetailRegion'))}">${sel ? _fgtAdvDetailHtml(sel, recs)
             : `<div class="fgt-adv-empty">${escapeHtml(tr('fgtAdvNone'))}</div>`}</div>
       </div>`;
 }
@@ -1070,7 +1070,8 @@ function _fgtAdvDetailHtml(r, recs) {
                 fv(c) ? ` <span class="fgt-adv-f">· ${escapeHtml(fv(c))}</span>` : ''}</div>`).join('')}</div>`;
     }
     const risk = r.risk || r.detail || '';
-    if (risk) why += `<div class="fgt-adv-risk"><b>${escapeHtml(tr('fgtAdvRisk'))}:</b> ${escapeHtml(risk)}</div>`;
+    if (risk) why += `<div class="fgt-adv-risk"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <div><b>${escapeHtml(tr('fgtAdvRisk'))}:</b> ${escapeHtml(risk)}</div></div>`;
     if (why) html += sec('fgtAdvProblems', why);
 
     const changes = Array.isArray(r.changes) ? r.changes : [];
