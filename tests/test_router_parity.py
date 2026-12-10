@@ -442,6 +442,8 @@ class TestFullParity(unittest.TestCase):
                     "ProofRequest",
                     # Body of POST /api/ip-investigation (route already in NEW_PREFIXES).
                     "InvestigationRequest",
+                    # Body of POST /api/ip-investigation/activity (phase B, same prefix).
+                    "ActivityRequest",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

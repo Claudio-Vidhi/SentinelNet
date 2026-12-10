@@ -5069,9 +5069,22 @@
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="ipiRun">Analizza</span>
       </button>
       <p id="ipiScope" class="form-hint" data-i18n="ipiPhaseNote">Esposizione dalla configurazione, non attivit&agrave; osservata.</p>
+      <div class="form-group">
+        <label for="ipiWindow" data-i18n="ipiActWindowLabel">Finestra dell'attivit&agrave;</label>
+        <select id="ipiWindow">
+          <option value="1h" data-i18n="ipiActWindow1h">Ultima ora</option>
+          <option value="24h" selected data-i18n="ipiActWindow24h">Ultime 24 ore</option>
+          <option value="7d" data-i18n="ipiActWindow7d">Ultimi 7 giorni</option>
+        </select>
+      </div>
+      <button type="button" id="btnIpiActivity" class="btn btn-secondary btn-small">
+        <i class="fa-solid fa-wave-square" aria-hidden="true"></i> <span data-i18n="ipiActRun">Verifica attivit&agrave; (API)</span>
+      </button>
+      <p class="form-hint" data-i18n="ipiActNote">Attivit&agrave; osservata dai log e dalle sessioni dei FortiGate collegati via API. Niente viene salvato.</p>
     </div>
 
     <div id="ipiResults" aria-live="polite"></div>
+    <div id="ipiActivityResults" aria-live="polite"></div>
   </div> <!-- End #tab-ip-investigation -->
 
   <div id="tab-config-drift" class="tab-content" role="tabpanel" tabindex="0">

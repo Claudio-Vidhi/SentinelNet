@@ -1,23 +1,27 @@
 # -*- coding: utf-8 -*-
 # Copyright 2026 Claudio Vidhi
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Router IP investigation: exposure of up to 10 IPs from the tenant's firewall backups.
+"""Router IP investigation: exposure of up to 10 IPs from the tenant's firewall
+backups (phase A) and their observed activity from the FortiGate API (phase B).
 
 HTTP only: validation, tenant scope and backup loading. The analysis lives in
-services/ip_investigation.py.
+services/ip_investigation.py and services/ip_activity.py.
 """
 
 import ipaddress
-from typing import List
+from typing import List, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from collectors import mac_history
-from routers.deps import (assert_group_allowed, devices_in_scope, get_current_user,
-                          require_tab, user_group_scope)
+from routers.deps import (assert_device_allowed, assert_group_allowed, devices_in_scope,
+                          get_current_user, require_tab, user_group_scope)
 from routers.policy_test import _load_device_backup_detail, _parse_environment
+from services import fortigate_service
+from services import ip_activity as ipa
 from services import ip_investigation as ipi
+from services.client_diagnosis import _is_agent_probe
 
 router = APIRouter(dependencies=[Depends(require_tab("tab-ip-investigation"))],
                    tags=["IP Investigation"])
@@ -46,9 +50,12 @@ class InvestigationRequest(BaseModel):
         return out
 
 
-@router.post("/api/ip-investigation")
-def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current_user)):
-    """What each IP is allowed to do according to the tenant's firewall backups."""
+class ActivityRequest(InvestigationRequest):
+    window: Literal["1h", "24h", "7d"] = "24h"
+
+
+def _scope(req: InvestigationRequest, current_user):
+    """(devices of the selected tenant, tenant list for local lookups or None = all)."""
     tenant = req.tenant.strip()
     if tenant.lower() == "all":
         tenant = ""
@@ -56,6 +63,16 @@ def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current
         assert_group_allowed(current_user, tenant)
     devices = [d for d in devices_in_scope(current_user)
                if not tenant or (d.get("Group") or "") == tenant]
+    if tenant:
+        return devices, [tenant]
+    scope = user_group_scope(current_user)
+    return devices, None if scope is None else sorted(scope)
+
+
+@router.post("/api/ip-investigation")
+def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current_user)):
+    """What each IP is allowed to do according to the tenant's firewall backups."""
+    devices, tenants = _scope(req, current_user)
 
     firewalls = []
     for d in ipi.firewall_devices(devices):
@@ -74,14 +91,21 @@ def ip_investigation(req: InvestigationRequest, current_user=Depends(get_current
             continue
         firewalls.append(ipi.firewall_context(d, content, config_type, env, backup_ts))
 
-    if tenant:
-        tenants = [tenant]
-    else:
-        scope = user_group_scope(current_user)
-        tenants = None if scope is None else sorted(scope)
     arp_rows = []
     for ip in req.ips:
         # search_arp matches by prefix; investigate_ip keeps exact matches only.
         arp_rows.extend(mac_history.search_arp(ip=ip, tenants=tenants, limit=50))
 
     return ipi.investigate(req.ips, firewalls, arp_rows)
+
+
+@router.post("/api/ip-investigation/activity")
+def ip_activity(req: ActivityRequest, current_user=Depends(get_current_user)):
+    """What each IP actually did, from the tenant's FortiGates reached via REST API."""
+    devices, tenants = _scope(req, current_user)
+    fgts = ipa.fortigates(devices)
+    for d in fgts:
+        assert_device_allowed(current_user, d["IP"], d.get("Group") or None)
+    return ipa.investigate_activity(req.ips, fgts, req.window,
+                                    fortigate_service.token_status(), _is_agent_probe,
+                                    tenants)

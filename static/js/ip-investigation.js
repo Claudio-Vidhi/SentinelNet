@@ -1,8 +1,9 @@
 // Copyright 2026 Claudio Vidhi
 // SPDX-License-Identifier: AGPL-3.0-only
-// ===== IP investigation (phase A) =====
-// Exposure of a few IPs read from the tenant's firewall backups: placement,
-// identity, matching rules, probe verdicts and findings. Never observed activity.
+// ===== IP investigation (phase A + B) =====
+// Phase A: exposure of a few IPs read from the tenant's firewall backups:
+// placement, identity, matching rules, probe verdicts and findings.
+// Phase B (on demand): observed activity from FortiGate logs and sessions via API.
 
 (function () {
     // Literal tr() calls: a key built at runtime escapes the i18n coverage check.
@@ -44,7 +45,38 @@
         not_logged: () => tr('ipiLblNotLogged'),
         no_log_destination: () => tr('ipiLblNoLogDestination'),
     };
+    /** @type {Record<string, (p: any) => string>} */
+    const ACT_FINDING_TEXT = {
+        activity_scan: p => tr('ipiActFScan', p),
+        activity_denied: p => tr('ipiActFDenied', p),
+        activity_risky_outbound: p => tr('ipiActFRisky', p),
+        activity_security_event: p => tr('ipiActFSecurity', p),
+        activity_large_upload: p => tr('ipiActFLargeUpload', p),
+        activity_anonymizer: p => tr('ipiActFAnonymizer', p),
+    };
+    /** @type {Record<string, (p: any) => string>} */
+    const ACT_LIMIT_TEXT = {
+        no_evidence: p => tr('ipiActLimNoEvidence', p),
+        logs_truncated: p => tr('ipiActLimTruncated', { ...p, oldest: fmtTime(p.oldest) }),
+        memory_logs: p => tr('ipiActLimMemory', p),
+        no_log_source: p => tr('ipiActLimNoSource', p),
+        log_type_unavailable: p => tr('ipiActLimTypeUnavailable', p),
+        time_budget: p => tr('ipiActLimTimeBudget', p),
+        sessions_unavailable: p => tr('ipiActLimSessions', p),
+        agent_probe: p => tr('ipiActLimAgentProbe', p),
+        not_connected: p => tr('ipiActLimNotConnected', p),
+        same_segment_invisible: p => tr('ipiFSameSegment', p),
+    };
+    /** @type {Record<string, () => string>} */
+    const FW_STATUS_TEXT = {
+        ok: () => tr('ipiActStatusOk'),
+        not_connected: () => tr('ipiActStatusNotConnected'),
+        agent_probe: () => tr('ipiActStatusAgentProbe'),
+    };
     let ipiTenant = '';
+    // Phase A finding ids per IP, to flag activity missing by configuration.
+    /** @type {Record<string, string[]>} */
+    let ipiExposure = {};
 
     function loadIpInvestigationTab() {
         // Nothing to fetch up front: the analysis runs on demand.
@@ -56,6 +88,10 @@
 
     function fmtTs(ts) {
         return ts ? new Date(ts * 1000).toLocaleString() : tr('ipiBackupUnknown');
+    }
+
+    function fmtTime(ts) {
+        return ts ? new Date(ts * 1000).toLocaleString() : '-';
     }
 
     async function runIpInvestigation() {
@@ -84,6 +120,10 @@
                 out.innerHTML = `<div class="panel">${escapeHtml(tr('ptErrorPrefix'))} ${escapeHtml(detail)}</div>`;
                 return;
             }
+            ipiExposure = {};
+            (data.results || []).forEach(r => {
+                ipiExposure[r.ip] = (r.findings || []).filter(f => f.status === 'fired').map(f => f.id);
+            });
             out.innerHTML = renderBanner(data.firewalls || [])
                 + (data.results || []).map(renderResult).join('');
         } catch (e) {
@@ -195,6 +235,129 @@
         </div>`;
     }
 
+    async function runIpActivity() {
+        const input = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('ipiInput'));
+        const win = /** @type {HTMLSelectElement|null} */ (document.getElementById('ipiWindow'));
+        const out = document.getElementById('ipiActivityResults');
+        if (!input || !win || !out) return;
+        const ips = parseIps(input.value);
+        if (!ips.length) {
+            out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiNoInput'))}</div>`;
+            return;
+        }
+        const g = window.globalSelectedTenant;
+        const tenant = (g && g !== 'all') ? g : '';
+        out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiActRunning'))}</div>`;
+        try {
+            const res = await apiFetch('/api/ip-investigation/activity', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ips, tenant, window: win.value }),
+            });
+            const data = res ? await res.json().catch(() => ({})) : {};
+            if (!res || !res.ok) {
+                const detail = Array.isArray(data.detail)
+                    ? data.detail.map(d => d.msg).join('; ')
+                    : (data.detail || tr('ipiErrGeneric'));
+                out.innerHTML = `<div class="panel">${escapeHtml(tr('ptErrorPrefix'))} ${escapeHtml(detail)}</div>`;
+                return;
+            }
+            out.innerHTML = renderActivityBanner(data) + (data.results || []).map(renderActivity).join('');
+        } catch (e) {
+            out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiErrGeneric'))}</div>`;
+        }
+    }
+
+    function fmtMb(b) {
+        return `${((b || 0) / 1e6).toFixed(1)} MB`;
+    }
+
+    function renderActivityBanner(data) {
+        const fws = data.firewalls || [];
+        if (!fws.length) return `<div class="panel">${escapeHtml(tr('ipiActNoFortigates'))}</div>`;
+        const rows = fws.map(fw => {
+            const st = (FW_STATUS_TEXT[fw.status] || (() => fw.status))();
+            const src = fw.log_source ? ` · ${tr('ipiActSourceUsed', { source: fw.log_source })}` : '';
+            return `<li>${escapeHtml(fw.hostname)} (${escapeHtml(fw.device_ip)}): ${escapeHtml(st + src)}</li>`;
+        }).join('');
+        return `<div class="panel"><strong>${escapeHtml(tr('ipiActTitle', { since: fmtTime(data.since), until: fmtTime(data.until) }))}</strong>
+            <ul>${rows}</ul></div>`;
+    }
+
+    function renderActivity(r) {
+        const findings = (r.findings || []).map(renderActFinding).join('')
+            || `<div class="form-hint">${escapeHtml(tr('ipiActNoFindings'))}</div>`;
+        const limits = (r.limits || []).map(l =>
+            `<li>${escapeHtml((ACT_LIMIT_TEXT[l.id] || (() => l.id))(l))}</li>`);
+        if ((ipiExposure[r.ip] || []).includes('not_logged')) {
+            limits.unshift(`<li>${escapeHtml(tr('ipiActLimNotLoggedConfig'))}</li>`);
+        }
+        const local = r.local_events || { count: 0, rows: [] };
+        const localRows = (local.rows || []).map(e => `<tr><td>${escapeHtml(fmtTime(e.ts))}</td>
+            <td>${escapeHtml(e.device_ip || '')}</td><td>${escapeHtml(e.event_type || '')}</td>
+            <td>${escapeHtml(e.src_ip || '')}</td><td>${escapeHtml(e.dst_ip || '')}</td>
+            <td>${escapeHtml(String(e.dst_port || ''))}</td><td>${escapeHtml(e.action || '')}</td></tr>`).join('');
+        return `<div class="panel">
+            <h3>${escapeHtml(tr('ipiActFor', { ip: r.ip }))}</h3>
+            <h4>${escapeHtml(tr('ipiFindings'))}</h4>
+            <div style="display:flex; flex-direction:column; gap:8px;">${findings}</div>
+            ${(r.firewalls || []).map(renderActFirewall).join('')}
+            <details><summary>${escapeHtml(tr('ipiActLocalEvents', { count: local.count }))}</summary>
+                <table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiActTime'))}</th><th>${escapeHtml(tr('ipiActDevice'))}</th>
+                <th>${escapeHtml(tr('ipiActType'))}</th><th>${escapeHtml(tr('ipiSrc'))}</th><th>${escapeHtml(tr('ipiDst'))}</th>
+                <th>${escapeHtml(tr('ipiActPort'))}</th><th>${escapeHtml(tr('ipiAction'))}</th></tr></thead>
+                <tbody>${localRows}</tbody></table></details>
+            <h4>${escapeHtml(tr('ipiLimits'))}</h4><ul>${limits.join('')}</ul>
+        </div>`;
+    }
+
+    function renderActFirewall(fw) {
+        const s = fw.sessions;
+        const sessions = s
+            ? tr('ipiActSessions', { src: s.as_source ?? '-', dst: s.as_destination ?? '-' }) + (s.capped ? ` (${tr('ipiActCapped')})` : '')
+            : tr('ipiActSessionsNone');
+        const dests = (fw.top_destinations || []).map(d => `<tr><td>${escapeHtml(d.ip)}</td>
+            <td>${escapeHtml(`${d.proto || ''}/${d.port || ''}`)}</td><td>${escapeHtml(String(d.count))}</td>
+            <td>${escapeHtml(fmtMb(d.sent))}</td><td>${escapeHtml(fmtMb(d.rcvd))}</td>
+            <td>${escapeHtml(d.internet ? tr('ipiActInternet') : tr('ipiActInternal'))}</td></tr>`).join('');
+        const countries = (fw.top_countries || []).map(c => `${c.country} (${c.count})`).join(', ') || '-';
+        const sec = (fw.security_events || []).map(e => `<tr><td>${escapeHtml(fmtTime(e.ts))}</td>
+            <td>${escapeHtml(e.type)}</td><td>${escapeHtml(e.level || '')}</td><td>${escapeHtml(e.action || '')}</td>
+            <td>${escapeHtml(e.src || '')} → ${escapeHtml(e.dst || '')}</td>
+            <td>${escapeHtml([e.detail, e.category].filter(Boolean).join(' · '))}</td></tr>`).join('');
+        return `<div class="pt-finding-card" style="margin:10px 0;">
+            <div><strong>${escapeHtml(fw.hostname)}</strong> (${escapeHtml(fw.device_ip)})
+                · ${escapeHtml(tr('ipiActSourceUsed', { source: fw.log_source || '-' }))}</div>
+            <div>${escapeHtml(sessions)}</div>
+            <div>${escapeHtml(tr('ipiActDenied', { out: (fw.denied || {}).out || 0, in: (fw.denied || {}).in || 0 }))}</div>
+            <div>${escapeHtml(tr('ipiActCountries'))}: ${escapeHtml(countries)}</div>
+            <details><summary>${escapeHtml(tr('ipiActTopDest'))} (${(fw.top_destinations || []).length})</summary>
+                <table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiDst'))}</th><th>${escapeHtml(tr('ipiActPort'))}</th>
+                <th>${escapeHtml(tr('ipiActCount'))}</th><th>${escapeHtml(tr('ipiActSent'))}</th><th>${escapeHtml(tr('ipiActRcvd'))}</th>
+                <th>${escapeHtml(tr('ipiActScope'))}</th></tr></thead><tbody>${dests}</tbody></table></details>
+            <details><summary>${escapeHtml(tr('ipiActSecEvents'))} (${(fw.security_events || []).length})</summary>
+                <table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiActTime'))}</th><th>${escapeHtml(tr('ipiActType'))}</th>
+                <th>${escapeHtml(tr('ipiActLevel'))}</th><th>${escapeHtml(tr('ipiAction'))}</th><th>${escapeHtml(tr('ipiActFlow'))}</th>
+                <th>${escapeHtml(tr('ipiActDetail'))}</th></tr></thead><tbody>${sec}</tbody></table></details>
+        </div>`;
+    }
+
+    function renderActFinding(f) {
+        const cls = f.severity === 'high' ? 'is-high' : f.severity === 'medium' ? 'is-medium' : '';
+        const badge = f.severity === 'high' ? 'badge badge-danger' : f.severity === 'medium' ? 'badge badge-warning' : 'badge';
+        const text = (ACT_FINDING_TEXT[f.id] || (() => f.id))(f.params || {});
+        const ev = (f.evidence || []).map(e => `<li>${escapeHtml(e.log_type)}: ${e.samples.map(x =>
+            escapeHtml(`${fmtTime(x.ts)} → ${x.dst}:${x.port || ''} ${x.action || ''}`)).join('; ')}</li>`).join('');
+        return `<div class="pt-finding-card ${cls}">
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span>${escapeHtml(text)}</span>
+                <span class="${badge}">${escapeHtml(String(f.severity || '').toUpperCase())}</span>
+            </div>
+            <div class="form-hint">${escapeHtml(f.hostname ? `${f.hostname} (${f.firewall})` : '')}</div>
+            <details><summary>${escapeHtml(tr('ipiActEvidence'))}</summary><ul>${ev}</ul></details>
+        </div>`;
+    }
+
     function openTrace(btn) {
         const d = btn.dataset;
         window.ptPendingContext = {
@@ -211,6 +374,7 @@
     }
 
     document.getElementById('btnIpiRun')?.addEventListener('click', runIpInvestigation);
+    document.getElementById('btnIpiActivity')?.addEventListener('click', runIpActivity);
     document.getElementById('ipiResults')?.addEventListener('click', e => {
         const t = e.target;
         const btn = t instanceof Element ? t.closest('[data-action="ipi-open-trace"]') : null;
@@ -218,8 +382,11 @@
     });
     // Results belong to the tenant they were computed for.
     window.addEventListener('globalTenantChanged', () => {
-        const out = document.getElementById('ipiResults');
-        if (out) out.innerHTML = '';
+        ['ipiResults', 'ipiActivityResults'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = '';
+        });
+        ipiExposure = {};
     });
 
     window.loadIpInvestigationTab = loadIpInvestigationTab;

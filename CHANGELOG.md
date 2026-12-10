@@ -22,6 +22,18 @@ happened — `git log --grep="chore(release)"` is the record for those.
   rule, no inspection, not logged, no off-box log destination. Profile and
   logging findings are FortiOS only; other vendors show them as "not
   evaluated". Exposure from configuration, not observed activity.
+- **IP investigation (phase B): observed activity.** A "Check activity (API)"
+  button with a 1h / 24h / 7d window reads, from the tenant's FortiGates with
+  an API token, the live sessions and the traffic, IPS, antivirus, web filter,
+  DNS, application control and anomaly logs of each IP (log source tried in
+  order disk, FortiAnalyzer, memory; the one used is shown), plus the events
+  SentinelNet itself collected. Per IP: top destinations with bytes and
+  internet/internal, countries, denied counts, security events, and findings
+  backed by sample log rows: scan, many denies, risky ports to the internet,
+  security events, large upload, anonymiser apps. FortiGates without a token
+  are listed as not connected; agent-mode sites are not queried. Limits are
+  explicit: no evidence is not "nothing suspicious", truncated logs, short
+  memory logs, same-segment traffic. Nothing is stored.
 
 ## [0.70.8] - 2026-11-24
 
