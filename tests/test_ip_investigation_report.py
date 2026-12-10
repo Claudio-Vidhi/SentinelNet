@@ -129,6 +129,13 @@ class TestExplanations(unittest.TestCase):
                             self.assertTrue(text.strip())
                             self.assertNotRegex(text.lower(), r"compromess|compromised|pulit|\bclean\b")
 
+    def test_no_verdict_in_any_report_text(self):
+        for table in (ipr._TXT, ipr._FINDING, ipr._LIMIT, ipr._NOT_EVAL_LABEL):
+            for key, pair in table.items():
+                for text in pair:
+                    with self.subTest(key=key):
+                        self.assertNotRegex(text.lower(), r"compromess|compromised|pulit|\bclean\b")
+
     def test_panos_wording_differs_where_the_mechanism_does(self):
         for fid in ("published", "no_inspection", "not_logged", "no_log_destination"):
             self.assertNotEqual(ipr.explanation(fid, "panos", "action", 1),

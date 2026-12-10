@@ -163,6 +163,15 @@ def analyze(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     countries = Counter(r["country"] for r in out_tr
                         if r["country"] and r["country"].lower() != "reserved")
     security = [r for r in rows if _is_security_event(r)]
+    # Traffic by direction and scope of the other end, for the report's direction sections.
+    by_dir: Dict[str, Dict[str, Any]] = {}
+    for r in traffic:
+        peer = r["dst"] if r["dir"] == "out" else r["src"]
+        d = by_dir.setdefault(f"{r['dir']}_{'internet' if _is_global(peer) else 'internal'}",
+                              {"rows": 0, "denied": 0, "peers": Counter()})
+        d["rows"] += 1
+        d["denied"] += r["action"] in DENY_ACTIONS
+        d["peers"][(peer, r["port"])] += 1
 
     findings: List[Dict[str, Any]] = []
 
@@ -205,6 +214,10 @@ def analyze(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
                              "detail": r["detail"], "category": r["category"]}
                             for r in sorted(security, key=lambda r: -(r["ts"] or 0))[:50]],
         "findings": findings,
+        "directions": {k: {"rows": d["rows"], "denied": d["denied"],
+                           "peers": [{"ip": ip, "port": port, "count": n}
+                                     for (ip, port), n in d["peers"].most_common(5)]}
+                       for k, d in by_dir.items()},
     }
 
 
@@ -223,6 +236,25 @@ def _pick_source(ip: str) -> Tuple[Optional[str], Dict[str, str]]:
             return src, errors
         first_ok = first_ok or src
     return first_ok, errors
+
+
+def _arp(device: Dict[str, Any]) -> Optional[Dict[str, Dict[str, Any]]]:
+    """Current ARP table by IP, or None when it cannot be read. Nothing is sent
+    to the hosts: the firewall's own table is read."""
+    try:
+        res = fgs.get_arp_table(device)
+    except fgs.FortiGateError:
+        return None
+    data = res.get("data")
+    if res.get("source") == "api":
+        rows = [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+    else:
+        from collectors.arp_collector import parse_arp_output
+        rows = parse_arp_output(data if isinstance(data, str) else "")
+    # An incomplete entry (all-zero MAC) is an unanswered request, not a presence.
+    return {str(e["ip"]): {"mac": str(e.get("mac") or ""), "interface": str(e.get("interface") or ""),
+                           "age": e.get("age") if isinstance(e.get("age"), int) else None}
+            for e in rows if e.get("ip") and str(e.get("mac") or "").strip("0:.-")}
 
 
 def _sessions(device: Dict[str, Any], ip: str) -> Optional[Dict[str, Any]]:
@@ -244,9 +276,12 @@ def collect_firewall(device: Dict[str, Any], ips: List[str], since: float,
     """Query one FortiGate for every IP. Returns per-IP rows plus firewall limits."""
     fw_ip = device["IP"]
     source, errors = _pick_source(fw_ip)
-    per_ip: Dict[str, Dict[str, Any]] = {ip: {"rows": [], "truncated": [], "sessions": None}
-                                         for ip in ips}
+    arp = _arp(device)
+    per_ip: Dict[str, Dict[str, Any]] = {ip: {"rows": [], "truncated": [], "sessions": None,
+                                              "arp": (arp or {}).get(ip)} for ip in ips}
     limits: List[Dict[str, Any]] = []
+    if arp is None:
+        limits.append({"id": "arp_unavailable", "firewall": fw_ip})
     if source is None:
         limits.append({"id": "no_log_source", "firewall": fw_ip})
     elif source == "memory":
@@ -288,7 +323,8 @@ def collect_firewall(device: Dict[str, Any], ips: List[str], since: float,
                for t in sorted(unavailable)]
     if skipped:
         limits.append({"id": "time_budget", "firewall": fw_ip, "count": skipped})
-    return {"source": source, "source_errors": errors, "per_ip": per_ip, "limits": limits}
+    return {"source": source, "source_errors": errors, "per_ip": per_ip, "limits": limits,
+            "arp_read": arp is not None}
 
 
 def local_events(ip: str, since: float, tenants: Optional[List[str]]) -> Dict[str, Any]:
@@ -352,12 +388,15 @@ def investigate_activity(ips: List[str], devices: List[Dict[str, Any]], window: 
     for ip in ips:
         fw_out, findings, limits = [], [], []
         evidence_rows = 0
+        arp_read = present = 0
         for fw in firewalls:
             c = collected.get(fw["device_ip"])
             if c is None:
                 limits.append({"id": fw["status"], "firewall": fw["device_ip"]})
                 continue
             mine = c["per_ip"][ip]
+            arp_read += bool(c.get("arp_read"))
+            present += bool(mine.get("arp"))
             summary = analyze(mine["rows"])
             evidence_rows += summary["rows"]
             if mine["sessions"] is None:
@@ -370,10 +409,16 @@ def investigate_activity(ips: List[str], devices: List[Dict[str, Any]], window: 
             limits += c["limits"]
             for f in summary.pop("findings"):
                 findings.append(dict(f, firewall=fw["device_ip"], hostname=fw["hostname"]))
-            fw_out.append(dict(fw, sessions=mine["sessions"], **summary))
+            fw_out.append(dict(fw, sessions=mine["sessions"], arp=mine.get("arp"),
+                               arp_read=bool(c.get("arp_read")), **summary))
         local = local_events(ip, since, tenants)
+        absent = bool(arp_read) and not present
         if not evidence_rows and not local["count"]:
+            if absent:
+                limits.insert(0, {"id": "silence_offline", "firewall": ""})
             limits.insert(0, {"id": "no_evidence", "firewall": ""})
+        if absent:
+            limits.insert(0, {"id": "not_present_now", "firewall": "", "count": arp_read})
         limits.append({"id": "same_segment_invisible", "firewall": ""})
         findings.sort(key=lambda f: _SEVERITY_ORDER.get(f["severity"], 9))
         results.append({"ip": ip, "firewalls": fw_out, "findings": findings,

@@ -7,10 +7,15 @@ Answers exposure, never behaviour: which firewall places the IP, which rules
 mention it, what a fixed set of probe flows is allowed to reach (decided by
 the policy_test engine, so order, shadowing and routing count), and which
 controls inspect or log that traffic. Pure: the router loads the backups.
+
+Phase D adds inbound probes from internal networks and SSL-VPN pools, the
+published-services detail, protections (deny rules deciding a probe), the
+four direction groups and an address book naming any address.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import textwrap
 from typing import Any, Dict, List, Optional, Tuple
@@ -28,6 +33,23 @@ OUTBOUND_PORTS: List[Tuple[str, int]] = (
     [("tcp", p) for p in (22, 23, 25, 53, 80, 443, 445, 3389)] + [("udp", 53)])
 LATERAL_PORTS: List[Tuple[str, int]] = [("tcp", p) for p in (22, 23, 445, 3389, 5985)]
 RISKY_PORTS = {23, 25, 445, 3389}
+# Inbound towards the IP from other internal networks and VPN pools: the
+# admin/risky set plus a high port only a service-ALL rule allows.
+ALL_SAMPLE_PORT = 61000
+INBOUND_PORTS: List[Tuple[str, int]] = [("tcp", p) for p in (
+    22, 23, 80, 102, 443, 445, 502, 3389, 5900, ALL_SAMPLE_PORT)]
+MAX_INBOUND_SOURCES = 24    # internal subnets + VPN pools probed per firewall
+# Published services worth naming: cleartext protocols and OT protocols.
+CLEARTEXT_PORTS = {21: "FTP", 23: "Telnet", 80: "HTTP", 161: "SNMP", 5800: "VNC", 5900: "VNC"}
+OT_PORTS = {102: "S7", 502: "Modbus", 20000: "DNP3", 44818: "EtherNet/IP"}
+# A whole-IP VIP publishes every port: probe those too, not only OUTBOUND_PORTS.
+WHOLE_IP_EXTRA: List[Tuple[str, int]] = (
+    [("tcp", p) for p in (21, 102, 502, 5800, 5900, 20000, 44818)] + [("udp", 161)])
+BOOK_CAP = 5000             # address book entries per firewall (names for any address)
+DIRECTIONS = (("out_internet", ("internet",)), ("out_internal", ("lateral",)),
+              ("in_internet", ("inbound",)), ("in_internal", ("internal_in", "vpn_in")))
+_ANY_NAMES = {"all", "any", "0.0.0.0/0"}
+_IDENTITY_QUALS = {"groups", "users", "fsso-groups"}
 FIREWALL_VENDORS = {"fortinet", "fortigate", "paloalto", "panos", "juniper", "junos"}
 # Findings that need profile/logging data (FortiOS, PAN-OS); other vendors get
 # them as "not evaluated" instead of a silent pass.
@@ -127,7 +149,62 @@ def _fw_base(device: Dict[str, Any], status: str) -> Dict[str, Any]:
             "hostname": device.get("Hostname") or device.get("IP") or "",
             "tenant": device.get("Group") or "", "status": status,
             "config_type": "", "backup_ts": None, "env": None, "remote_log": None,
-            "policy_blocks": {}}
+            "policy_blocks": {}, "address_book": [], "book": []}
+
+
+def address_book(env: Any) -> List[Dict[str, str]]:
+    """Routed subnets (by interface) and named address objects as prefix -> name.
+
+    Returned with the results so the UI and the report can name any address,
+    the observed-activity ones included, without the backup."""
+    out: List[Dict[str, str]] = []
+    for r in env.route_table.routes:
+        c = r.prefix_cube
+        if c.is_any():
+            out.append({"name": "internet", "prefix": "0.0.0.0/0", "kind": "interface"})
+        elif mask_to_prefix_len(c.mask) is not None:
+            out.append({"name": _route_interface(r, env) or r.prefix, "prefix": _cidr(c.value, c.mask),
+                        "kind": "interface"})
+    for name, cubes in sorted((getattr(env, "addresses", None) or {}).items()):
+        for c in cubes:
+            if not c.is_any() and mask_to_prefix_len(c.mask) is not None:
+                out.append({"name": name, "prefix": _cidr(c.value, c.mask), "kind": "object"})
+    # shortcut: objects past BOOK_CAP stay unnamed; raise the cap if a real estate hits it.
+    return out[:BOOK_CAP]
+
+
+def parse_book(book: List[Dict[str, Any]]) -> List[Tuple[int, int, int, str, str]]:
+    out = []
+    for e in book:
+        try:
+            net = ipaddress.IPv4Network(e.get("prefix") or "", strict=False)
+        except ValueError:
+            continue
+        out.append((int(net.network_address), int(net.netmask), net.prefixlen,
+                    str(e.get("name") or ""), str(e.get("kind") or "object")))
+    return out
+
+
+def book_name(parsed: List[Tuple[int, int, int, str, str]], ip: str) -> str:
+    """Most specific object name(s) containing the address; else the interface
+    (or "internet" for the default route) it is routed to; "" when unknown."""
+    try:
+        ip_int = ip_to_int(ip)
+    except ValueError:
+        return ""
+    best: Dict[str, Tuple[int, List[str]]] = {}
+    for value, mask, plen, name, kind in parsed:
+        if ip_int & mask != value:
+            continue
+        cur = best.get(kind, (-1, []))
+        if plen > cur[0]:
+            best[kind] = (plen, [name])
+        elif plen == cur[0] and name not in cur[1]:
+            cur[1].append(name)
+    for kind in ("object", "interface"):
+        if kind in best:
+            return ", ".join(sorted(best[kind][1])[:3])
+    return ""
 
 
 def unavailable_firewall(device: Dict[str, Any], status: str) -> Dict[str, Any]:
@@ -148,6 +225,8 @@ def firewall_context(device: Dict[str, Any], content: str, config_type: str,
         fw["policy_blocks"] = panos_policy_blocks(content, env)
     else:
         fw["policy_blocks"] = {r.id: [("", r.raw_text)] for r in getattr(env, "policies", None) or []}
+    fw["address_book"] = address_book(env)
+    fw["book"] = parse_book(fw["address_book"])
     return fw
 
 
@@ -272,25 +351,26 @@ def _deciding_rule(trace) -> Optional[str]:
     return steps[-1].rule_id if steps else None
 
 
-def _probe(env: Any, klass: str, target: str, src: str, dst: str, proto: str,
-           port: int, ingress: Optional[str] = None,
-           egress: Optional[str] = None) -> Dict[str, Any]:
-    trace = evaluate(env, Flow(src_ip=src, dst_ip=dst, proto=proto, dport=port,
-                               ingress_intf=ingress or None, egress_intf=egress or None))
-    pid = _deciding_rule(trace)
-    return {"class": klass, "target": target, "src": src, "dst": dst,
-            "proto": proto, "port": port, "verdict": trace.verdict,
-            "policy_id": pid, "nat": trace.nat_applied,
-            "profiles": (getattr(env, "policy_ips", None) or {}).get(pid) if pid else None}
+def _identity_accept(env: Any, rule: Optional[Rule]) -> str:
+    """Group/user names when an accept rule is undecidable offline only because
+    it also requires an authenticated user, else "". A VPN user is one."""
+    if (rule is None or "set action accept" not in (rule.raw_text or "")
+            or len(rule.unresolved) != 1 or not rule.fields.narrowing_quals
+            or not set(rule.fields.narrowing_quals) <= _IDENTITY_QUALS):
+        return ""
+    n = (getattr(env, "policy_names", None) or {}).get(rule.id) or {}
+    return ", ".join((n.get("groups") or []) + (n.get("users") or [])) or "authenticated users"
 
 
-def _vip_ports(vip: Dict[str, Any]) -> List[Tuple[str, int]]:
-    spec = vip.get("mappedport") or vip.get("extport") or ""
-    if vip.get("portforward") and spec:
+def _vip_ports(vip: Dict[str, Any]) -> List[Tuple[str, int, int]]:
+    """(proto, internal port, external port) per published port."""
+    ext = [lo for lo, _hi in parse_port_ranges(vip.get("extport") or "")]
+    mapped = [lo for lo, _hi in parse_port_ranges(vip.get("mappedport") or "")] or ext
+    if vip.get("portforward") and mapped:
         proto = vip.get("protocol") or "tcp"
-        return [(proto, lo) for lo, _hi in parse_port_ranges(spec)][:5]
+        return [(proto, m, ext[i] if i < len(ext) else m) for i, m in enumerate(mapped)][:5]
     # Whole-IP VIP: every port is published, probe the common ones.
-    return OUTBOUND_PORTS
+    return [(proto, p, p) for proto, p in OUTBOUND_PORTS + WHOLE_IP_EXTRA]
 
 
 def _is_ipv4(s: str) -> bool:
@@ -301,19 +381,11 @@ def _is_ipv4(s: str) -> bool:
         return False
 
 
-def _probes(env: Any, ip: str, own_intf: str, vips: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
-    rt = env.route_table
-    default = rt.lookup(INTERNET_PROBE)
-    wan = _route_interface(default, env) if default else ""
-
-    for proto, port in OUTBOUND_PORTS:
-        out.append(_probe(env, "internet", INTERNET_PROBE, ip, INTERNET_PROBE,
-                          proto, port, ingress=own_intf))
-
-    ip_int = ip_to_int(ip)
+def _other_subnets(env: Any, ip_int: int, own_intf: str, wan: str) -> List[Tuple[str, str, str]]:
+    """(prefix, first usable host, interface) of every other connected subnet."""
+    out = []
     ifaces = getattr(env, "interfaces", None) or {}
-    for r in rt.connected_subnets():
+    for r in env.route_table.connected_subnets():
         plen = mask_to_prefix_len(r.prefix_cube.mask)
         if (r.interface in (own_intf, wan) or plen is None or plen > 30
                 or r.prefix_cube.contains_ip(ip_int)):
@@ -321,10 +393,58 @@ def _probes(env: Any, ip: str, own_intf: str, vips: List[Dict[str, Any]]) -> Lis
         host = r.prefix_cube.value + 1
         if int_to_ip(host) == str((ifaces.get(r.interface) or {}).get("ip") or ""):
             host += 1  # first host is the firewall itself: traffic to it is not forwarded
-        dst = int_to_ip(host)
+        out.append((r.prefix, int_to_ip(host), r.interface))
+    return out
+
+
+def _vpn_sources(env: Any) -> Tuple[List[Tuple[str, str, str]], List[str]]:
+    """((pool, first address, tunnel interface) per SSL-VPN pool, unresolved pool names)."""
+    out, unresolved = [], []
+    for pool in getattr(env, "ssl_vpn_pools", None) or []:
+        cubes = [c for c in (env.addresses.get(pool) or []) if not c.is_any()]
+        if not cubes:
+            unresolved.append(pool)
+            continue
+        c = cubes[0]
+        plen = mask_to_prefix_len(c.mask) or 32
+        # A subnet pool starts at its network address; a range starts at its first host.
+        out.append((pool, int_to_ip(c.value + (1 if len(cubes) == 1 and plen < 31 else 0)), "ssl.root"))
+    return out, unresolved
+
+
+def _probes(env: Any, ip: str, own_intf: str,
+            vips: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    rt = env.route_table
+    default = rt.lookup(INTERNET_PROBE)
+    wan = _route_interface(default, env) if default else ""
+    rules = _rule_index(env)
+    policy_ips = getattr(env, "policy_ips", None) or {}
+
+    def probe(klass: str, target: str, src: str, dst: str, proto: str, port: int,
+              ingress: Optional[str] = None, egress: Optional[str] = None, **extra: Any) -> None:
+        trace = evaluate(env, Flow(src_ip=src, dst_ip=dst, proto=proto, dport=port,
+                                   ingress_intf=ingress or None, egress_intf=egress or None))
+        pid = _deciding_rule(trace)
+        verdict, identity = trace.verdict, ""
+        if klass == "vpn_in" and verdict == "UNKNOWN" and pid:
+            identity = _identity_accept(env, rules.get(pid))
+            if identity:
+                verdict = "PERMIT"
+        out.append(dict({"class": klass, "target": target, "src": src, "dst": dst,
+                         "proto": proto, "port": port, "verdict": verdict,
+                         "policy_id": pid, "nat": trace.nat_applied,
+                         "implicit": trace.implicit_deny, "identity": identity,
+                         "profiles": policy_ips.get(pid) if pid else None}, **extra))
+
+    for proto, port in OUTBOUND_PORTS:
+        probe("internet", INTERNET_PROBE, ip, INTERNET_PROBE, proto, port, ingress=own_intf)
+
+    ip_int = ip_to_int(ip)
+    others = _other_subnets(env, ip_int, own_intf, wan)
+    for prefix, host, _intf in others:
         for proto, port in LATERAL_PORTS:
-            out.append(_probe(env, "lateral", r.prefix, ip, dst, proto, port,
-                              ingress=own_intf))
+            probe("lateral", prefix, ip, host, proto, port, ingress=own_intf)
 
     is_panos = hasattr(env, "nat_rules")
     for v in vips:
@@ -333,11 +453,21 @@ def _probes(env: Any, ip: str, own_intf: str, vips: List[Dict[str, Any]]) -> Lis
         # PAN-OS rules match the pre-NAT address and the post-NAT zone;
         # FortiOS resolves the VIP in dstaddr to its mapped IP.
         dst = v["extip"] if is_panos and _is_ipv4(v.get("extip", "")) else ip
-        for proto, port in _vip_ports(v):
-            out.append(_probe(env, "inbound", v.get("name") or "", INTERNET_PROBE, dst,
-                              proto, port, ingress=ingress,
-                              egress=own_intf if is_panos else None))
-    return out
+        for proto, port, ext in _vip_ports(v):
+            probe("inbound", v.get("name") or "", INTERNET_PROBE, dst, proto, port,
+                  ingress=ingress, egress=own_intf if is_panos else None,
+                  extip=v.get("extip") or "", ext_port=ext, whole_ip=not v.get("portforward"))
+
+    # Inbound from other internal networks and VPN pools. VPN pools first, so
+    # the cap never drops them.
+    vpn, vpn_unresolved = _vpn_sources(env)
+    sources = [("vpn_in",) + s for s in vpn] + [("internal_in",) + s for s in others]
+    for klass, target, src, ingress in sources[:MAX_INBOUND_SOURCES]:
+        for proto, port in INBOUND_PORTS:
+            probe(klass, target, src, ip, proto, port, ingress=ingress)
+    return out, {"inbound_truncated": max(0, len(sources) - MAX_INBOUND_SOURCES),
+                 "vpn_unresolved": vpn_unresolved,
+                 "vpn_present": bool(getattr(env, "ssl_vpn_present", False))}
 
 
 def _rule_index(env: Any) -> Dict[str, Rule]:
@@ -384,11 +514,140 @@ def _not_logged(prof: Optional[Dict[str, Any]]) -> bool:
     return lt == "disable" or (lt == "utm" and not _has_utm(prof))
 
 
+def _src_any(env: Any, rule: Optional[Rule]) -> bool:
+    """Source is any address. A geography, FQDN or any other named object
+    counts as a restriction, resolved offline or not."""
+    if rule is None:
+        return False
+    names = ((getattr(env, "policy_names", None) or {}).get(rule.id) or {}).get("srcaddr")
+    if names:
+        return all(n.lower() in _ANY_NAMES for n in names)
+    return all(c.is_any() for c in rule.fields.src_ips)
+
+
+def _policy_info(fw: Dict[str, Any], rule: Optional[Rule]) -> Dict[str, Any]:
+    """What a deciding policy is, as the report and the UI cite it."""
+    env = fw["env"]
+    if rule is None:
+        return {}
+    n = (getattr(env, "policy_names", None) or {}).get(rule.id) or {}
+    prof = (getattr(env, "policy_ips", None) or {}).get(rule.id)
+    evaluated = fw["config_type"] in PROFILE_VENDORS
+    if fw["config_type"] == "panos":
+        appctrl: Optional[bool] = any(a.lower() != "any" for a in n.get("application") or [])
+    else:
+        appctrl = bool(prof and prof.get("utm_status") and prof.get("application_list")) if evaluated else None
+    return {"id": rule.id, "name": rule.name,
+            "srcaddr": ", ".join(n.get("srcaddr") or []) or "any",
+            "dstaddr": ", ".join(n.get("dstaddr") or []) or "any",
+            "service": ", ".join(n.get("service") or []) or "any",
+            "service_all": _service_all(rule), "src_any": _src_any(env, rule),
+            # PAN-OS schedules are not parsed: "" = not read, never "always".
+            "schedule": (prof or {}).get("schedule", "") if fw["config_type"] == "fortios" else "",
+            "ips": _has_ips(prof) if evaluated else None, "appctrl": appctrl,
+            "logging": _logging_text(prof), "profiles": _profiles_text(prof),
+            "not_logged": _not_logged(prof) if evaluated else None}
+
+
+def _allows_above(env: Any, deny_id: str, ip_int: int) -> List[str]:
+    """Allow rules placed before a deny, on overlapping interfaces, whose source
+    does not contain the IP: other hosts pass where this one is stopped."""
+    rules = [r for r in getattr(env, "policies", None) or [] if not r.disabled]
+    idx = next((i for i, r in enumerate(rules) if r.id == deny_id), None)
+    if idx is None:
+        return []
+    d = rules[idx].fields
+
+    def overlap(a, b) -> bool:
+        return a is None or b is None or bool(a & b)
+
+    return [r.id for r in rules[:idx]
+            if r.action == "permit" and overlap(r.fields.ingress_intfs, d.ingress_intfs)
+            and overlap(r.fields.egress_intfs, d.egress_intfs)
+            and not any(c.contains_ip(ip_int) for c in r.fields.src_ips)][:10]
+
+
+def _peer(fw: Dict[str, Any], p: Dict[str, Any]) -> str:
+    """The other end of a probe, named from the backup."""
+    k = p["class"]
+    if k == "internet":
+        return "internet"
+    if k == "inbound":
+        return f"{p['target']} ({p.get('extip') or '-'}:{p.get('ext_port') or '*'})"
+    if k == "vpn_in":
+        return f"{p['target']} (SSL-VPN)" + (f" [{p['identity']}]" if p.get("identity") else "")
+    name = book_name(fw["book"], p["dst"] if k == "lateral" else p["src"])
+    return f"{name} ({p['target']})" if name else p["target"]
+
+
+def _directions(fw: Dict[str, Any], probes: List[Dict[str, Any]],
+                pols: Dict[str, Dict[str, Any]], ip_int: int) -> Dict[str, Any]:
+    """Per direction: allowed / blocked / undetermined, grouped by deciding policy."""
+    out: Dict[str, Any] = {}
+    for key, classes in DIRECTIONS:
+        groups: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        peers: Dict[Tuple[str, str], Dict[str, List[str]]] = {}
+        for p in probes:
+            if p["class"] not in classes:
+                continue
+            pid = p["policy_id"] or ""
+            g = groups.get((p["verdict"], pid))
+            if g is None:
+                info = pols.get(pid) or {}
+                g = groups[(p["verdict"], pid)] = {
+                    "verdict": p["verdict"], "policy_id": pid or None,
+                    "implicit": bool(p.get("implicit")), "policy_name": info.get("name") or "",
+                    "src_names": info.get("srcaddr") or "", "dst_names": info.get("dstaddr") or "",
+                    "service": info.get("service") or "", "logging": info.get("logging") or "",
+                    "not_logged": info.get("not_logged") if p["verdict"] == "PERMIT" else None,
+                    "above": "", "peers": []}
+                if key == "out_internet" and p["verdict"] == "DENY" and pid:
+                    g["above"] = ", ".join(_allows_above(fw["env"], pid, ip_int))
+            ports = peers.setdefault((p["verdict"], pid), {}).setdefault(_peer(fw, p), [])
+            if f"{p['proto']}/{p['port']}" not in ports:
+                ports.append(f"{p['proto']}/{p['port']}")
+        lists: Dict[str, List[Dict[str, Any]]] = {"allowed": [], "blocked": [], "undetermined": []}
+        for k, g in groups.items():
+            g["peers"] = [{"target": t, "ports": ", ".join(ps)} for t, ps in list(peers[k].items())[:20]]
+            lists["allowed" if g["verdict"] == "PERMIT" else "blocked"
+                  if g["verdict"] == "DENY" else "undetermined"].append(g)
+        out[key] = lists
+    return out
+
+
+def _port_kind(port: int) -> Tuple[str, str]:
+    if port in OT_PORTS:
+        return "ot", OT_PORTS[port]
+    if port in CLEARTEXT_PORTS:
+        return "cleartext", CLEARTEXT_PORTS[port]
+    return "", ""
+
+
+def _published(probes: List[Dict[str, Any]], pols: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One row per published port: external -> internal, the policy and its controls.
+    A whole-IP VIP lists only the probed ports that are not denied."""
+    out = []
+    for p in probes:
+        if p["class"] != "inbound" or (p.get("whole_ip") and p["verdict"] == "DENY"):
+            continue
+        info = pols.get(p["policy_id"] or "") or {}
+        kind, label = _port_kind(p["port"])
+        out.append({"vip": p["target"], "extip": p.get("extip") or "",
+                    "ext_port": p.get("ext_port"), "port": p["port"], "proto": p["proto"],
+                    "kind": kind, "label": label, "verdict": p["verdict"],
+                    "policy_id": p["policy_id"], "src_names": info.get("srcaddr") or "",
+                    "src_restricted": not info.get("src_any", False) if info else None,
+                    "schedule": info.get("schedule") or "", "ips": info.get("ips"),
+                    "appctrl": info.get("appctrl")})
+    return out
+
+
 def _flow(p: Dict[str, Any]) -> Dict[str, Any]:
     return {"src_ip": p["src"], "dst_ip": p["dst"], "proto": p["proto"], "dport": p["port"]}
 
 
-def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]],
+                 pols: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     env = fw["env"]
     rules = _rule_index(env)
     out: List[Dict[str, Any]] = []
@@ -421,8 +680,42 @@ def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> List[Dict[
     if inbound:
         no_ips = fw["config_type"] in PROFILE_VENDORS and any(
             not _has_ips(p["profiles"]) for p in inbound)
-        add("published", "high" if no_ips else "medium", inbound, ports=ports(inbound),
-            vips=", ".join(sorted({p["target"] for p in inbound})))
+        clear = [p for p in inbound if _port_kind(p["port"])[0] == "cleartext"]
+        ot = [p for p in inbound if _port_kind(p["port"])[0] == "ot"]
+        # Any source and no schedule window (PAN-OS schedules are not read).
+        open_ = [p for p in inbound if (pols.get(p["policy_id"] or "") or {}).get("src_any")
+                 and (pols.get(p["policy_id"] or "") or {}).get("schedule") in ("", "always")]
+
+        def vips(hits: List[Dict[str, Any]]) -> str:
+            return ", ".join(sorted({p["target"] for p in hits}))
+
+        def labelled(hits: List[Dict[str, Any]]) -> str:
+            return ", ".join(sorted({f"{p['proto']}/{p['port']} ({_port_kind(p['port'])[1]})"
+                                     for p in hits}))
+
+        add("published", "high" if no_ips or clear or ot or open_ else "medium", inbound,
+            ports=ports(inbound), vips=vips(inbound))
+        if clear:
+            add("published_cleartext", "high", clear, ports=labelled(clear), vips=vips(clear))
+        if ot:
+            add("published_ot", "high", ot, ports=labelled(ot), vips=vips(ot))
+        if open_:
+            add("published_unrestricted", "high", open_, ports=ports(open_), vips=vips(open_))
+
+    by_src: Dict[str, List[Dict[str, Any]]] = {}
+    for p in probes:
+        if p["class"] == "internal_in":
+            by_src.setdefault(p["target"], []).append(p)
+    wide = [ps for ps in by_src.values() if all(
+        p["verdict"] == "PERMIT" and _service_all(rules.get(p["policy_id"] or "")) for p in ps)]
+    if wide:
+        add("inbound_internal_any", "high", [p for ps in wide for p in ps],
+            sources=", ".join(_peer(fw, ps[0]) for ps in wide))
+    vpn = [p for p in permits if p["class"] == "vpn_in"]
+    if vpn:
+        add("inbound_vpn", "medium", vpn, ports=ports(vpn),
+            pools=", ".join(sorted({p["target"] for p in vpn})),
+            users=", ".join(sorted({p["identity"] for p in vpn if p.get("identity")})) or "-")
 
     lateral = [p for p in permits if p["class"] == "lateral"]
     if lateral:
@@ -490,18 +783,31 @@ def investigate_ip(ip: str, firewalls: List[Dict[str, Any]],
         intf = _route_interface(route, env)
         vips = [v for v in (getattr(env, "vips", None) or {}).values()
                 if v.get("mappedip") == ip]
-        probes = _probes(env, ip, intf, vips)
-        fw_findings = _fw_findings(fw, probes)
+        probes, meta = _probes(env, ip, intf, vips)
+        rules = _rule_index(env)
+        pols = {pid: _policy_info(fw, rules.get(pid))
+                for pid in {p["policy_id"] for p in probes if p["policy_id"]}}
+        fw_findings = _fw_findings(fw, probes, pols)
         cited = sorted({pid for f in fw_findings for pid in f["policy_ids"]})
         fw_out.append(dict(
             base, placement=placement, interface=intf, zone=_zone(env, intf),
             address_objects=_address_objects(env, ip_int),
             vips=[{"name": v.get("name"), "extip": v.get("extip"),
-                   "ports": ", ".join(f"{p}/{n}" for p, n in _vip_ports(v))
+                   "ports": ", ".join(f"{p}/{n}" for p, n, _e in _vip_ports(v))
                    if v.get("portforward") else "*"} for v in vips],
             matching_rules=_matching_rules(env, ip_int), probes=probes,
+            directions=_directions(fw, probes, pols, ip_int),
+            published=_published(probes, pols),
             **_excerpts(fw, cited)))
         findings.extend(fw_findings)
+        if meta["inbound_truncated"]:
+            limits.append({"id": "inbound_truncated", "firewall": fw["device_ip"],
+                           "count": meta["inbound_truncated"], "cap": MAX_INBOUND_SOURCES})
+        for pool in meta["vpn_unresolved"]:
+            limits.append({"id": "vpn_pool_unresolved", "firewall": fw["device_ip"], "type": pool})
+        if fw["config_type"] != "fortios":
+            limits.append({"id": "vpn_not_evaluated", "firewall": fw["device_ip"],
+                           "type": fw["config_type"]})
         if env.route_table.dynamic_routing_present:
             limits.append({"id": "dynamic_routing", "firewall": fw["device_ip"]})
         unknown = sum(1 for p in probes if p["verdict"] == "UNKNOWN")
@@ -524,5 +830,6 @@ def investigate(ips: List[str], firewalls: List[Dict[str, Any]],
                 arp_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     return {"results": [investigate_ip(ip, firewalls, arp_rows) for ip in ips],
             "firewalls": [{k: fw[k] for k in ("device_ip", "hostname", "tenant",
-                                               "config_type", "backup_ts", "status")}
+                                               "config_type", "backup_ts", "status",
+                                               "address_book")}
                           for fw in firewalls]}

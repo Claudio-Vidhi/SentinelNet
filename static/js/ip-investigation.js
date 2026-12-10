@@ -5,6 +5,8 @@
 // placement, identity, matching rules, probe verdicts and findings.
 // Phase B (on demand): observed activity from FortiGate logs and sessions via API.
 // Phase C: customer .docx rendered by the server from the results shown here.
+// Phase D: exposure by direction (inbound from internal networks and VPN too),
+// published services, protections, current ARP presence, object names.
 
 (function () {
     // Literal tr() calls: a key built at runtime escapes the i18n coverage check.
@@ -19,6 +21,11 @@
         no_inspection: p => tr('ipiFNoInspection', p),
         not_logged: p => tr('ipiFNotLogged', p),
         no_log_destination: p => tr('ipiFNoLogDestination', p),
+        published_cleartext: p => tr('ipiFPublishedCleartext', p),
+        published_ot: p => tr('ipiFPublishedOt', p),
+        published_unrestricted: p => tr('ipiFPublishedUnrestricted', p),
+        inbound_internal_any: p => tr('ipiFInboundInternalAny', p),
+        inbound_vpn: p => tr('ipiFInboundVpn', p),
         same_segment_invisible: p => tr('ipiFSameSegment', p),
     };
     /** @type {Record<string, (p: any) => string>} */
@@ -26,13 +33,25 @@
         dynamic_routing: p => tr('ipiLimDynamicRouting', p),
         unknown_probes: p => tr('ipiLimUnknownProbes', p),
         not_placed: p => tr('ipiLimNotPlaced', p),
+        inbound_truncated: p => tr('ipiLimInboundTruncated', p),
+        vpn_pool_unresolved: p => tr('ipiLimVpnPoolUnresolved', p),
+        vpn_not_evaluated: p => tr('ipiLimVpnNotEvaluated', p),
     };
     /** @type {Record<string, () => string>} */
     const CLASS_TEXT = {
         internet: () => tr('ipiClassInternet'),
         lateral: () => tr('ipiClassLateral'),
         inbound: () => tr('ipiClassInbound'),
+        internal_in: () => tr('ipiClassInternalIn'),
+        vpn_in: () => tr('ipiClassVpnIn'),
     };
+    /** @type {Array<[string, (p: any) => string]>} */
+    const DIRECTIONS = [
+        ['out_internet', p => tr('ipiDirOutInternet', p)],
+        ['out_internal', p => tr('ipiDirOutInternal', p)],
+        ['in_internet', p => tr('ipiDirInInternet', p)],
+        ['in_internal', p => tr('ipiDirInInternal', p)],
+    ];
     /** @type {Record<string, () => string>} */
     const PLACEMENT_TEXT = {
         gateway: () => tr('ipiPlacementGateway'),
@@ -66,6 +85,9 @@
         sessions_unavailable: p => tr('ipiActLimSessions', p),
         agent_probe: p => tr('ipiActLimAgentProbe', p),
         not_connected: p => tr('ipiActLimNotConnected', p),
+        not_present_now: p => tr('ipiActLimNotPresent', p),
+        silence_offline: p => tr('ipiActLimSilenceOffline', p),
+        arp_unavailable: p => tr('ipiActLimArpUnavailable', p),
         same_segment_invisible: p => tr('ipiFSameSegment', p),
     };
     /** @type {Record<string, () => string>} */
@@ -215,6 +237,46 @@
         return ts ? new Date(ts * 1000).toLocaleString() : '-';
     }
 
+    function ipToInt(ip) {
+        const o = String(ip || '').split('.').map(Number);
+        if (o.length !== 4 || o.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+        return ((o[0] << 24) >>> 0) + (o[1] << 16) + (o[2] << 8) + o[3];
+    }
+
+    /** @type {Map<string, any[]>} */
+    const bookCache = new Map();
+
+    /** Object name(s) for an address from a firewall's address book: same rule as
+     *  ip_investigation.book_name (most specific object, else interface, else ""). */
+    function bookName(fwIp, ip) {
+        const ipInt = ipToInt(ip);
+        if (ipInt === null) return '';
+        if (!bookCache.has(fwIp)) {
+            const fw = ((ipiLastExposure || {}).firewalls || []).find(f => f.device_ip === fwIp);
+            bookCache.set(fwIp, ((fw || {}).address_book || []).map(e => {
+                const [net, len] = String(e.prefix).split('/');
+                const n = Number(len);
+                const mask = n === 0 ? 0 : (0xFFFFFFFF << (32 - n)) >>> 0;
+                return { net: ipToInt(net), mask, len: n, name: e.name, kind: e.kind || 'object' };
+            }).filter(e => e.net !== null));
+        }
+        /** @type {Record<string, {len: number, names: string[]}>} */
+        const best = {};
+        for (const e of bookCache.get(fwIp) || []) {
+            if (((ipInt & e.mask) >>> 0) !== e.net) continue;
+            const cur = best[e.kind];
+            if (!cur || e.len > cur.len) best[e.kind] = { len: e.len, names: [e.name] };
+            else if (e.len === cur.len && !cur.names.includes(e.name)) cur.names.push(e.name);
+        }
+        const hit = best.object || best.interface;
+        return hit ? hit.names.sort().slice(0, 3).join(', ') : '';
+    }
+
+    function named(fwIp, ip) {
+        const name = bookName(fwIp, ip);
+        return name ? `${ip} (${name})` : String(ip || '');
+    }
+
     async function runIpInvestigation() {
         const input = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('ipiInput'));
         const out = document.getElementById('ipiResults');
@@ -249,6 +311,7 @@
                 ipiLastActivity = null;  // activity of other IPs does not belong in this report
             }
             ipiLastExposure = data;
+            bookCache.clear();
             ipiExposureAt = Date.now() / 1000;
             setReportEnabled();
             out.innerHTML = renderBanner(data.firewalls || [], data.excluded || [])
@@ -283,7 +346,7 @@
             ? `${escapeHtml(id.mac)} (${escapeHtml(tr('ipiArpFrom', { src: id.arp_source || '', seen: id.last_seen || '' }))})`
             : escapeHtml(tr('ipiNotResolved'));
         const placed = (r.firewalls || []).filter(f => f.placement === 'gateway' || f.placement === 'transit');
-        const fwCards = placed.map(renderFirewall).join('');
+        const fwCards = placed.map(fw => renderFirewall(fw, r.ip)).join('');
         const findings = (r.findings || []).map(renderFinding).join('');
         const limits = (r.limits || []).map(l =>
             `<li>${escapeHtml((LIMIT_TEXT[l.id] || (() => l.id))(l))}</li>`).join('');
@@ -297,7 +360,67 @@
         </div>`;
     }
 
-    function renderFirewall(fw) {
+    function yesNo(v) {
+        return v === null || v === undefined ? tr('ipiNotEvaluatedBadge').toLowerCase() : v ? tr('ipiYes') : tr('ipiNo');
+    }
+
+    function renderPublished(rows) {
+        if (!rows.length) return '';
+        const verdict = v => v === 'PERMIT' ? tr('ipiAllow') : v === 'DENY' ? tr('ipiDeny') : tr('ipiUnknown');
+        const th = label => `<th scope="col">${escapeHtml(label)}</th>`;
+        const body = rows.map(x => `<tr><td>${escapeHtml(x.vip)}</td>
+            <td>${escapeHtml(`${x.extip || '-'}:${x.ext_port || '*'}`)}</td>
+            <td>${escapeHtml(`${x.proto}/${x.port}`)}</td><td>${escapeHtml(x.label || '-')}</td>
+            <td>${escapeHtml(verdict(x.verdict))}</td><td>${escapeHtml(x.policy_id || '-')}</td>
+            <td>${escapeHtml((x.src_names || '-') + (x.src_restricted === false ? ` (${tr('ipiAnySource')})` : ''))}</td>
+            <td>${escapeHtml(x.schedule || tr('ipiNotRead'))}</td><td>${escapeHtml(yesNo(x.ips))}</td>
+            <td>${escapeHtml(yesNo(x.appctrl))}</td></tr>`).join('');
+        return `<h5 class="ipi-sub-h">${escapeHtml(tr('ipiPublishedH'))}</h5><div class="ipi-scroll"><table class="rt-cand"><thead><tr>
+            ${th(tr('ipiPubVip'))}${th(tr('ipiPubExternal'))}${th(tr('ipiPubInternal'))}${th(tr('ipiService'))}
+            ${th(tr('ipiPubOutcome'))}${th(tr('ipiPolicy'))}${th(tr('ipiSrc'))}${th(tr('ipiPubSchedule'))}
+            ${th(tr('ipiPubIps'))}${th(tr('ipiPubAppctrl'))}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }
+
+    function renderGroup(g, blocked) {
+        const head = g.policy_id
+            ? `${tr('ipiPolicy')} ${g.policy_id}${g.policy_name ? ` ${g.policy_name}` : ''}`
+            : tr('ipiImplicitDeny');
+        const rule = g.policy_id && !blocked ? ` · ${g.src_names || '-'} → ${g.dst_names || '-'} · ${g.service || '-'}` : '';
+        const log = !blocked && g.policy_id ? ` · ${g.logging || '-'}` : '';
+        const peers = (g.peers || []).map(p => `<li>${escapeHtml(`${p.target}: ${p.ports}`)}</li>`).join('');
+        const above = g.above ? `<div class="form-hint">${escapeHtml(tr('ipiAboveNote', { ids: g.above }))}</div>` : '';
+        return `<li><span class="ipi-dir-rule">${escapeHtml(head)}</span>${escapeHtml(rule + log)}<ul class="ipi-peers">${peers}</ul>${above}</li>`;
+    }
+
+    function renderDirections(fw, ip) {
+        const dirs = fw.directions || {};
+        const sections = DIRECTIONS.map(([key, title]) => {
+            const d = dirs[key] || {};
+            const allowed = d.allowed || [], blocked = d.blocked || [], unknown = d.undetermined || [];
+            let body;
+            if (!allowed.length && !blocked.length && !unknown.length) {
+                body = `<p class="form-hint">${escapeHtml(tr('ipiNoProbes'))}</p>`;
+            } else {
+                const missing = allowed.filter(g => g.not_logged && g.policy_id).map(g => g.policy_id);
+                const logLine = !allowed.length ? ''
+                    : missing.length ? tr('ipiLogMissing', { ids: missing.join(', ') })
+                    : allowed.every(g => g.not_logged === null || g.not_logged === undefined) ? tr('ipiLogNotEval')
+                    : tr('ipiLogOk');
+                body = `<div class="ipi-legend">${escapeHtml(tr('ipiAllowedH'))}</div>`
+                    + (allowed.length ? `<ul class="ipi-dir-list">${allowed.map(g => renderGroup(g, false)).join('')}</ul>`
+                        : `<p class="form-hint">${escapeHtml(tr('ipiNothingAllowed'))}</p>`)
+                    + (logLine ? `<p class="form-hint">${escapeHtml(logLine)}</p>` : '')
+                    + `<div class="ipi-legend">${escapeHtml(tr('ipiBlockedH'))}</div>`
+                    + (blocked.length ? `<ul class="ipi-dir-list">${blocked.map(g => renderGroup(g, true)).join('')}</ul>`
+                        : `<p class="form-hint">${escapeHtml(tr('ipiNothingBlocked'))}</p>`)
+                    + (unknown.length ? `<p class="form-hint">${escapeHtml(tr('ipiUndeterminedLine', { ids: unknown.map(g => g.policy_id || '-').join(', ') }))}</p>` : '');
+            }
+            return `<section class="ipi-dir"><h5>${escapeHtml(title({ ip }))}</h5>${body}</section>`;
+        }).join('');
+        return `<h5 class="ipi-sub-h">${escapeHtml(tr('ipiDirectionsH'))}</h5><div class="ipi-dirs">${sections}</div>`;
+    }
+
+    function renderFirewall(fw, ip) {
         const objs = (fw.address_objects || []).map(o => `${o.name} (${o.prefix})`).join(', ') || '-';
         const vips = (fw.vips || []).map(v => `${v.name} ${v.extip} [${v.ports}]`).join(', ') || '-';
         const rules = (fw.matching_rules || []).map(m =>
@@ -316,6 +439,8 @@
             <div>${escapeHtml(tr('ipiInterface'))}: ${escapeHtml(fw.interface || '-')}${fw.zone ? ` · ${escapeHtml(tr('ipiZone'))}: ${escapeHtml(fw.zone)}` : ''}</div>
             <div>${escapeHtml(tr('ipiAddrObjects'))}: ${escapeHtml(objs)}</div>
             <div>${escapeHtml(tr('ipiVips'))}: ${escapeHtml(vips)}</div>
+            ${renderPublished(fw.published || [])}
+            ${fw.directions ? renderDirections(fw, ip) : ''}
             <details><summary>${escapeHtml(tr('ipiMatchingRules'))} (${(fw.matching_rules || []).length})</summary>
                 <div class="ipi-scroll"><table class="rt-cand"><thead><tr><th>${escapeHtml(tr('ipiPolicy'))}</th><th>${escapeHtml(tr('ipiName'))}</th>
                 <th>${escapeHtml(tr('ipiAction'))}</th><th>${escapeHtml(tr('ipiIntf'))}</th><th>${escapeHtml(tr('ipiSrc'))}</th>
@@ -334,7 +459,7 @@
     }
 
     function renderMatrix(probes) {
-        return ['internet', 'lateral', 'inbound'].map(cls => {
+        return ['internet', 'lateral', 'inbound', 'internal_in', 'vpn_in'].map(cls => {
             const ps = probes.filter(p => p.class === cls);
             if (!ps.length) return '';
             const cols = [...new Set(ps.map(p => `${p.proto}/${p.port}`))];
@@ -459,7 +584,7 @@
         const sessions = s
             ? tr('ipiActSessions', { src: s.as_source ?? '-', dst: s.as_destination ?? '-' }) + (s.capped ? ` (${tr('ipiActCapped')})` : '')
             : tr('ipiActSessionsNone');
-        const dests = (fw.top_destinations || []).map(d => `<tr><td>${escapeHtml(d.ip)}</td>
+        const dests = (fw.top_destinations || []).map(d => `<tr><td>${escapeHtml(named(fw.device_ip, d.ip))}</td>
             <td>${escapeHtml(`${d.proto || ''}/${d.port || ''}`)}</td><td>${escapeHtml(String(d.count))}</td>
             <td>${escapeHtml(fmtMb(d.sent))}</td><td>${escapeHtml(fmtMb(d.rcvd))}</td>
             <td>${escapeHtml(d.internet ? tr('ipiActInternet') : tr('ipiActInternal'))}</td></tr>`).join('');
@@ -472,6 +597,8 @@
             <div><strong>${escapeHtml(fw.hostname)}</strong> (${escapeHtml(fw.device_ip)})
                 · ${escapeHtml(tr('ipiActSourceUsed', { source: fw.log_source || '-' }))}</div>
             <div>${escapeHtml(sessions)}</div>
+            ${fw.arp_read ? `<div>${escapeHtml(tr('ipiPresence'))}: ${escapeHtml(fw.arp
+                ? tr('ipiPresenceYes', { mac: fw.arp.mac || '-', intf: fw.arp.interface || '-' }) : tr('ipiPresenceNo'))}</div>` : ''}
             <div>${escapeHtml(tr('ipiActDenied', { out: (fw.denied || {}).out || 0, in: (fw.denied || {}).in || 0 }))}</div>
             <div>${escapeHtml(tr('ipiActCountries'))}: ${escapeHtml(countries)}</div>
             <details><summary>${escapeHtml(tr('ipiActTopDest'))} (${(fw.top_destinations || []).length})</summary>
@@ -489,7 +616,7 @@
         const cls = f.severity === 'high' ? 'is-high' : f.severity === 'medium' ? 'is-medium' : '';
         const badge = f.severity === 'high' ? 'badge badge-danger' : f.severity === 'medium' ? 'badge badge-warning' : 'badge';
         const text = (ACT_FINDING_TEXT[f.id] || (() => f.id))(f.params || {});
-        const line = x => `<li>${escapeHtml(`${fmtTime(x.ts)} ${x.src || ''} → ${x.dst}:${x.port || ''} ${x.action || ''}`)}</li>`;
+        const line = x => `<li>${escapeHtml(`${fmtTime(x.ts)} ${named(f.firewall, x.src)} → ${named(f.firewall, x.dst)}:${x.port || ''} ${x.action || ''}`)}</li>`;
         const ev = (f.evidence || []).map(e => {
             const rest = e.samples.slice(EVIDENCE_PREVIEW);
             const more = rest.length

@@ -340,9 +340,16 @@ class TestPanOS(unittest.TestCase):
         self.assertEqual(prof["profiles"]["virus"], ["default"])  # resolved from the group
         r = ipi.investigate_ip("10.1.10.10", [fw])
         pub = next(f for f in r["findings"] if f["id"] == "published")
-        self.assertEqual((pub["severity"], pub["policy_ids"]), ("medium", ["web-in"]))
+        # Inspected, but open to any source: high since phase D (published_unrestricted).
+        self.assertEqual((pub["severity"], pub["policy_ids"]), ("high", ["web-in"]))
+        self.assertIn("published_unrestricted", _ids(r))
         for fid in ipi.PROFILE_FINDINGS:
             self.assertNotIn(fid, _ids(r))
+        cfg = PANOS_XML.replace("<source><member>any</member></source><destination><member>198.51.100.6",
+                                "<source><member>203.0.113.0/24</member></source><destination><member>198.51.100.6", 1)
+        pub = next(f for f in ipi.investigate_ip("10.1.10.10", [_pa(cfg)])["findings"]
+                   if f["id"] == "published")
+        self.assertEqual(pub["severity"], "medium")
 
     def test_xml_published_without_vulnerability_is_high(self):
         cfg = PANOS_XML.replace(

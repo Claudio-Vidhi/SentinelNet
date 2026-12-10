@@ -144,7 +144,9 @@ class FakeFgt:
 
 
 def _run(fake, devices=(FGT,), tokens=None, sessions=None):
+    # ARP is phase D's concern (test_ip_investigation_phase_d); unreadable here.
     with patch.object(fgs, "api_get", fake), \
+         patch.object(fgs, "get_arp_table", side_effect=fgs.FortiGateError("n/a")), \
          patch.object(fgs, "get_sessions",
                       return_value=sessions if sessions is not None else {"source": "api", "data": []}), \
          patch.object(ipa, "local_events", return_value={"count": 0, "rows": [], "truncated": False}):

@@ -159,6 +159,51 @@ class RptVip(BaseModel):
     ports: S2K = ""
 
 
+class RptPeer(BaseModel):
+    target: S2K = ""
+    ports: S2K = ""
+
+
+class RptGroup(BaseModel):
+    verdict: S64 = ""
+    policy_id: Optional[S255] = None
+    implicit: bool = False
+    policy_name: S255 = ""
+    src_names: S2K = ""
+    dst_names: S2K = ""
+    service: S2K = ""
+    logging: S255 = ""
+    not_logged: Optional[bool] = None
+    above: S2K = ""
+    peers: List[RptPeer] = Field(default_factory=list, max_length=20)
+
+
+class RptDirection(BaseModel):
+    allowed: List[RptGroup] = Field(default_factory=list, max_length=200)
+    blocked: List[RptGroup] = Field(default_factory=list, max_length=200)
+    undetermined: List[RptGroup] = Field(default_factory=list, max_length=200)
+
+
+DirectionKey = Literal["out_internet", "out_internal", "in_internet", "in_internal"]
+
+
+class RptPublished(BaseModel):
+    vip: S255 = ""
+    extip: S64 = ""
+    ext_port: Optional[int] = None
+    port: int = 0
+    proto: S64 = ""
+    kind: S64 = ""
+    label: S64 = ""
+    verdict: S64 = ""
+    policy_id: Optional[S255] = None
+    src_names: S2K = ""
+    src_restricted: Optional[bool] = None
+    schedule: S255 = ""
+    ips: Optional[bool] = None
+    appctrl: Optional[bool] = None
+
+
 class RptExpFirewall(BaseModel):
     device_ip: S64
     hostname: S255 = ""
@@ -175,6 +220,8 @@ class RptExpFirewall(BaseModel):
     policy_excerpts: List[RptExcerpt] = Field(default_factory=list,
                                               max_length=4 * ipi.MAX_EXCERPTS)
     excerpts_omitted: int = 0
+    directions: Dict[DirectionKey, RptDirection] = Field(default_factory=dict)
+    published: List[RptPublished] = Field(default_factory=list, max_length=200)
 
 
 class RptIdentity(BaseModel):
@@ -192,12 +239,19 @@ class RptExpResult(BaseModel):
     limits: List[RptLimit] = Field(default_factory=list, max_length=300)
 
 
+class RptBookEntry(BaseModel):
+    name: S255 = ""
+    prefix: S64 = ""
+    kind: S64 = "object"
+
+
 class RptFirewall(BaseModel):
     device_ip: S64
     hostname: S255 = ""
     config_type: S64 = ""
     backup_ts: Optional[float] = None
     status: S64 = ""
+    address_book: List[RptBookEntry] = Field(default_factory=list, max_length=ipi.BOOK_CAP)
 
 
 class RptFwRef(BaseModel):
@@ -221,12 +275,33 @@ class RptDestination(BaseModel):
     internet: bool = False
 
 
+class RptArp(BaseModel):
+    mac: S64 = ""
+    interface: S255 = ""
+    age: Optional[int] = None
+
+
+class RptActPeer(BaseModel):
+    ip: S64 = ""
+    port: Optional[int] = None
+    count: int = 0
+
+
+class RptActDirection(BaseModel):
+    rows: int = 0
+    denied: int = 0
+    peers: List[RptActPeer] = Field(default_factory=list, max_length=5)
+
+
 class RptActFirewall(BaseModel):
     device_ip: S64
     hostname: S255 = ""
     log_source: Optional[S64] = None
     rows: int = 0
     top_destinations: List[RptDestination] = Field(default_factory=list, max_length=20)
+    arp: Optional[RptArp] = None
+    arp_read: bool = False
+    directions: Dict[DirectionKey, RptActDirection] = Field(default_factory=dict)
 
 
 class RptActResult(BaseModel):

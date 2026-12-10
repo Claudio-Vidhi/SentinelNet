@@ -21,6 +21,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Pt, RGBColor
 from docx.styles.style import ParagraphStyle
 
+from services.ip_investigation import book_name, parse_book
 from services.netsec_audit.docx_export import _set_cell_background
 from services.status_report.docx_render import _table
 
@@ -198,7 +199,94 @@ _TXT: Dict[str, tuple] = {
     "sev_low": ("Bassa", "Low"),
     "sev_info": ("Info", "Info"),
     "not_evaluated": ("Non valutato", "Not evaluated"),
+    # Phase D: directions, publications, presence, closing questions.
+    "internal_in": ("Da altre reti interne", "From other internal networks"),
+    "vpn_in": ("Da utenti SSL-VPN", "From SSL-VPN users"),
+    "presence": ("Presente ora (ARP)", "Present now (ARP)"),
+    "presence_yes": ("sì: {mac} su {intf} ({fw})", "yes: {mac} on {intf} ({fw})"),
+    "presence_no": ("nessuna voce ARP sui FortiGate interrogati",
+                    "no ARP entry on the FortiGates queried"),
+    "presence_unknown": ("non verificata", "not checked"),
+    "directions_h": ("Esposizione per direzione", "Exposure by direction"),
+    "directions_intro": ("Per ogni direzione: cosa consentono le policy del backup, cosa bloccano "
+                         "(protezioni presenti), se le policy che consentono registrano il traffico "
+                         "e l'attività osservata in quella direzione. Ogni riga cita la policy che "
+                         "decide i flussi di prova. I flussi di prova sono un campione fisso di porte "
+                         "e destinazioni: un flusso fuori dal campione può essere consentito comunque.",
+                         "For each direction: what the backup's policies allow, what they block "
+                         "(protections in place), whether the allowing policies log the traffic, and "
+                         "the activity observed in that direction. Every row cites the policy that "
+                         "decides the probe flows. The probe flows are a fixed sample of ports and "
+                         "destinations: a flow outside the sample can still be allowed."),
+    "dir_out_internet": ("{ip} → internet", "{ip} → internet"),
+    "dir_out_internal": ("{ip} → reti interne", "{ip} → internal networks"),
+    "dir_in_internet": ("Internet → {ip}", "Internet → {ip}"),
+    "dir_in_internal": ("Reti interne e VPN → {ip}", "Internal networks and VPN → {ip}"),
+    "allowed_h": ("Consentito", "Allowed"),
+    "blocked_h": ("Bloccato: protezioni presenti", "Blocked: protections in place"),
+    "nothing_allowed": ("Nessun flusso di prova consentito.", "No probe flow is allowed."),
+    "nothing_blocked": ("Nessun flusso di prova bloccato.", "No probe flow is blocked."),
+    "no_probes": ("Nessun flusso di prova in questa direzione.", "No probe flow in this direction."),
+    "probed": ("Flussi provati", "Probed flows"),
+    "stops": ("Cosa ferma", "What it stops"),
+    "implicit_deny": ("deny implicito (policy 0)", "implicit deny (policy 0)"),
+    "above_note": ("Policy {pid}: prima di lei, le policy {ids} consentono l'uscita ad altri host.",
+                   "Policy {pid}: above it, policies {ids} allow other hosts out."),
+    "undetermined_line": ("Indeterminati offline (oggetti o condizioni non valutabili dal backup): "
+                          "policy {ids}.",
+                          "Undetermined offline (objects or conditions the backup cannot settle): "
+                          "policies {ids}."),
+    "logging_ok": ("Tutte le policy che consentono questi flussi registrano il traffico.",
+                   "Every policy allowing these flows logs the traffic."),
+    "logging_missing": ("Policy che consentono questi flussi senza registrarli: {ids}.",
+                        "Policies allowing these flows without logging them: {ids}."),
+    "logging_not_eval": ("Registrazione del traffico non valutata per questo vendor.",
+                         "Traffic logging not evaluated for this vendor."),
+    "observed_dir": ("Attività osservata in questa direzione: righe di traffico {rows} (negate "
+                     "{denied}); principali: {peers}.",
+                     "Activity observed in this direction: traffic rows {rows} (denied {denied}); "
+                     "main peers: {peers}."),
+    "observed_none": ("Attività osservata in questa direzione: nessuna riga di traffico.",
+                      "Activity observed in this direction: no traffic rows."),
+    "observed_not_checked": ("Attività osservata in questa direzione: non verificata.",
+                             "Activity observed in this direction: not checked."),
+    "published_h": ("Servizi pubblicati", "Published services"),
+    "published_intro": ("Ogni porta pubblicata da un VIP verso questo indirizzo, con la policy che "
+                        "la consente e i suoi controlli.",
+                        "Every port a VIP publishes to this address, with the policy allowing it "
+                        "and its controls."),
+    "publication": ("Pubblicazione", "Publication"),
+    "external": ("Esterno", "External"),
+    "internal": ("Interno", "Internal"),
+    "outcome": ("Esito", "Outcome"),
+    "schedule": ("Schedule", "Schedule"),
+    "ips_col": ("IPS", "IPS"),
+    "appctrl": ("Controllo applicazioni", "Application control"),
+    "yes": ("sì", "yes"),
+    "no": ("no", "no"),
+    "any_source": ("qualsiasi", "any"),
+    "not_read": ("non letto", "not read"),
+    "need_h": ("Informazioni che ci servono", "Information we need from you"),
+    "need_intro": ("Per completare l'analisi ci servono le informazioni seguenti.",
+                   "To complete the analysis we need the following information."),
+    "need_present": ("{ips}: l'apparato non risulta presente in rete ora (nessuna voce ARP). "
+                     "Confermate se è in esercizio e, se è spento, da quando.",
+                     "{ips}: the device does not appear on the network now (no ARP entry). Please "
+                     "confirm whether it is in operation and, if it is off, since when."),
+    "need_window": ("{ips}: i log disponibili coprono meno della finestra richiesta o sono solo in "
+                    "memoria. Indicateci l'intervallo di tempo di interesse.",
+                    "{ips}: the available logs cover less than the requested window or are kept "
+                    "in memory only. Please give us the time interval of interest."),
+    "need_published": ("{ips}: risultano servizi pubblicati su internet. Confermate se queste "
+                       "pubblicazioni servono ancora.",
+                       "{ips}: services are published to the internet. Please confirm whether "
+                       "these publications are still needed."),
+    "need_alert": ("Condividete i dettagli dell'allarme o della segnalazione che ha originato la "
+                   "richiesta: fonte, data e ora, indirizzi coinvolti.",
+                   "Please share the details of the alert or report that originated the request: "
+                   "source, date and time, addresses involved."),
 }
+DIR_KEYS = ("out_internet", "out_internal", "in_internet", "in_internal")
 
 # Finding and limit sentences, same wording as the UI (i18n.js ipiF*/ipiAct*).
 _FINDING: Dict[str, tuple] = {
@@ -230,6 +318,22 @@ _FINDING: Dict[str, tuple] = {
                            "Logs of its traffic do not leave the firewall: no off-box "
                            "destination, or the policy allowing it has no log forwarding "
                            "profile."),
+    "published_cleartext": ("Servizi in chiaro pubblicati su internet tramite {vips}: {ports}.",
+                            "Cleartext services published to the internet through {vips}: "
+                            "{ports}."),
+    "published_ot": ("Protocolli industriali (OT) pubblicati su internet tramite {vips}: {ports}.",
+                     "Industrial (OT) protocols published to the internet through {vips}: "
+                     "{ports}."),
+    "published_unrestricted": ("La pubblicazione tramite {vips} ({ports}) accetta qualsiasi "
+                               "origine, in qualsiasi momento.",
+                               "The publication through {vips} ({ports}) accepts any source, at "
+                               "any time."),
+    "inbound_internal_any": ("È raggiungibile su ogni servizio da altre reti interne: {sources}.",
+                             "Is reachable on every service from other internal networks: "
+                             "{sources}."),
+    "inbound_vpn": ("È raggiungibile dagli utenti SSL-VPN ({pools}; utenti/gruppi: {users}) su "
+                    "{ports}.",
+                    "Is reachable by SSL-VPN users ({pools}; users/groups: {users}) on {ports}."),
     "activity_scan": ("Ha contattato {hosts} host distinti, e fino a {ports} porte distinte su "
                       "un solo host ({host}).",
                       "Contacted {hosts} distinct hosts, and up to {ports} distinct ports on a "
@@ -281,6 +385,29 @@ _LIMIT: Dict[str, tuple] = {
                        "non risolvibili offline).",
                        "{firewall}: {count} probe flows undetermined (objects not resolvable "
                        "offline)."),
+    "inbound_truncated": ("{firewall}: flussi in ingresso provati solo da {cap} reti interne/VPN; "
+                          "{count} reti non provate.",
+                          "{firewall}: inbound probes run from {cap} internal/VPN networks only; "
+                          "{count} networks not probed."),
+    "vpn_pool_unresolved": ("{firewall}: pool SSL-VPN {type} non risolvibile dal backup, accesso "
+                            "VPN non verificato.",
+                            "{firewall}: SSL-VPN pool {type} cannot be resolved from the backup, "
+                            "VPN access not checked."),
+    "vpn_not_evaluated": ("{firewall}: accesso degli utenti VPN non valutato per questo vendor "
+                          "({type}).",
+                          "{firewall}: VPN user access not evaluated for this vendor ({type})."),
+    "not_present_now": ("Nessun FortiGate interrogato ({count}) ha ora una voce ARP per questo "
+                        "indirizzo. Un FortiGate ha voci ARP solo per le sue subnet connesse: dove "
+                        "è il gateway dell'indirizzo, l'apparato può essere spento o scollegato.",
+                        "No FortiGate queried ({count}) has an ARP entry for this address "
+                        "now. A FortiGate holds ARP entries only for its connected subnets: where "
+                        "it is the address's gateway, the device may be off or disconnected."),
+    "silence_offline": ("L'assenza di righe di log può essere spiegata dall'apparato spento o "
+                        "scollegato, non dall'assenza di attività.",
+                        "The lack of log rows may be explained by the device being off or "
+                        "disconnected, not by absence of activity."),
+    "arp_unavailable": ("{firewall}: tabella ARP non leggibile, presenza attuale non verificata.",
+                        "{firewall}: ARP table could not be read, current presence not checked."),
     "not_placed": ("Nessun firewall del tenant ha questo indirizzo su una subnet connessa o su "
                    "una rotta specifica.",
                    "No firewall in the tenant has this address on a connected subnet or a "
@@ -390,6 +517,90 @@ _EXPLAIN: Dict[str, Dict[str, tuple]] = {
                    "Check that the publication is still needed, limit it to the required sources "
                    "and ports, and apply a Vulnerability Protection profile to the security rule "
                    "that allows it."),
+    },
+    "published_cleartext": {
+        "title": ("Servizi in chiaro su internet", "Cleartext services on the internet"),
+        "what": ("Tra i servizi pubblicati ci sono protocolli che non cifrano il traffico "
+                 "(HTTP, Telnet, FTP, VNC, SNMP).",
+                 "The published services include protocols that do not encrypt the traffic "
+                 "(HTTP, Telnet, FTP, VNC, SNMP)."),
+        "why": ("Credenziali e dati di queste sessioni attraversano internet in chiaro; spesso "
+                "sono interfacce di gestione, non pensate per essere esposte.",
+                "Credentials and data of these sessions cross the internet in clear text; they "
+                "are often management interfaces, not designed to be exposed."),
+        "action": ("Rimuovere la pubblicazione o sostituirla con un accesso tramite VPN; se deve "
+                   "restare, usare la variante cifrata del protocollo e limitare le origini.",
+                   "Remove the publication or replace it with access through a VPN; if it must "
+                   "stay, use the encrypted variant of the protocol and limit the sources."),
+    },
+    "published_ot": {
+        "title": ("Protocolli OT su internet", "OT protocols on the internet"),
+        "what": ("Tra i servizi pubblicati ci sono protocolli industriali (S7, Modbus, DNP3, "
+                 "EtherNet/IP).",
+                 "The published services include industrial protocols (S7, Modbus, DNP3, "
+                 "EtherNet/IP)."),
+        "why": ("Questi protocolli non prevedono autenticazione né cifratura: chi li raggiunge può "
+                "leggere o modificare lo stato dell'impianto.",
+                "These protocols have no authentication or encryption: whoever reaches them can "
+                "read or change the state of the plant."),
+        "action": ("Rimuovere la pubblicazione e consentire l'accesso remoto solo tramite VPN verso "
+                   "una postazione di teleassistenza dedicata.",
+                   "Remove the publication and allow remote access only through a VPN to a "
+                   "dedicated remote-support workstation."),
+    },
+    "published_unrestricted": {
+        "title": ("Pubblicazione senza limiti di origine", "Publication with no source limit"),
+        "what": ("La policy che consente la pubblicazione accetta qualsiasi indirizzo di origine e "
+                 "non ha una fascia oraria (schedule always).",
+                 "The policy allowing the publication accepts any source address and has no time "
+                 "window (schedule always)."),
+        "why": ("Il servizio è raggiungibile da qualsiasi host su internet in qualsiasi momento, "
+                "scanner automatici compresi.",
+                "The service is reachable from any host on the internet at any time, automated "
+                "scanners included."),
+        "action": ("Limitare l'origine agli indirizzi che devono accedere (o almeno a un oggetto "
+                   "geografico) e, se l'accesso serve solo in certe ore, applicare uno schedule.",
+                   "Limit the source to the addresses that need access (or at least a geography "
+                   "object) and, if access is needed only at certain hours, apply a schedule."),
+    },
+    "published_unrestricted@panos": {
+        "what": ("La regola di sicurezza che consente la pubblicazione accetta qualsiasi indirizzo "
+                 "di origine (gli schedule PAN-OS non sono letti dal backup).",
+                 "The security rule allowing the publication accepts any source address (PAN-OS "
+                 "schedules are not read from the backup)."),
+    },
+    "inbound_internal_any": {
+        "title": ("Raggiungibile da altre reti su ogni servizio",
+                  "Reachable from other networks on every service"),
+        "what": ("Una regola consente a un'altra rete interna di raggiungere questo indirizzo su "
+                 "qualsiasi porta e protocollo.",
+                 "A rule lets another internal network reach this address on any port and "
+                 "protocol."),
+        "why": ("Un sistema di quella rete usato da un attaccante o da malware raggiunge anche "
+                "questo, compresi i servizi di gestione: la segmentazione tra le due reti non "
+                "filtra nulla.",
+                "A system on that network misused by an attacker or malware reaches this one "
+                "too, management services included: segmentation between the two networks "
+                "filters nothing."),
+        "action": ("Consentire da quella rete solo i servizi necessari, verso questo indirizzo, e "
+                   "negare il resto.",
+                   "Allow from that network only the required services, to this address, and "
+                   "deny the rest."),
+    },
+    "inbound_vpn": {
+        "title": ("Raggiungibile dagli utenti VPN", "Reachable by VPN users"),
+        "what": ("Una policy consente agli utenti collegati in SSL-VPN di raggiungere questo "
+                 "indirizzo sulle porte indicate.",
+                 "A policy lets users connected through SSL-VPN reach this address on the listed "
+                 "ports."),
+        "why": ("Un account VPN con credenziali deboli o rubate diventa un accesso diretto a "
+                "questo sistema.",
+                "A VPN account with weak or stolen credentials becomes direct access to this "
+                "system."),
+        "action": ("Limitare l'accesso ai gruppi che ne hanno bisogno e ai soli servizi necessari, "
+                   "con autenticazione a più fattori sulla VPN.",
+                   "Limit access to the groups that need it and to the required services only, "
+                   "with multi-factor authentication on the VPN."),
     },
     "lateral_admin": {
         "title": ("Porte di amministrazione verso altre zone", "Admin ports to other zones"),
@@ -702,6 +913,13 @@ def render(req: Dict[str, Any]) -> bytes:
                 run.add_break()
 
     vendor_of = {fw["device_ip"]: fw.get("config_type") or "" for fw in exposure.get("firewalls", [])}
+    books = {fw["device_ip"]: parse_book(fw.get("address_book") or [])
+             for fw in exposure.get("firewalls", [])}
+
+    def named(fw_ip: str, ip: str) -> str:
+        """Address with the backup's object name, when the firewall's book has one."""
+        name = book_name(books.get(fw_ip) or [], ip) if ip else ""
+        return f"{ip} ({name})" if name else ip
 
     def explain(findings: List[Dict[str, Any]]) -> None:
         """What / why / action once per finding id (and vendor), citing the table rows."""
@@ -729,10 +947,103 @@ def render(req: Dict[str, Any]) -> bytes:
                 q.add_run(explanation(fid, vendor, part, i))
 
     def evidence_rows(fs: List[Dict[str, Any]]) -> List[List[Any]]:
-        return [[n, e["log_type"], _fmt_ts(s.get("ts")), s.get("src") or "",
-                 s.get("dst") or "", f"{s.get('proto') or ''}/{s.get('port') or ''}".strip("/"),
-                 s.get("action") or ""]
+        return [[n, e["log_type"], _fmt_ts(s.get("ts")), named(f.get("firewall") or "", s.get("src") or ""),
+                 named(f.get("firewall") or "", s.get("dst") or ""),
+                 f"{s.get('proto') or ''}/{s.get('port') or ''}".strip("/"), s.get("action") or ""]
                 for n, f in enumerate(fs, 1) for e in f.get("evidence") or [] for s in e["samples"]]
+
+    def yes_no(v: Optional[bool]) -> str:
+        return t("not_evaluated").lower() if v is None else t("yes") if v else t("no")
+
+    def presence(act: Optional[Dict[str, Any]]) -> str:
+        fws = (act or {}).get("firewalls") or []
+        hits = [fw for fw in fws if fw.get("arp")]
+        if hits:
+            return "; ".join(t("presence_yes", mac=fw["arp"].get("mac") or "-",
+                               intf=fw["arp"].get("interface") or "-", fw=fw_label(fw["device_ip"]))
+                             for fw in hits)
+        return t("presence_no") if any(fw.get("arp_read") for fw in fws) else t("presence_unknown")
+
+    def peers_text(g: Dict[str, Any]) -> str:
+        return "; ".join(f"{p['target']}: {p['ports']}" for p in g.get("peers") or [])
+
+    def observed(act: Optional[Dict[str, Any]], key: str) -> str:
+        if act is None:
+            return t("observed_not_checked")
+        ds = [(fw["device_ip"], (fw.get("directions") or {}).get(key)) for fw in act.get("firewalls") or []]
+        ds = [(ip, d) for ip, d in ds if d and d.get("rows")]
+        if not ds:
+            return t("observed_none")
+        peers = ", ".join(f"{named(ip, p['ip'])}:{p.get('port') or '-'} ({p['count']})"
+                          for ip, d in ds for p in d.get("peers") or [])
+        return t("observed_dir", rows=sum(d["rows"] for _ip, d in ds),
+                 denied=sum(d.get("denied") or 0 for _ip, d in ds), peers=peers or "-")
+
+    def direction_sections(r: Dict[str, Any], act: Optional[Dict[str, Any]]) -> None:
+        placed = [fw for fw in r["firewalls"] if fw.get("directions")]
+        if not placed:
+            return
+        doc.add_heading(t("directions_h"), level=2)
+        doc.add_paragraph(t("directions_intro"))
+        for key in DIR_KEYS:
+            doc.add_heading(t(f"dir_{key}", ip=r["ip"]), level=3)
+            for fw in placed:
+                d = fw["directions"].get(key) or {}
+                allowed, blocked = d.get("allowed") or [], d.get("blocked") or []
+                undetermined = d.get("undetermined") or []
+                if len(placed) > 1:
+                    label(fw_label(fw["device_ip"]))
+                if not (allowed or blocked or undetermined):
+                    doc.add_paragraph(t("no_probes"))
+                    continue
+                label(t("allowed_h"))
+                if allowed:
+                    _table(doc, [t("policies"), t("name"), t("source"), t("destination"), t("service"),
+                                 t("probed"), t("logging")],
+                           [[g.get("policy_id") or "-", g.get("policy_name") or "", g.get("src_names") or "-",
+                             g.get("dst_names") or "-", g.get("service") or "-", peers_text(g),
+                             g.get("logging") or "-"] for g in allowed])
+                    missing = [g["policy_id"] for g in allowed if g.get("not_logged") and g.get("policy_id")]
+                    if missing:
+                        doc.add_paragraph(t("logging_missing", ids=", ".join(missing)))
+                    elif all(g.get("not_logged") is None for g in allowed):
+                        doc.add_paragraph(t("logging_not_eval"))
+                    else:
+                        doc.add_paragraph(t("logging_ok"))
+                else:
+                    doc.add_paragraph(t("nothing_allowed"))
+                label(t("blocked_h"))
+                if blocked:
+                    _table(doc, [t("policies"), t("name"), t("stops")],
+                           [[g.get("policy_id") or t("implicit_deny"), g.get("policy_name") or "",
+                             peers_text(g)] for g in blocked])
+                    for g in blocked:
+                        if g.get("above"):
+                            doc.add_paragraph(t("above_note", pid=g.get("policy_id"), ids=g["above"]))
+                else:
+                    doc.add_paragraph(t("nothing_blocked"))
+                if undetermined:
+                    doc.add_paragraph(t("undetermined_line", ids=", ".join(
+                        g.get("policy_id") or "-" for g in undetermined)))
+            p = doc.add_paragraph(observed(act, key))
+            p.paragraph_format.space_before = Pt(6)
+
+    def published_table(r: Dict[str, Any]) -> None:
+        rows = [(fw, x) for fw in r["firewalls"] for x in fw.get("published") or []]
+        if not rows:
+            return
+        doc.add_heading(t("published_h"), level=2)
+        doc.add_paragraph(t("published_intro"))
+        verdict = {"PERMIT": t("allow"), "DENY": t("deny")}
+        _table(doc, [t("publication"), t("external"), t("internal"), t("service"), t("outcome"),
+                     t("policies"), t("source"), t("schedule"), t("ips_col"), t("appctrl")],
+               [[x.get("vip") or "", f"{x.get('extip') or '-'}:{x.get('ext_port') or '*'}",
+                 f"{x.get('proto')}/{x.get('port')}", x.get("label") or "-",
+                 verdict.get(x.get("verdict") or "", t("unknown")), x.get("policy_id") or "-",
+                 (x.get("src_names") or "-") + ("" if x.get("src_restricted") is not False
+                                                else f" ({t('any_source')})"),
+                 x.get("schedule") or t("not_read"), yes_no(x.get("ips")), yes_no(x.get("appctrl"))]
+                for fw, x in rows])
 
     ev_header = ["#", t("log_type"), t("time"), t("source"), t("destination"), t("port"), t("action")]
 
@@ -796,9 +1107,9 @@ def render(req: Dict[str, Any]) -> bytes:
 
         doc.add_heading(t("identity_h"), level=2)
         idn = r.get("identity") or {}
-        _table(doc, [t("mac"), t("arp_source"), t("last_seen")],
+        _table(doc, [t("mac"), t("arp_source"), t("last_seen"), t("presence")],
                [[idn.get("mac") or t("not_resolved"), idn.get("arp_source") or "-",
-                 idn.get("last_seen") or "-"]])
+                 idn.get("last_seen") or "-", presence(act)]])
         placed = [fw for fw in r["firewalls"] if fw.get("placement") in ("gateway", "transit")]
         if placed:
             doc.add_paragraph()
@@ -839,6 +1150,8 @@ def render(req: Dict[str, Any]) -> bytes:
             explain(fired)
         else:
             doc.add_paragraph(t("no_findings"))
+        published_table(r)
+        direction_sections(r, act)
 
         doc.add_heading(t("limits_h"), level=2)
         limits: List[str] = []
@@ -857,6 +1170,26 @@ def render(req: Dict[str, Any]) -> bytes:
         limits.append(_LIMIT["same_segment_invisible"][i])
         for text in dict.fromkeys(limits):  # dedup, keep order
             doc.add_paragraph(text, style="List Bullet")
+
+    # Closing questions, each only under its trigger (plus the alert, always).
+    doc.add_page_break()
+    doc.add_heading(t("need_h"), level=1)
+    doc.add_paragraph(t("need_intro"))
+
+    def ips_with(pred) -> str:
+        return ", ".join(r["ip"] for r in results if pred(r))
+
+    def act_limit(r: Dict[str, Any], ids: tuple) -> bool:
+        return any(lim["id"] in ids for lim in (act_by_ip.get(r["ip"]) or {}).get("limits") or [])
+
+    for key, ips in (("need_present", ips_with(lambda r: act_limit(r, ("not_present_now",)))),
+                     ("need_window", ips_with(lambda r: act_limit(r, ("logs_truncated", "memory_logs")))),
+                     ("need_published", ips_with(lambda r: any(
+                         f["id"].startswith("published") and f["status"] == "fired"
+                         for f in r["findings"])))):
+        if ips:
+            doc.add_paragraph(t(key, ips=ips), style="List Bullet")
+    doc.add_paragraph(t("need_alert"), style="List Bullet")
 
     # 3. Appendix, landscape: wide rule tables and CLI blocks read without wrapping.
     sect = doc.add_section(WD_SECTION.NEW_PAGE)
@@ -911,7 +1244,7 @@ def render(req: Dict[str, Any]) -> bytes:
             if probes:
                 label(t("matrix_h"))
                 doc.add_paragraph(t("matrix_intro"))
-            for klass in ("internet", "lateral", "inbound"):
+            for klass in ("internet", "lateral", "inbound", "internal_in", "vpn_in"):
                 ps = [p for p in probes if p["class"] == klass]
                 if not ps:
                     continue
@@ -931,7 +1264,7 @@ def render(req: Dict[str, Any]) -> bytes:
                         row.append(verdict + (f" #{p['policy_id']}" if p.get("policy_id") else ""))
                     rows.append(row)
                 doc.add_paragraph(t(klass)).runs[0].italic = True
-                _table(doc, [t("target")] + cols, rows)
+                _table(doc, [t("source") if klass in ("internal_in", "vpn_in") else t("target")] + cols, rows)
         act = act_by_ip.get(r["ip"])
         fs = (act or {}).get("findings") or []
         ev = evidence_rows(fs)
@@ -949,7 +1282,7 @@ def render(req: Dict[str, Any]) -> bytes:
                 continue
             doc.add_heading(f"{t('top_dest_h')} - {fw_label(fw['device_ip'])}", level=3)
             _table(doc, [t("destination"), t("port"), t("count"), t("sent"), t("rcvd"), t("scope")],
-                   [[d["ip"], f"{d.get('proto') or ''}/{d.get('port') or ''}", d["count"],
+                   [[named(fw["device_ip"], d["ip"]), f"{d.get('proto') or ''}/{d.get('port') or ''}", d["count"],
                      f"{d['sent'] / 1e6:.1f} MB", f"{d['rcvd'] / 1e6:.1f} MB",
                      t("scope_internet") if d.get("internet") else t("scope_internal")]
                     for d in dests])

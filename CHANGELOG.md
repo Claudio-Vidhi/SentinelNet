@@ -12,6 +12,24 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Added
 
+- **IP investigation, phase D: exposure by direction.** Inbound probes towards
+  the IP from every other connected subnet and from the SSL-VPN tunnel pools
+  (FortiOS `vpn ssl settings` / portal `ip-pools`), on the admin/risky ports
+  plus a high port only service ALL allows; capped at 24 sources, reported
+  when truncated. New findings `inbound_internal_any`, `inbound_vpn`,
+  `published_cleartext`, `published_ot` and `published_unrestricted` (source
+  any and schedule always), with explanations in both languages; `published`
+  is high on any of them. Per published port: external → internal port,
+  allowing policy, source restriction, schedule, IPS, application control.
+  Deny rules deciding a probe are listed as protections, with the allow rules
+  for other hosts placed above an outbound block. The report and the panel
+  group the exposure in four directions (IP → internet, IP → internal,
+  internet → IP, internal/VPN → IP) with logging status and the activity
+  observed in each. Addresses carry their most specific object name from the
+  backup. Phase B reads the FortiGate ARP table: no entry gives
+  `not_present_now`, and with no log rows the report says the silence may be
+  explained by the device being offline. The report closes with the
+  information needed from the customer. PAN-OS: VPN access not evaluated.
 - **IP investigation: firewall picker.** The panel lists the tenant's
   firewalls with hostname, IP, vendor, whether a backup exists and whether an
   API token is configured, all ticked by default with a select-all toggle;

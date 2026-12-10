@@ -6149,3 +6149,16 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   background-color: var(--surface-2); border: var(--seam) solid var(--border); }
 .ipi-ev ul { margin: 4px 0; padding-left: 18px; }
 .ipi-ev li li { font-family: var(--font-code); font-size: 12px; }
+/* Exposure by direction: four scored quadrants, not cards (the firewall card holds them). */
+.ipi-sub-h { margin: 18px 0 8px; }
+.ipi-dirs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.ipi-dir { min-width: 0; padding-top: 8px; border-top: var(--seam) solid var(--border); }
+.ipi-dir > h5 { margin: 0 0 8px; }
+.ipi-dir .ipi-legend { margin-top: 8px; }
+.ipi-dir .form-hint { margin: 4px 0; }
+.ipi-dir-list { margin: 4px 0; padding-left: 18px; }
+.ipi-dir-list > li + li { margin-top: 6px; }
+.ipi-dir-rule { font-weight: 600; color: var(--text); }
+.ipi-peers { margin: 2px 0 0; padding-left: 18px; font-family: var(--font-code); font-size: 12px;
+  font-variant-numeric: tabular-nums; }
+@media (max-width: 1200px) { .ipi-dirs { grid-template-columns: minmax(0, 1fr); } }

@@ -451,6 +451,9 @@ class TestFullParity(unittest.TestCase):
                     "RptIdentity", "RptExpResult", "RptFirewall", "RptExposure",
                     "RptDestination", "RptActFirewall", "RptActResult", "RptActFwInfo",
                     "RptActivity", "RptRule", "RptExcerpt", "RptFwRef",
+                    # Phase D additions to the same report body.
+                    "RptPeer", "RptGroup", "RptDirection", "RptPublished", "RptBookEntry",
+                    "RptArp", "RptActPeer", "RptActDirection",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

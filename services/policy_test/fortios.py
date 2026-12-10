@@ -63,9 +63,13 @@ class FortiOSPolicyEnvironment:
     # 'config ips sensor': sensor name -> entries {id, cve: [CVE ids], action, status}.
     ips_sensors: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
     # Policy id -> {"utm_status": bool, "ips_sensor": name or "", "logtraffic",
-    # and the av/webfilter/dnsfilter/application/ssl-ssh profile names}.
+    # and the av/webfilter/dnsfilter/application/ssl-ssh profile names, "schedule"}.
     policy_ips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     unresolved: List[str] = field(default_factory=list)
+    # SSL-VPN tunnel-mode address pools (address object names) and whether
+    # 'config vpn ssl settings' or an ssl.* policy interface exists at all.
+    ssl_vpn_pools: List[str] = field(default_factory=list)
+    ssl_vpn_present: bool = False
 
 
 def parse_port_ranges(spec: str) -> List[Tuple[int, int]]:
@@ -515,7 +519,8 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             env.policy_names[str(pid)] = {
                 "srcintf": list(srcintf_list), "dstintf": list(dstintf_list),
                 "srcaddr": list(srcaddr_list), "dstaddr": list(dstaddr_list),
-                "service": list(service_list)}
+                "service": list(service_list),
+                "groups": list(sets.get("groups") or []), "users": list(sets.get("users") or [])}
             env.policy_ips[str(pid)] = {
                 "utm_status": _forti_set1(entry, "utm-status", "disable").lower() == "enable",
                 "ips_sensor": _forti_set1(entry, "ips-sensor", ""),
@@ -526,6 +531,7 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                 "dnsfilter_profile": _forti_set1(entry, "dnsfilter-profile", ""),
                 "application_list": _forti_set1(entry, "application-list", ""),
                 "ssl_ssh_profile": _forti_set1(entry, "ssl-ssh-profile", ""),
+                "schedule": _forti_set1(entry, "schedule", "always"),
             }
 
             policy_unresolved: List[str] = []
@@ -642,4 +648,21 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             if policy_unresolved:
                 env.unresolved.extend(policy_unresolved)
 
+    _parse_ssl_vpn(root, env)
     return env
+
+
+def _parse_ssl_vpn(root: Dict[str, Any], env: FortiOSPolicyEnvironment) -> None:
+    """SSL-VPN tunnel pools: 'vpn ssl settings' tunnel-ip-pools plus each
+    tunnel-mode portal's ip-pools. With VPN configured and no pool named, the
+    factory default SSLVPN_TUNNEL_ADDR1 applies when the backup defines it."""
+    settings = _forti_get(root, "vpn ssl settings")
+    pools: List[str] = list((settings or {}).get("sets", {}).get("tunnel-ip-pools") or [])
+    for entry in ((_forti_get(root, "vpn ssl web portal") or {}).get("children") or {}).values():
+        if _forti_set1(entry, "tunnel-mode", "disable").lower() == "enable":
+            pools += entry.get("sets", {}).get("ip-pools") or []
+    env.ssl_vpn_present = bool(settings) or any(
+        i.lower().startswith("ssl.") for n in env.policy_names.values() for i in n["srcintf"])
+    if env.ssl_vpn_present and not pools and "SSLVPN_TUNNEL_ADDR1" in env.addresses:
+        pools = ["SSLVPN_TUNNEL_ADDR1"]
+    env.ssl_vpn_pools = list(dict.fromkeys(pools))
