@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-10
+
 ### Added
 
 - **IP investigation: verification commands (phase E1).** Each IP card lists
