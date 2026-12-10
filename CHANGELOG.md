@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-10
+
 ### Added
 
 - **IP investigation, phase D: exposure by direction.** Inbound probes towards
