@@ -209,8 +209,15 @@ def _service_all(rule: Optional[Rule]) -> bool:
 
 
 def _any_any(rule: Optional[Rule]) -> bool:
-    return (rule is not None and all(c.is_any() for c in rule.fields.src_ips)
-            and all(c.is_any() for c in rule.fields.dst_ips))
+    # Any address and any service, plus "any" on at least one interface side: an
+    # ordinary LAN->WAN all/all/ALL policy is pinned to its interfaces and is
+    # already reported by outbound_any, so it must not fire here too.
+    if rule is None:
+        return False
+    f = rule.fields
+    return (all(c.is_any() for c in f.src_ips) and all(c.is_any() for c in f.dst_ips)
+            and f.dst_ports is None and f.protos is None
+            and (f.ingress_intfs is None or f.egress_intfs is None))
 
 
 def _has_utm(prof: Optional[Dict[str, Any]]) -> bool:

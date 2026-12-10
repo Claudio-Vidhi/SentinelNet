@@ -169,9 +169,11 @@ class TestFortiOSFindings(unittest.TestCase):
     def test_any_any_dmz_host(self):
         r = ipi.investigate_ip("10.0.20.20", [self.fw])
         fired = _fired(r)
-        for fid in ("outbound_any", "outbound_risky", "dns_any", "broad_rule",
+        for fid in ("outbound_any", "outbound_risky", "dns_any",
                     "no_inspection", "not_logged"):
             self.assertIn((fid, ("20",)), fired, fid)
+        # Policy 20 is all/all/ALL but pinned to port3->port1: not broad_rule.
+        self.assertNotIn("broad_rule", _ids(r))
         self.assertNotIn("published", _ids(r))
         self.assertNotIn("lateral_admin", _ids(r))
         self.assertEqual(r["firewalls"][0]["placement"], "gateway")
@@ -280,3 +282,14 @@ class TestApi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BroadRuleTest(unittest.TestCase):
+    def test_any_any_needs_any_service_and_an_any_interface(self):
+        from services.policy_test.model import FieldSet, PortSet, Rule
+        self.assertTrue(ipi._any_any(Rule(id="1", fields=FieldSet())))
+        self.assertTrue(ipi._any_any(Rule(id="2", fields=FieldSet(egress_intfs={"port1"}))))
+        self.assertFalse(ipi._any_any(Rule(id="3", fields=FieldSet(
+            ingress_intfs={"port3"}, egress_intfs={"port1"}))))
+        self.assertFalse(ipi._any_any(Rule(id="4", fields=FieldSet(
+            dst_ports=PortSet.from_list([(443, 443)])))))
