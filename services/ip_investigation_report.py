@@ -21,6 +21,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Pt, RGBColor
 from docx.styles.style import ParagraphStyle
 
+from services.ip_checklist import build_checklist
 from services.ip_investigation import book_name, parse_book
 from services.netsec_audit.docx_export import _set_cell_background
 from services.status_report.docx_render import _table
@@ -285,6 +286,28 @@ _TXT: Dict[str, tuple] = {
                    "richiesta: fonte, data e ora, indirizzi coinvolti.",
                    "Please share the details of the alert or report that originated the request: "
                    "source, date and time, addresses involved."),
+    # Phase E1: commands to run on the device.
+    "chk_h": ("Verifiche da eseguire sul dispositivo", "Checks to run on the device"),
+    "chk_intro": ("Comandi di sola lettura che chiudono i limiti di questa analisi, generati da ciò che "
+                  "l'analisi ha rilevato. Le voci attive generano traffico o carico: sono indicate, con "
+                  "il comando che le ferma. Nessun comando modifica la configurazione.",
+                  "Read-only commands that close the limits of this analysis, generated from what the "
+                  "analysis found. Active items generate traffic or load: they are marked, with the "
+                  "command that stops them. No command changes the configuration."),
+    "hunt_h": ("Ricerca di attività sospette", "Suspicious activity hunt"),
+    "hunt_intro": ("Comandi per cercare sul firewall i comportamenti che l'analisi dell'attività cerca "
+                   "via API: utili quando il firewall non ha un token, è dietro un agent o i log non "
+                   "escono dall'apparato.",
+                   "Commands to look on the firewall for the behaviours the activity analysis looks for "
+                   "through the API: useful when the firewall has no token, sits behind an agent or its "
+                   "logs stay on the device."),
+    "hunt_internet": ("Verso internet", "Towards the internet"),
+    "hunt_internal": ("Verso le reti interne", "Towards the internal networks"),
+    "kind_read_only": ("sola lettura", "read-only"),
+    "kind_active": ("ATTIVO", "ACTIVE"),
+    "stop": ("Per fermarlo", "To stop it"),
+    "switch_label": ("Switch di accesso", "Access switch"),
+    "gui_only": ("Nessun comando CLI.", "No CLI command."),
 }
 DIR_KEYS = ("out_internet", "out_internal", "in_internet", "in_internal")
 
@@ -1198,6 +1221,37 @@ def render(req: Dict[str, Any]) -> bytes:
     doc.add_heading(t("appendix_h"), level=1)
     doc.add_paragraph(t("appendix_intro"))
 
+    lang = "en" if en else "it"
+
+    def group_label(g: Dict[str, Any]) -> str:
+        if g["vendor"] == "switch":
+            return t("switch_label")
+        extra = f"VDOM {g['vdom']}" if g.get("vdom") else f"vsys {g['vsys']}" if g.get("vsys") else ""
+        return fw_label(g["firewall"]) + (f"  ·  {extra}" if extra else "")
+
+    def check_item(item: Dict[str, Any]) -> None:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(6)
+        p.paragraph_format.space_after = Pt(2)
+        p.paragraph_format.keep_with_next = True
+        p.add_run(item["title"][lang]).bold = True
+        kind = p.add_run(f"  [{t('kind_' + item['kind'])}]")
+        kind.bold = item["kind"] == "active"
+        kind.font.color.rgb = C_NAVY if item["kind"] == "active" else C_SLATE
+        q = doc.add_paragraph(item["why"][lang])
+        q.paragraph_format.keep_with_next = True
+        if item.get("note"):
+            n = doc.add_paragraph(item["note"][lang])
+            n.runs[0].font.color.rgb = C_SLATE
+            n.paragraph_format.keep_with_next = bool(item["commands"])
+        if item["commands"]:
+            code_block("\n".join(item["commands"]))
+        if item.get("stop"):
+            s = doc.add_paragraph()
+            s.paragraph_format.keep_with_next = True
+            s.add_run(t("stop") + ":").bold = True
+            code_block("\n".join(item["stop"]))
+
     def side(code: Optional[str]) -> str:
         return t(code) if code in ("explicit", "via_any") else "-"
 
@@ -1286,6 +1340,25 @@ def render(req: Dict[str, Any]) -> bytes:
                      f"{d['sent'] / 1e6:.1f} MB", f"{d['rcvd'] / 1e6:.1f} MB",
                      t("scope_internet") if d.get("internet") else t("scope_internal")]
                     for d in dests])
+
+        checklist = build_checklist(r, act)
+        if checklist:
+            doc.add_heading(f"{t('chk_h')} - {r['ip']}", level=3)
+            doc.add_paragraph(t("chk_intro"))
+            for g in checklist:
+                label(group_label(g))
+                for item in g["items"]:
+                    check_item(item)
+            hunts = [g for g in checklist if g["hunt"]["internet"] or g["hunt"]["internal"]]
+            if hunts:
+                doc.add_heading(f"{t('hunt_h')} - {r['ip']}", level=3)
+                doc.add_paragraph(t("hunt_intro"))
+                for g in hunts:
+                    label(group_label(g))
+                    for key in ("internet", "internal"):
+                        doc.add_paragraph(t(f"hunt_{key}")).runs[0].italic = True
+                        for item in g["hunt"][key]:
+                            check_item(item)
 
     buf = io.BytesIO()
     doc.save(buf)

@@ -20,6 +20,7 @@ import re
 import textwrap
 from typing import Any, Dict, List, Optional, Tuple
 
+from services.ip_checklist import build_checklist
 from services.netsec_audit.model import FAIL
 from services.netsec_audit.parser import parse_with_lines
 from services.netsec_audit.rules import check_remote_logging
@@ -64,6 +65,9 @@ TRUNCATED_MARK = "# ... truncated"
 _SECRET_RE = re.compile(r"(?i)\b(password|passwd|secret|psksecret|pre-shared-key|private-key"
                         r"|api-key|phash|passphrase)\b(\s+|>|\s*=\s*)[^<\n]+")
 _ENC_RE = re.compile(r"\bENC\s+\S+")
+# Written on top of a backup uploaded from a multi-VDOM console (manual_config.to_backup).
+_VDOM_MARK = re.compile(r"^#vdom=([A-Za-z0-9_-]{1,31})\s*$", re.MULTILINE)
+MAX_INTERNAL_NETS = 20      # internal networks named for the suspicious-activity hunt
 
 
 def firewall_devices(devices: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -149,7 +153,7 @@ def _fw_base(device: Dict[str, Any], status: str) -> Dict[str, Any]:
             "hostname": device.get("Hostname") or device.get("IP") or "",
             "tenant": device.get("Group") or "", "status": status,
             "config_type": "", "backup_ts": None, "env": None, "remote_log": None,
-            "policy_blocks": {}, "address_book": [], "book": []}
+            "policy_blocks": {}, "address_book": [], "book": [], "vdom": ""}
 
 
 def address_book(env: Any) -> List[Dict[str, str]]:
@@ -220,6 +224,8 @@ def firewall_context(device: Dict[str, Any], content: str, config_type: str,
     if config_type == "fortios":
         fw["remote_log"] = check_remote_logging(parse_with_lines(content)).status != FAIL
         fw["policy_blocks"] = fortios_policy_blocks(content)
+        m = _VDOM_MARK.search(content or "")
+        fw["vdom"] = m.group(1) if m else ""
     elif config_type == "panos":
         fw["remote_log"] = env.remote_log
         fw["policy_blocks"] = panos_policy_blocks(content, env)
@@ -425,6 +431,7 @@ def _probes(env: Any, ip: str, own_intf: str,
               ingress: Optional[str] = None, egress: Optional[str] = None, **extra: Any) -> None:
         trace = evaluate(env, Flow(src_ip=src, dst_ip=dst, proto=proto, dport=port,
                                    ingress_intf=ingress or None, egress_intf=egress or None))
+        out_route = rt.lookup(dst) if not egress else None
         pid = _deciding_rule(trace)
         verdict, identity = trace.verdict, ""
         if klass == "vpn_in" and verdict == "UNKNOWN" and pid:
@@ -435,6 +442,9 @@ def _probes(env: Any, ip: str, own_intf: str,
                          "proto": proto, "port": port, "verdict": verdict,
                          "policy_id": pid, "nat": trace.nat_applied,
                          "implicit": trace.implicit_deny, "identity": identity,
+                         # Device-side check of this flow (phase E1): ingress and zones.
+                         "ingress": ingress or "", "from_zone": _zone(env, ingress or ""),
+                         "to_zone": _zone(env, egress or (_route_interface(out_route, env) if out_route else "")),
                          "profiles": policy_ips.get(pid) if pid else None}, **extra))
 
     for proto, port in OUTBOUND_PORTS:
@@ -467,7 +477,7 @@ def _probes(env: Any, ip: str, own_intf: str,
             probe(klass, target, src, ip, proto, port, ingress=ingress)
     return out, {"inbound_truncated": max(0, len(sources) - MAX_INBOUND_SOURCES),
                  "vpn_unresolved": vpn_unresolved,
-                 "vpn_present": bool(getattr(env, "ssl_vpn_present", False))}
+                 "vpn_present": bool(getattr(env, "ssl_vpn_present", False)), "others": others}
 
 
 def _rule_index(env: Any) -> Dict[str, Rule]:
@@ -757,6 +767,23 @@ def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]],
     return out
 
 
+def _internal_nets(fw: Dict[str, Any], others: List[Tuple[str, str, str]]) -> List[Dict[str, str]]:
+    """The firewall's other connected subnets, named by the object that is exactly
+    that subnet, else by interface; with their zone."""
+    exact = {e["prefix"]: e["name"] for e in fw["address_book"] if e["kind"] == "object"}
+    return [{"name": exact.get(prefix) or intf or prefix, "prefix": prefix, "zone": _zone(fw["env"], intf)}
+            for prefix, _host, intf in others[:MAX_INTERNAL_NETS]]
+
+
+def _vsys(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> str:
+    """PAN-OS vsys of the rules deciding the IP's probes ("" when not named)."""
+    for p in probes:
+        entries = fw["policy_blocks"].get(p["policy_id"] or "") or []
+        if len(entries) == 1 and entries[0][0]:
+            return entries[0][0]
+    return ""
+
+
 def investigate_ip(ip: str, firewalls: List[Dict[str, Any]],
                    arp_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Exposure of one IPv4 address across the given firewalls."""
@@ -791,6 +818,9 @@ def investigate_ip(ip: str, firewalls: List[Dict[str, Any]],
         cited = sorted({pid for f in fw_findings for pid in f["policy_ids"]})
         fw_out.append(dict(
             base, placement=placement, interface=intf, zone=_zone(env, intf),
+            interface_ip=str(((getattr(env, "interfaces", None) or {}).get(intf) or {}).get("ip") or ""),
+            vdom=fw["vdom"], vsys=_vsys(fw, probes) if fw["config_type"] == "panos" else "",
+            internal_nets=_internal_nets(fw, meta["others"]),
             address_objects=_address_objects(env, ip_int),
             vips=[{"name": v.get("name"), "extip": v.get("extip"),
                    "ports": ", ".join(f"{p}/{n}" for p, n, _e in _vip_ports(v))
@@ -822,8 +852,10 @@ def investigate_ip(ip: str, firewalls: List[Dict[str, Any]],
     rank = {"gateway": 0, "transit": 1}
     fw_out.sort(key=lambda f: rank.get(f["placement"], 2))
     findings.sort(key=lambda f: (f["status"] != "fired", _SEVERITY_ORDER.get(f["severity"], 9)))
-    return {"ip": ip, "identity": identity, "firewalls": fw_out,
-            "findings": findings, "limits": limits}
+    result = {"ip": ip, "identity": identity, "firewalls": fw_out,
+              "findings": findings, "limits": limits}
+    result["checklist"] = build_checklist(result)
+    return result
 
 
 def investigate(ips: List[str], firewalls: List[Dict[str, Any]],

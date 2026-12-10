@@ -454,6 +454,8 @@ class TestFullParity(unittest.TestCase):
                     # Phase D additions to the same report body.
                     "RptPeer", "RptGroup", "RptDirection", "RptPublished", "RptBookEntry",
                     "RptArp", "RptActPeer", "RptActDirection",
+                    # Phase E1: internal networks named by the device checklist.
+                    "RptNet",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

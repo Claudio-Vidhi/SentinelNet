@@ -27,6 +27,7 @@ from services import ip_activity as ipa
 from services import ip_investigation as ipi
 from services import ip_investigation_report as ipr
 from services.client_diagnosis import _is_agent_probe
+from services.ip_checklist import build_checklist
 
 router = APIRouter(dependencies=[Depends(require_tab("tab-ip-investigation"))],
                    tags=["IP Investigation"])
@@ -71,10 +72,6 @@ class InvestigationRequest(BaseModel):
         if not 1 <= len(out) <= MAX_IPS:
             raise ValueError(f"between 1 and {MAX_IPS} distinct addresses are required")
         return out
-
-
-class ActivityRequest(InvestigationRequest):
-    window: Literal["1h", "24h", "7d"] = "24h"
 
 
 # --- Phase C report body: only what the renderer reads, everything capped. ---
@@ -124,6 +121,12 @@ class RptProbe(BaseModel):
     port: int = 0
     verdict: S64 = ""
     policy_id: Optional[S255] = None
+    # Phase E1: the flow as the device-side rule confirmation needs it.
+    src: S64 = ""
+    dst: S64 = ""
+    ingress: S255 = ""
+    from_zone: S255 = ""
+    to_zone: S255 = ""
 
 
 class RptObject(BaseModel):
@@ -204,12 +207,24 @@ class RptPublished(BaseModel):
     appctrl: Optional[bool] = None
 
 
+class RptNet(BaseModel):
+    name: S255 = ""
+    prefix: S64 = ""
+    zone: S255 = ""
+
+
 class RptExpFirewall(BaseModel):
     device_ip: S64
     hostname: S255 = ""
+    config_type: S64 = ""
     placement: S64 = ""
     interface: S255 = ""
     zone: S255 = ""
+    # Phase E1 checklist context: ping source, VDOM/vsys, the networks the hunt names.
+    interface_ip: S64 = ""
+    vdom: S64 = ""
+    vsys: S64 = ""
+    internal_nets: List[RptNet] = Field(default_factory=list, max_length=ipi.MAX_INTERNAL_NETS)
     address_objects: List[RptObject] = Field(default_factory=list, max_length=20)
     vips: List[RptVip] = Field(default_factory=list, max_length=20)
     # Phase A probes every connected subnet: a large firewall yields hundreds.
@@ -327,6 +342,13 @@ class RptActivity(BaseModel):
     results: List[RptActResult] = Field(default_factory=list, max_length=MAX_IPS)
 
 
+class ActivityRequest(InvestigationRequest):
+    window: Literal["1h", "24h", "7d"] = "24h"
+    # Phase A results of the same IPs: when sent, each result gets its device
+    # checklist recomputed with what phase B found.
+    exposure: Optional[RptExposure] = None
+
+
 class ReportRequest(BaseModel):
     lang: Literal["it", "en"] = "it"
     tenant: str = Field("", max_length=120)
@@ -433,10 +455,14 @@ def ip_activity(req: ActivityRequest, current_user=Depends(get_current_user)):
     for d in fgts:
         assert_device_allowed(current_user, d["IP"], d.get("Group") or None)
     fgt_ips = {d["IP"] for d in ipa.fortigates(ipi.firewall_devices(devices))}
-    return dict(ipa.investigate_activity(req.ips, fgts, req.window,
-                                         fortigate_service.token_status(), _is_agent_probe,
-                                         tenants),
-                excluded=[e for e in excluded if e["device_ip"] in fgt_ips])
+    out = ipa.investigate_activity(req.ips, fgts, req.window, fortigate_service.token_status(),
+                                   _is_agent_probe, tenants)
+    if req.exposure is not None:
+        exp = {r["ip"]: r for r in req.exposure.model_dump(mode="json", by_alias=True)["results"]}
+        for r in out["results"]:
+            if r["ip"] in exp:
+                r["checklist"] = build_checklist(exp[r["ip"]], r)
+    return dict(out, excluded=[e for e in excluded if e["device_ip"] in fgt_ips])
 
 
 @router.post("/api/ip-investigation/report")

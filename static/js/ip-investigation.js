@@ -7,6 +7,8 @@
 // Phase C: customer .docx rendered by the server from the results shown here.
 // Phase D: exposure by direction (inbound from internal networks and VPN too),
 // published services, protections, current ARP presence, object names.
+// Phase E1: per IP, the commands to run on the device (gap checks + hunt),
+// built server-side in both languages and refreshed after phase B.
 
 (function () {
     // Literal tr() calls: a key built at runtime escapes the i18n coverage check.
@@ -357,7 +359,74 @@
             <h4>${escapeHtml(tr('ipiFindings'))}</h4>
             <div style="display:flex; flex-direction:column; gap:8px;">${findings}</div>
             ${limits ? `<h4>${escapeHtml(tr('ipiLimits'))}</h4><ul>${limits}</ul>` : ''}
+            <div class="ipi-chk" data-ipi-chk="${escapeHtml(r.ip)}">${renderChecklist(r.checklist || [])}</div>
         </div>`;
+    }
+
+    /** Item text in the UI language (the server sends both). */
+    function inLang(t) {
+        return t ? (t[currentLang] || t.en || '') : '';
+    }
+
+    function cmdBlock(lines, title) {
+        return `<div class="ipi-chk-cmd"><pre class="ipi-excerpt">${escapeHtml(lines.join('\n'))}</pre>
+            <button type="button" class="btn btn-secondary btn-small" data-action="ipi-copy"
+                aria-label="${escapeHtml(tr('ipiChkCopyLabel', { title }))}"><i class="fa-regular fa-copy" aria-hidden="true"></i> ${escapeHtml(tr('ipiChkCopy'))}</button></div>`;
+    }
+
+    function renderCheckItem(it) {
+        const active = it.kind === 'active';
+        const title = inLang(it.title);
+        // State by geometry and text: a half-filled isolator marks the active items.
+        const kind = active
+            ? `<span class="ipi-chk-kind is-active"><span class="cls-iso warn" aria-hidden="true"></span>${escapeHtml(tr('ipiChkActive'))}</span>`
+            : `<span class="ipi-chk-kind">${escapeHtml(tr('ipiChkReadOnly'))}</span>`;
+        return `<li class="ipi-chk-item${active ? ' is-active' : ''}">
+            <div class="ipi-chk-head"><span class="ipi-chk-title">${escapeHtml(title)}</span>${kind}</div>
+            <p class="ipi-chk-why">${escapeHtml(inLang(it.why))}</p>
+            ${it.note ? `<p class="form-hint">${escapeHtml(inLang(it.note))}</p>` : ''}
+            ${(it.commands || []).length ? cmdBlock(it.commands, title) : ''}
+            ${(it.stop || []).length ? `<div class="ipi-legend">${escapeHtml(tr('ipiChkStop'))}</div>${cmdBlock(it.stop, `${title} · ${tr('ipiChkStop')}`)}` : ''}
+        </li>`;
+    }
+
+    function renderChecklist(groups) {
+        if (!groups.length) return '';
+        const body = groups.map(g => {
+            const scope = g.vdom ? ` · VDOM ${g.vdom}` : g.vsys ? ` · vsys ${g.vsys}` : '';
+            const head = g.vendor === 'switch' ? tr('ipiChkSwitch') : `${g.hostname} (${g.firewall})${scope}`;
+            const hunt = g.hunt || {};
+            const huntItems = (hunt.internet || []).length + (hunt.internal || []).length;
+            const sub = (key, label) => (hunt[key] || []).length
+                ? `<div class="ipi-legend">${escapeHtml(label)}</div><ul class="ipi-chk-list">${hunt[key].map(renderCheckItem).join('')}</ul>` : '';
+            return `<section class="ipi-chk-fw"><h5>${escapeHtml(head)}</h5>
+                <ul class="ipi-chk-list">${(g.items || []).map(renderCheckItem).join('')}</ul>
+                ${huntItems ? `<details class="ipi-hunt"><summary>${escapeHtml(tr('ipiHuntH'))} (${huntItems})</summary>
+                    ${sub('internet', tr('ipiHuntInternet'))}${sub('internal', tr('ipiHuntInternal'))}</details>` : ''}
+            </section>`;
+        }).join('');
+        const n = groups.reduce((a, g) => a + (g.items || []).length, 0);
+        return `<details class="ipi-chk-box" open><summary class="ipi-chk-sum">${escapeHtml(tr('ipiChkH'))} (${n})</summary>
+            <p class="form-hint">${escapeHtml(tr('ipiChkIntro'))}</p>${body}</details>`;
+    }
+
+    /** After phase B: the checklist of each IP recomputed with what it found. */
+    function refreshChecklists(results) {
+        results.forEach(r => {
+            if (!r.checklist) return;
+            const box = Array.from(document.querySelectorAll('#ipiResults [data-ipi-chk]'))
+                .find(el => el instanceof HTMLElement && el.dataset.ipiChk === r.ip);
+            if (box) box.innerHTML = renderChecklist(r.checklist);
+            const exp = ((ipiLastExposure || {}).results || []).find(x => x.ip === r.ip);
+            if (exp) exp.checklist = r.checklist;
+        });
+    }
+
+    function copyCommands(btn) {
+        const pre = btn.closest('.ipi-chk-cmd')?.querySelector('pre');
+        navigator.clipboard?.writeText(pre ? pre.textContent || '' : '')
+            .then(() => showToast(tr('mcCopied'), 'success'))
+            .catch(() => showToast(tr('alertError'), 'error'));
     }
 
     function yesNo(v) {
@@ -519,7 +588,10 @@
             const res = await apiFetch('/api/ip-investigation/activity', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: requestBody({ ips, tenant: currentTenant(), window: win.value }),
+                // Phase A of the same IPs travels along: the checklist is recomputed with phase B.
+                body: requestBody(Object.assign({ ips, tenant: currentTenant(), window: win.value },
+                    ipiLastExposure && sameIps(ips, (ipiLastExposure.results || []).map(r => r.ip))
+                        ? { exposure: ipiLastExposure } : {})),
             });
             const data = res ? await res.json().catch(() => ({})) : {};
             if (!res || !res.ok) {
@@ -530,6 +602,7 @@
                 return;
             }
             ipiLastActivity = data;
+            refreshChecklists(data.results || []);
             out.innerHTML = renderActivityBanner(data) + (data.results || []).map(renderActivity).join('');
         } catch (e) {
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiErrGeneric'))}</div>`;
@@ -694,6 +767,8 @@
         const t = e.target;
         const btn = t instanceof Element ? t.closest('[data-action="ipi-open-trace"]') : null;
         if (btn instanceof HTMLElement) openTrace(btn);
+        const copy = t instanceof Element ? t.closest('[data-action="ipi-copy"]') : null;
+        if (copy instanceof HTMLElement) copyCommands(copy);
     });
     // Results belong to the tenant they were computed for.
     window.addEventListener('globalTenantChanged', () => {

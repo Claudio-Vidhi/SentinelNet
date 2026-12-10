@@ -6162,3 +6162,25 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .ipi-peers { margin: 2px 0 0; padding-left: 18px; font-family: var(--font-code); font-size: 12px;
   font-variant-numeric: tabular-nums; }
 @media (max-width: 1200px) { .ipi-dirs { grid-template-columns: minmax(0, 1fr); } }
+/* Device checklist (phase E1): firewall sections, items separated by seams. */
+.ipi-chk-box { margin-top: 18px; }
+.ipi-chk-sum { font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+.ipi-chk-fw { margin-top: 14px; }
+.ipi-chk-fw > h5 { margin: 0 0 4px; }
+.ipi-chk-list { list-style: none; margin: 0; padding: 0; }
+.ipi-chk-item { padding: 10px 0; border-top: var(--seam) solid var(--border); }
+.ipi-chk-item.is-active { padding: 10px 12px; border: var(--seam) solid var(--lamp-warn-ink); background: var(--lamp-warn-wash); }
+.ipi-chk-item.is-active + .ipi-chk-item { border-top-color: transparent; }
+.ipi-chk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ipi-chk-title { font-weight: 600; color: var(--text); }
+.ipi-chk-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 9px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+.ipi-chk-kind.is-active { color: var(--text); }
+.ipi-chk-why { margin: 4px 0; max-width: 75ch; }
+.ipi-chk-item .form-hint { margin: 4px 0; max-width: 75ch; }
+.ipi-chk-cmd { display: flex; align-items: flex-start; gap: 8px; }
+.ipi-chk-cmd pre { flex: 1; min-width: 0; margin: 4px 0; }
+.ipi-chk-cmd .btn { width: auto; margin: 4px 0 0; flex: none; }
+.ipi-hunt { margin-top: 8px; }
+.ipi-hunt > summary { font-weight: 600; color: var(--text); cursor: pointer; }
+.ipi-hunt .ipi-legend { margin-top: 10px; }
