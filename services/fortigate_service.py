@@ -949,8 +949,9 @@ def parse_sessions_cli(raw_text: str) -> list:
         proto_m = re.search(r"\bproto=(\d+)", blk)
         dur_m = re.search(r"\bduration=(\d+)", blk)
         pol_m = re.search(r"\bpolicy_id=(\d+)", blk)
+        # A SNAT session prints its original flow on hook=post, not hook=pre.
         flow_m = re.search(
-            r"hook=pre\s+dir=org\s+act=\S+\s+([0-9a-fA-F:.]+):(\d+)->([0-9a-fA-F:.]+):(\d+)",
+            r"hook=(?:pre|post)\s+dir=org\s+act=\S+\s+([0-9a-fA-F:.]+):(\d+)->([0-9a-fA-F:.]+):(\d+)",
             blk,
         )
         reason_m = re.search(r"\bno_ofld_reason[:=]\s*([A-Za-z0-9_.-]+)", blk)

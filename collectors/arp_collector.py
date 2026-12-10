@@ -44,7 +44,7 @@ def parse_arp_output(text: str) -> list:
             continue
         mac = mac_m.group(1)
         # Discard broadcast/incomplete
-        if mac.lower().replace('-', ':').replace('.', '') in (
+        if mac.lower().replace('-', '').replace(':', '').replace('.', '') in (
                 "ffffffffffff", "000000000000"):
             continue
         vlan_m = _VLAN_IF.search(line)
