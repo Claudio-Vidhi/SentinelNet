@@ -10,6 +10,31 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- **IP investigation: verification commands (phase E1).** Each IP card lists
+  the commands to run on each selected firewall for what the backup and the
+  API could not show (presence, identity, live sessions, rule confirmation,
+  hit counts, logs, short debug flow trace, VPN users, switch-side checks),
+  generated only from the gaps the analysis hit, with IP, interface, VDOM,
+  vsys and zones filled in. A second, always-present group hunts suspicious
+  activity towards the internet and towards the internal networks. Every
+  command is read-only or labelled active with its stop command; none
+  changes the configuration. Both groups are in the report appendix.
+- **IP investigation: pasted output as evidence (phase E2).** The output of
+  a checklist command can be pasted back: ARP tables, session lists, policy
+  lookup / `test security-policy-match`, PAN-OS rule hit counts and log
+  displays are parsed into evidence (presence, destinations, rule confirmed
+  or contradicting the backup, the same activity findings as the API check).
+  The report re-parses the pasted text and adds a "Checks run on the device"
+  section. Nothing pasted is stored or logged.
+
+### Fixed
+
+- FortiOS `diagnose sys session list` parsing dropped sessions with source
+  NAT, whose original flow is printed on `hook=post`.
+- ARP output parsing kept incomplete all-zero MACs written with colons.
+
 ## [0.72.0] - 2026-12-10
 
 ### Added
