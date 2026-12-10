@@ -38,12 +38,13 @@ class FlowRequest(BaseModel):
     icmp_type: Optional[int] = Field(None, ge=0, le=255)
 
 
-def _load_device_backup_detail(ip: str, current_user) -> Tuple[str, str, Optional[float]]:
+def _load_device_backup_detail(ip: str, current_user,
+                               tenant: Optional[str] = None) -> Tuple[str, str, Optional[float]]:
     """Load backup text, detected config type, and mtime timestamp for device IP.
 
     Returns (content, config_type, backup_ts). Raises HTTP 404/403/500 as appropriate.
     """
-    device = assert_device_allowed(current_user, ip)
+    device = assert_device_allowed(current_user, ip, tenant)
     if device is None:
         raise HTTPException(status_code=404, detail=f"Dispositivo {ip} non trovato.")
 

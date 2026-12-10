@@ -88,6 +88,9 @@ declare var rtModel: any;
 // notifications.js
 declare function loadNotificationsTab(): Promise<void>;
 
+// ip-investigation.js
+declare var loadIpInvestigationTab: any;
+
 // policy-test.js
 declare var loadPolicyTestTab: any;
 declare var runPolicyTrace: any;

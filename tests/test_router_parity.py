@@ -175,6 +175,8 @@ class TestRouterParity(unittest.TestCase):
                     "/api/device-history",
                     # Manual config upload for unreachable devices.
                     "/api/manual-config",
+                    # IP investigation, phase A (exposure from firewall backups).
+                    "/api/ip-investigation",
                     # Bulk decommission / reactivate / delete.
                     "/api/devices/",
                     # Factory reset, archived at the next start.
@@ -364,6 +366,8 @@ class TestFullParity(unittest.TestCase):
                     "/api/device-history",
                     # Manual config upload for unreachable devices.
                     "/api/manual-config",
+                    # IP investigation, phase A (exposure from firewall backups).
+                    "/api/ip-investigation",
                     # Bulk decommission / reactivate / delete.
                     "/api/devices/",
                     # Factory reset, archived at the next start.
@@ -436,6 +440,8 @@ class TestFullParity(unittest.TestCase):
                     # testimone di una segnalazione piu' la regola che secondo
                     # la segnalazione lo intercetta.
                     "ProofRequest",
+                    # Body of POST /api/ip-investigation (route already in NEW_PREFIXES).
+                    "InvestigationRequest",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

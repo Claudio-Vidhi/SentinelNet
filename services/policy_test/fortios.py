@@ -60,7 +60,8 @@ class FortiOSPolicyEnvironment:
     policy_dst_names: Dict[str, List[str]] = field(default_factory=dict)
     # 'config ips sensor': sensor name -> entries {id, cve: [CVE ids], action, status}.
     ips_sensors: Dict[str, List[Dict[str, Any]]] = field(default_factory=dict)
-    # Policy id -> {"utm_status": bool, "ips_sensor": name or ""}.
+    # Policy id -> {"utm_status": bool, "ips_sensor": name or "", "logtraffic",
+    # and the av/webfilter/dnsfilter/application/ssl-ssh profile names}.
     policy_ips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     unresolved: List[str] = field(default_factory=list)
 
@@ -512,6 +513,13 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             env.policy_ips[str(pid)] = {
                 "utm_status": _forti_set1(entry, "utm-status", "disable").lower() == "enable",
                 "ips_sensor": _forti_set1(entry, "ips-sensor", ""),
+                # FortiOS default is 'utm': only sessions hitting a profile are logged.
+                "logtraffic": _forti_set1(entry, "logtraffic", "utm").lower(),
+                "av_profile": _forti_set1(entry, "av-profile", ""),
+                "webfilter_profile": _forti_set1(entry, "webfilter-profile", ""),
+                "dnsfilter_profile": _forti_set1(entry, "dnsfilter-profile", ""),
+                "application_list": _forti_set1(entry, "application-list", ""),
+                "ssl_ssh_profile": _forti_set1(entry, "ssl-ssh-profile", ""),
             }
 
             policy_unresolved: List[str] = []

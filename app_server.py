@@ -228,6 +228,7 @@ from routers import audit_checklist as _audit_checklist_router
 from routers import diagnosis as _diagnosis_router
 from routers import endpoint_inventory as _endpoint_inventory_router
 from routers import policy_test as _policy_test_router
+from routers import ip_investigation as _ip_investigation_router
 from routers import config_drift as _config_drift_router
 from routers import cloud_backup as _cloud_backup_router
 from routers import route_table as _route_table_router
@@ -262,6 +263,7 @@ app.include_router(_diagnosis_router.router)
 app.include_router(_endpoint_inventory_router.router)
 app.include_router(_redundancy_router.router)
 app.include_router(_policy_test_router.router)
+app.include_router(_ip_investigation_router.router)
 app.include_router(_config_drift_router.router)
 app.include_router(_cloud_backup_router.router)
 app.include_router(_route_table_router.router)

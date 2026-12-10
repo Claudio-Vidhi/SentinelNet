@@ -58,12 +58,14 @@ assert.strictEqual(r.nav[1].getAttribute('data-tab'), 'tab-routes');
 assert.notStrictEqual(r.subs[0].style.display, 'none');
 
 // The template really groups the two panels and gives each a sub-tab bar.
-assert.ok(/data-tabs="tab-routes tab-policy-test" data-tab="tab-routes"/.test(html));
-for (const tab of ['tab-routes', 'tab-policy-test']) {
+assert.ok(/data-tabs="tab-routes tab-policy-test tab-ip-investigation" data-tab="tab-routes"/.test(html));
+for (const tab of ['tab-routes', 'tab-policy-test', 'tab-ip-investigation']) {
     const panel = html.slice(html.indexOf(`<div id="${tab}" class="tab-content"`));
     const bar = panel.slice(0, panel.indexOf('</div>', panel.indexOf('class="subtab-bar"')));
-    assert.ok(bar.includes('data-switch-tab="tab-routes"') && bar.includes('data-switch-tab="tab-policy-test"'),
+    assert.ok(bar.includes('data-switch-tab="tab-routes"') && bar.includes('data-switch-tab="tab-policy-test"')
+        && bar.includes('data-switch-tab="tab-ip-investigation"'),
         `${tab} has no routes/policy sub-tab bar`);
 }
 assert.ok(!/data-tab="tab-policy-test"/.test(html), 'policy test must not keep its own nav entry');
+assert.ok(!/data-tab="tab-ip-investigation"/.test(html), 'IP investigation must not have its own nav entry');
 console.log('ok');

@@ -1906,6 +1906,7 @@ const LAZY_TAB_SCRIPTS = {
     // renders the advisor section of a FortiOS backup scan.
     'tab-netsec-audit': ['/static/vendor/html2pdf/html2pdf.bundle.min.js', '/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js'],
     'tab-policy-test': ['/static/js/policy-test.js'],
+    'tab-ip-investigation': ['/static/js/ip-investigation.js'],
     'tab-config-drift': ['/static/js/config-drift.js'],
     'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js'],
     'tab-routes': ['/static/js/routes-view.js'],
@@ -2084,6 +2085,7 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     else if (tabId === 'tab-redundancy') loadRedundancyTab();
     else if (tabId === 'tab-netsec-audit') loadNetSecAuditTab();
     else if (tabId === 'tab-policy-test') loadPolicyTestTab();
+    else if (tabId === 'tab-ip-investigation') loadIpInvestigationTab();
     else if (tabId === 'tab-config-drift') loadConfigDriftTab();
     else if (tabId === 'tab-blueprint') loadBlueprintTab();
     else if (tabId === 'tab-routes') loadRoutesTab();

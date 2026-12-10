@@ -323,7 +323,7 @@
         <button id="navNetSecAudit" class="nav-item" data-tab="tab-netsec-audit" role="tab" aria-controls="tab-netsec-audit" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabNetSecAudit"><i class="fa-solid fa-shield-cat"></i> NetSec Audit</span>
         </button>
-        <button id="navRoutes" class="nav-item" data-tabs="tab-routes tab-policy-test" data-tab="tab-routes" role="tab" aria-controls="tab-routes" aria-selected="false" tabindex="-1">
+        <button id="navRoutes" class="nav-item" data-tabs="tab-routes tab-policy-test tab-ip-investigation" data-tab="tab-routes" role="tab" aria-controls="tab-routes" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabRoutingPolicy"><i class="fa-solid fa-route"></i> Routing e policy</span>
         </button>
         <button id="navConfigDrift" class="nav-item requires-write" data-tab="tab-config-drift" role="tab" aria-controls="tab-config-drift" aria-selected="false" tabindex="-1">
@@ -4504,6 +4504,7 @@
     <div class="subtab-bar">
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
     </div>
 
     <div class="rt-viewbar">
@@ -4744,6 +4745,7 @@
     <div class="subtab-bar">
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
     </div>
 
     <!-- Selettore Dispositivo Target -->
@@ -5042,6 +5044,35 @@
       </div>
     </div>
   </div> <!-- End #tab-policy-test -->
+
+  <!-- TAB: IP INVESTIGATION (exposure from firewall backups) -->
+  <div id="tab-ip-investigation" class="tab-content" role="tabpanel" tabindex="0">
+    <div class="page-head">
+      <div class="page-head-text">
+        <h2 data-i18n="ipiTitle">Indagine IP</h2>
+        <p data-i18n="ipiDesc">Cosa possono fare gli indirizzi indicati secondo i backup dei firewall del tenant.</p>
+      </div>
+    </div>
+
+    <div class="subtab-bar">
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
+        <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
+    </div>
+
+    <div class="panel">
+      <div class="form-group">
+        <label for="ipiInput" data-i18n="ipiInputLabel">Indirizzi IPv4 (uno per riga o separati da virgola, max 10)</label>
+        <textarea id="ipiInput" rows="3" placeholder="192.0.2.10"></textarea>
+      </div>
+      <button type="button" id="btnIpiRun" class="btn btn-primary btn-small">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="ipiRun">Analizza</span>
+      </button>
+      <p id="ipiScope" class="form-hint" data-i18n="ipiPhaseNote">Esposizione dalla configurazione, non attivit&agrave; osservata.</p>
+    </div>
+
+    <div id="ipiResults" aria-live="polite"></div>
+  </div> <!-- End #tab-ip-investigation -->
 
   <div id="tab-config-drift" class="tab-content" role="tabpanel" tabindex="0">
     <div class="hero" style="margin-bottom:18px;">

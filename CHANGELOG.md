@@ -10,6 +10,19 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- **IP investigation (phase A).** New panel next to Policy validation: up to
+  ten IPv4 addresses are checked against the backups of the tenant's
+  firewalls. Per IP: placement (gateway or transit), interface, address
+  objects, VIPs, Client Map MAC, every rule naming the IP, and a fixed set of
+  probe flows (internet, other subnets, inbound through VIPs) decided by the
+  policy engine, so rule order and shadowing count. Findings: outbound to any
+  port, risky ports, direct DNS, published, lateral admin ports, any→any
+  rule, no inspection, not logged, no off-box log destination. Profile and
+  logging findings are FortiOS only; other vendors show them as "not
+  evaluated". Exposure from configuration, not observed activity.
+
 ## [0.70.8] - 2026-11-24
 
 ### Added

@@ -308,7 +308,9 @@ class TestFortiosIpsParser(unittest.TestCase):
         self.assertEqual(env.ips_sensors["OT-CVE"], [{
             "id": "1", "cve": ["CVE-2024-60001", "CVE-2024-60002"], "action": "block",
             "status": "enable", "filtered": False}])
-        self.assertEqual(env.policy_ips["7"], {"utm_status": True, "ips_sensor": "OT-CVE"})
+        pol = env.policy_ips["7"]
+        self.assertEqual((pol["utm_status"], pol["ips_sensor"]), (True, "OT-CVE"))
+        self.assertEqual(pol["logtraffic"], "utm")  # FortiOS default when unset
         generic = parse_fortios_config(_ips("block", "set severity critical"))
         self.assertTrue(generic.ips_sensors["OT-CVE"][0]["filtered"])
         self.assertEqual(generic.ips_sensors["OT-CVE"][0]["cve"], [])

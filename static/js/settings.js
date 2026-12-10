@@ -900,6 +900,7 @@
         'tab-map-interactive': 'tabInteractive',
         'tab-device-history': 'dhSubHistory',
         'tab-policy-test': 'tabPolicyTest',
+        'tab-ip-investigation': 'tabIpInvestigation',
         'tab-provisioning': 'permProvisioning',
     };
 
