@@ -2,17 +2,20 @@
 # Copyright 2026 Claudio Vidhi
 # SPDX-License-Identifier: AGPL-3.0-only
 """Router IP investigation: exposure of up to 10 IPs from the tenant's firewall
-backups (phase A) and their observed activity from the FortiGate API (phase B).
+backups (phase A), their observed activity from the FortiGate API (phase B)
+and the customer report rendered from both (phase C).
 
 HTTP only: validation, tenant scope and backup loading. The analysis lives in
 services/ip_investigation.py and services/ip_activity.py.
 """
 
 import ipaddress
-from typing import List, Literal
+import time
+from typing import Annotated, Dict, List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from fastapi.responses import Response
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 from collectors import mac_history
 from routers.deps import (assert_device_allowed, assert_group_allowed, devices_in_scope,
@@ -21,6 +24,7 @@ from routers.policy_test import _load_device_backup_detail, _parse_environment
 from services import fortigate_service
 from services import ip_activity as ipa
 from services import ip_investigation as ipi
+from services import ip_investigation_report as ipr
 from services.client_diagnosis import _is_agent_probe
 
 router = APIRouter(dependencies=[Depends(require_tab("tab-ip-investigation"))],
@@ -52,6 +56,165 @@ class InvestigationRequest(BaseModel):
 
 class ActivityRequest(InvestigationRequest):
     window: Literal["1h", "24h", "7d"] = "24h"
+
+
+# --- Phase C report body: only what the renderer reads, everything capped. ---
+S64 = Annotated[str, StringConstraints(max_length=64)]
+S255 = Annotated[str, StringConstraints(max_length=255)]
+S2K = Annotated[str, StringConstraints(max_length=2000)]
+
+
+def _ipv4(v: str) -> str:
+    try:
+        return str(ipaddress.IPv4Address(v.strip()))
+    except ValueError:
+        raise ValueError(f"'{v}' is not an IPv4 address")
+
+
+IPv4Str = Annotated[S64, AfterValidator(_ipv4)]
+
+
+class RptFinding(BaseModel):
+    id: S64
+    severity: S64 = "info"
+    status: S64 = "fired"
+    firewall: S64 = ""
+    hostname: S255 = ""
+    policy_ids: List[S255] = Field(default_factory=list, max_length=100)
+    params: Dict[S64, Union[int, float, S2K, None]] = Field(default_factory=dict, max_length=20)
+
+
+class RptSample(BaseModel):
+    ts: Optional[float] = None
+    dst: S64 = ""
+    port: Optional[int] = None
+    action: S64 = ""
+
+
+class RptEvidence(BaseModel):
+    log_type: S64
+    samples: List[RptSample] = Field(default_factory=list, max_length=10)
+
+
+class RptActFinding(RptFinding):
+    evidence: List[RptEvidence] = Field(default_factory=list, max_length=10)
+
+
+class RptLimit(BaseModel):
+    id: S64
+    firewall: S64 = ""
+    count: Optional[int] = None
+    type: Optional[S64] = None
+    cap: Optional[int] = None
+    oldest: Optional[float] = None
+
+
+class RptProbe(BaseModel):
+    klass: S64 = Field(alias="class")
+    target: S64 = ""
+    proto: S64 = ""
+    port: int = 0
+    verdict: S64 = ""
+    policy_id: Optional[S255] = None
+
+
+class RptObject(BaseModel):
+    name: S255 = ""
+    prefix: S64 = ""
+
+
+class RptVip(BaseModel):
+    name: Optional[S255] = None
+    extip: Optional[S64] = None
+    ports: S2K = ""
+
+
+class RptExpFirewall(BaseModel):
+    device_ip: S64
+    hostname: S255 = ""
+    placement: S64 = ""
+    interface: S255 = ""
+    zone: S255 = ""
+    address_objects: List[RptObject] = Field(default_factory=list, max_length=20)
+    vips: List[RptVip] = Field(default_factory=list, max_length=20)
+    # Phase A probes every connected subnet: a large firewall yields hundreds.
+    probes: List[RptProbe] = Field(default_factory=list, max_length=1000)
+
+
+class RptIdentity(BaseModel):
+    resolved: bool = False
+    mac: Optional[S64] = None
+    arp_source: Optional[S255] = None
+    last_seen: Optional[S64] = None
+
+
+class RptExpResult(BaseModel):
+    ip: IPv4Str
+    identity: RptIdentity = Field(default_factory=RptIdentity)
+    firewalls: List[RptExpFirewall] = Field(default_factory=list, max_length=20)
+    findings: List[RptFinding] = Field(default_factory=list, max_length=300)
+    limits: List[RptLimit] = Field(default_factory=list, max_length=300)
+
+
+class RptFirewall(BaseModel):
+    device_ip: S64
+    hostname: S255 = ""
+    config_type: S64 = ""
+    backup_ts: Optional[float] = None
+    status: S64 = ""
+
+
+class RptExposure(BaseModel):
+    results: List[RptExpResult] = Field(..., min_length=1, max_length=MAX_IPS)
+    firewalls: List[RptFirewall] = Field(default_factory=list, max_length=50)
+
+
+class RptDestination(BaseModel):
+    ip: S64 = ""
+    port: Optional[int] = None
+    proto: S64 = ""
+    count: int = 0
+    sent: int = 0
+    rcvd: int = 0
+    internet: bool = False
+
+
+class RptActFirewall(BaseModel):
+    device_ip: S64
+    hostname: S255 = ""
+    log_source: Optional[S64] = None
+    rows: int = 0
+    top_destinations: List[RptDestination] = Field(default_factory=list, max_length=20)
+
+
+class RptActResult(BaseModel):
+    ip: IPv4Str
+    firewalls: List[RptActFirewall] = Field(default_factory=list, max_length=20)
+    findings: List[RptActFinding] = Field(default_factory=list, max_length=200)
+    limits: List[RptLimit] = Field(default_factory=list, max_length=300)
+
+
+class RptActFwInfo(BaseModel):
+    device_ip: S64
+    hostname: S255 = ""
+    status: S64 = ""
+    log_source: Optional[S64] = None
+
+
+class RptActivity(BaseModel):
+    window: Literal["1h", "24h", "7d"]
+    since: float
+    until: float
+    firewalls: List[RptActFwInfo] = Field(default_factory=list, max_length=50)
+    results: List[RptActResult] = Field(default_factory=list, max_length=MAX_IPS)
+
+
+class ReportRequest(BaseModel):
+    lang: Literal["it", "en"] = "it"
+    tenant: str = Field("", max_length=120)
+    computed_at: float
+    exposure: RptExposure
+    activity: Optional[RptActivity] = None
 
 
 def _scope(req: InvestigationRequest, current_user):
@@ -109,3 +272,15 @@ def ip_activity(req: ActivityRequest, current_user=Depends(get_current_user)):
     return ipa.investigate_activity(req.ips, fgts, req.window,
                                     fortigate_service.token_status(), _is_agent_probe,
                                     tenants)
+
+
+@router.post("/api/ip-investigation/report")
+def ip_investigation_report(req: ReportRequest, current_user=Depends(get_current_user)):
+    """Customer .docx from results the client already holds: render only, no re-run."""
+    tenant = req.tenant.strip()
+    if tenant and tenant.lower() != "all":
+        assert_group_allowed(current_user, tenant)
+    stamp = time.strftime("%Y%m%d-%H%M")
+    return Response(content=ipr.render(req.model_dump(mode="json", by_alias=True)),
+                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="ip-investigation-{stamp}.docx"'})

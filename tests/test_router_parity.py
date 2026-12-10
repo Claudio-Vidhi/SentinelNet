@@ -444,6 +444,13 @@ class TestFullParity(unittest.TestCase):
                     "InvestigationRequest",
                     # Body of POST /api/ip-investigation/activity (phase B, same prefix).
                     "ActivityRequest",
+                    # Body of POST /api/ip-investigation/report (phase C, same prefix):
+                    # the phase A/B results posted back for rendering.
+                    "ReportRequest", "RptFinding", "RptSample", "RptEvidence", "RptActFinding",
+                    "RptLimit", "RptProbe", "RptObject", "RptVip", "RptExpFirewall",
+                    "RptIdentity", "RptExpResult", "RptFirewall", "RptExposure",
+                    "RptDestination", "RptActFirewall", "RptActResult", "RptActFwInfo",
+                    "RptActivity",
                     # Offsite SFTP backup mirror config (cloud-backup plan,
                     # route already covered by NEW_PREFIXES).
                     "CloudBackupSettingsSchema",

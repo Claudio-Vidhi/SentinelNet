@@ -14,7 +14,7 @@ import ipaddress
 import shlex
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from drivers.paloalto_panos import parse_panos_xml_config
+from drivers.paloalto_panos import PANOS_PROFILE_TYPES, parse_panos_xml_config
 from services.policy_test.model import (
     Cube, FieldSet, PortSet, Route, RouteTable, Rule,
     int_to_ip, ip_to_int, proto_from_name,
@@ -37,6 +37,11 @@ class PanOSPolicyEnvironment:
     vips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     unresolved: List[str] = field(default_factory=list)
     hostname: str = ""
+    # Rule name -> {"profiles": {type: [names]} (group resolved), "profile_group",
+    # "log_start", "log_end", "log_setting"}. Same role as FortiOS policy_ips.
+    policy_ips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    # A syslog server profile or a Panorama server is configured.
+    remote_log: bool = False
 
 
 _PANOS_BUILTIN_SERVICES: Dict[str, Tuple[Optional[int], Optional[PortSet]]] = {
@@ -140,6 +145,8 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
     rule_order: List[str] = []
     nat_by_name: Dict[str, Dict[str, Any]] = {}
     static_routes: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    profile_groups: Dict[str, Dict[str, List[str]]] = {}
+    remote_log = False
 
     for raw in (content or "").splitlines():
         s = raw.strip()
@@ -241,6 +248,8 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
                     "name": rname, "disabled": False, "action": "permit",
                     "from": [], "to": [], "source": [], "destination": [],
                     "service": [], "application": [], "raw_lines": [],
+                    "log_start": "no", "log_end": "yes", "log_setting": "",
+                    "profile_group": "", "profiles": {},
                 }
             r = rules_by_name[rname]
             r["raw_lines"].append(s)
@@ -252,6 +261,28 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
                 r["disabled"] = vals[0].lower() == "yes"
             elif fld in ("from", "to", "source", "destination", "service", "application"):
                 r[fld].extend(vals)
+            elif fld in ("log-start", "log-end") and vals:
+                r[fld.replace("-", "_")] = vals[0].lower()
+            elif fld == "log-setting" and vals:
+                r["log_setting"] = vals[0]
+            elif fld == "profile-setting" and len(vals) >= 2 and vals[0] == "group":
+                r["profile_group"] = vals[1]
+            elif (fld == "profile-setting" and len(vals) >= 3 and vals[0] == "profiles"
+                  and vals[1] in PANOS_PROFILE_TYPES):
+                r["profiles"].setdefault(vals[1], []).extend(vals[2:])
+            continue
+
+        # set [shared] profile-group <name> <type> <member...>
+        pg = toks[2:] if toks[1] == "shared" else toks[1:]
+        if len(pg) >= 4 and pg[0] == "profile-group" and pg[2] in PANOS_PROFILE_TYPES:
+            profile_groups.setdefault(pg[1], {}).setdefault(pg[2], []).extend(pg[3:])
+            continue
+
+        # Off-box log destinations: [shared] log-settings syslog <p> server <s> ...,
+        # deviceconfig system panorama-server <ip> | panorama local-panorama panorama-server <ip>.
+        if (pg[:2] == ["log-settings", "syslog"] and "server" in pg) or (
+                toks[1:3] == ["deviceconfig", "system"] and "panorama-server" in toks):
+            remote_log = True
             continue
 
         # set rulebase nat rules <name> ...
@@ -293,6 +324,8 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
         "security_rules": [rules_by_name[n] for n in rule_order],
         "nat_rules": list(nat_by_name.values()),
         "static_routes": list(static_routes.values()),
+        "profile_groups": profile_groups,
+        "remote_log": remote_log,
     }
 
 
@@ -312,6 +345,7 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
         services=raw.get("services") or {},
         service_groups=raw.get("service_groups") or {},
         nat_rules=raw.get("nat_rules") or [],
+        remote_log=bool(raw.get("remote_log")),
     )
     for zname, ifaces in env.zones.items():
         for ifn in ifaces:
@@ -446,6 +480,17 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
             narrowing_quals=tuple(nquals),
         )
         raw_text = "\n".join(sr.get("raw_lines") or [f"security rule {sr['name']} action {sr['action']}"])
+        group = sr.get("profile_group") or ""
+        profiles = dict((raw.get("profile_groups") or {}).get(group) or {})
+        profiles.update(sr.get("profiles") or {})
+        env.policy_ips[sr["name"]] = {
+            "profiles": profiles, "profile_group": group,
+            # Group defined elsewhere (Panorama shared): contents unknown, not empty.
+            "group_unresolved": bool(group) and group not in (raw.get("profile_groups") or {}),
+            "log_start": sr.get("log_start") or "no",
+            "log_end": sr.get("log_end") or "yes",
+            "log_setting": sr.get("log_setting") or "",
+        }
         env.policies.append(Rule(
             id=sr["name"],
             name=sr["name"],

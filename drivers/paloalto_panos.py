@@ -130,6 +130,11 @@ def parse_panos_xml_interfaces(xml_text: str) -> List[Dict[str, str]]:
     return out
 
 
+# Security profile types a rule (or a profile group) can attach.
+PANOS_PROFILE_TYPES = ("virus", "spyware", "vulnerability", "url-filtering",
+                       "wildfire-analysis", "file-blocking")
+
+
 def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
     """Extract security policies, NAT rules, objects, zones, interfaces & static routes from XML config."""
     root = _safe_xml_root(xml_text)
@@ -219,6 +224,9 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
             continue
         disabled = (rule.attrib.get("disabled") or rule.findtext("disabled") or "").strip().lower() == "yes"
         action = (rule.findtext("action") or "allow").strip().lower()
+        profiles = {k: m for k in PANOS_PROFILE_TYPES
+                    if (m := _members(rule, f"profile-setting/profiles/{k}"))}
+        group = _members(rule, "profile-setting/group")
         security_rules.append({
             "name": rname,
             "disabled": disabled,
@@ -229,7 +237,22 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
             "destination": _members(rule, "destination"),
             "service": _members(rule, "service"),
             "application": _members(rule, "application"),
+            "log_start": (rule.findtext("log-start") or "no").strip().lower(),
+            "log_end": (rule.findtext("log-end") or "yes").strip().lower(),
+            "log_setting": (rule.findtext("log-setting") or "").strip(),
+            "profile_group": group[0] if group else "",
+            "profiles": profiles,
         })
+
+    profile_groups: Dict[str, Dict[str, List[str]]] = {}
+    for pg in cfg.findall(".//profile-group/entry"):
+        name = (pg.attrib.get("name") or "").strip()
+        if name:
+            profile_groups[name] = {k: m for k in PANOS_PROFILE_TYPES if (m := _members(pg, k))}
+    # Off-box log destinations: a syslog server profile or a Panorama server.
+    remote_log = bool(cfg.findall(".//log-settings/syslog/entry/server/entry")
+                      or (cfg.findtext(".//deviceconfig/system/panorama-server") or "").strip()
+                      or (cfg.findtext(".//deviceconfig/system/panorama/local-panorama/panorama-server") or "").strip())
 
     for nrule in cfg.findall(".//rulebase/nat/rules/entry"):
         nname = (nrule.attrib.get("name") or "").strip()
@@ -278,6 +301,8 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
         "security_rules": security_rules,
         "nat_rules": nat_rules,
         "static_routes": static_routes,
+        "profile_groups": profile_groups,
+        "remote_log": remote_log,
     }
 
 

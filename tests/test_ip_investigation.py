@@ -228,12 +228,133 @@ class TestFortiOSFindings(unittest.TestCase):
         self.assertFalse(ipi.investigate_ip("10.0.10.11", [self.fw], rows)["identity"]["resolved"])
 
 
+PANOS_XML = """<config><devices><entry name="localhost.localdomain">
+<deviceconfig><system><hostname>fw-02</hostname>
+  <panorama><local-panorama><panorama-server>192.0.2.60</panorama-server></local-panorama></panorama>
+</system></deviceconfig>
+<network>
+  <interface><ethernet>
+    <entry name="ethernet1/1"><layer3><ip><entry name="198.51.100.6/30"/></ip></layer3></entry>
+    <entry name="ethernet1/2"><layer3><ip><entry name="10.1.10.1/24"/></ip></layer3></entry>
+    <entry name="ethernet1/3"><layer3><ip><entry name="10.1.20.1/24"/></ip></layer3></entry>
+  </ethernet></interface>
+  <virtual-router><entry name="default"><routing-table><ip><static-route>
+    <entry name="default"><destination>0.0.0.0/0</destination>
+      <nexthop><ip-address>198.51.100.5</ip-address></nexthop><interface>ethernet1/1</interface></entry>
+  </static-route></ip></routing-table></entry></virtual-router>
+</network>
+<vsys><entry name="vsys1">
+  <zone>
+    <entry name="untrust"><network><layer3><member>ethernet1/1</member></layer3></network></entry>
+    <entry name="trust"><network><layer3><member>ethernet1/2</member></layer3></network></entry>
+    <entry name="dmz"><network><layer3><member>ethernet1/3</member></layer3></network></entry>
+  </zone>
+  <profile-group><entry name="pg-strict"><vulnerability><member>strict</member></vulnerability>
+    <virus><member>default</member></virus></entry></profile-group>
+  <rulebase>
+    <security><rules>
+      <entry name="web-in"><from><member>untrust</member></from><to><member>trust</member></to>
+        <source><member>any</member></source><destination><member>198.51.100.6</member></destination>
+        <service><member>service-https</member></service><application><member>any</member></application>
+        <action>allow</action>
+        <profile-setting><profiles><vulnerability><member>strict</member></vulnerability></profiles></profile-setting>
+        <log-setting>fwd-all</log-setting></entry>
+      <entry name="dmz-out"><from><member>dmz</member></from><to><member>untrust</member></to>
+        <source><member>any</member></source><destination><member>any</member></destination>
+        <service><member>any</member></service><application><member>any</member></application>
+        <action>allow</action><log-end>no</log-end></entry>
+      <entry name="trust-out"><from><member>trust</member></from><to><member>untrust</member></to>
+        <source><member>any</member></source><destination><member>any</member></destination>
+        <service><member>service-https</member></service><application><member>any</member></application>
+        <action>allow</action><profile-setting><group><member>pg-strict</member></group></profile-setting>
+        <log-setting>fwd-all</log-setting></entry>
+    </rules></security>
+    <nat><rules>
+      <entry name="web-nat"><from><member>untrust</member></from><to><member>untrust</member></to>
+        <source><member>any</member></source><destination><member>198.51.100.6</member></destination>
+        <destination-translation><translated-address>10.1.10.10</translated-address></destination-translation>
+      </entry>
+    </rules></nat>
+  </rulebase>
+</entry></vsys>
+</entry></devices></config>
+"""
+
+
+def _pa(content):
+    return ipi.firewall_context(PA_DEV, content, "panos", parse_panos_config(content), None)
+
+
 class TestPanOS(unittest.TestCase):
-    def test_profile_findings_not_evaluated(self):
-        fw = ipi.firewall_context(PA_DEV, PANOS, "panos", parse_panos_config(PANOS), None)
+    def test_set_defaults_fire_profile_findings(self):
+        r = ipi.investigate_ip("10.1.20.20", [_pa(PANOS)])
+        fired = _fired(r)
+        self.assertIn(("outbound_any", ("allow-all",)), fired)
+        self.assertIn(("no_inspection", ("allow-all",)), fired)
+        self.assertIn(("no_log_destination", ()), fired)  # no syslog, no Panorama
+        self.assertNotIn("not_logged", _ids(r))  # log-end defaults to yes
+
+    def test_set_profiles_and_forwarding_silence_findings(self):
+        cfg = PANOS + "\n".join([
+            "set rulebase security rules allow-all profile-setting group pg-strict",
+            "set profile-group pg-strict vulnerability strict",
+            "set rulebase security rules allow-all log-setting fwd-all",
+            "set shared log-settings syslog syslog-prof server s1 server 192.0.2.50",
+        ]) + "\n"
+        env = parse_panos_config(cfg)
+        self.assertEqual(env.policy_ips["allow-all"]["profiles"], {"vulnerability": ["strict"]})
+        self.assertTrue(env.remote_log)
+        ids = _ids(ipi.investigate_ip("10.1.20.20", [_pa(cfg)]))
+        for fid in ipi.PROFILE_FINDINGS:
+            self.assertNotIn(fid, ids)
+
+    def test_set_log_end_no_and_rule_without_forwarding(self):
+        syslog = "set shared log-settings syslog syslog-prof server s1 server 192.0.2.50\n"
+        r = ipi.investigate_ip("10.1.20.20", [_pa(PANOS + syslog)])
+        # Destination exists, but the rule has no log forwarding profile.
+        self.assertIn(("no_log_destination", ("allow-all",)), _fired(r))
+        cfg = PANOS + syslog + "set rulebase security rules allow-all log-end no\n"
+        r = ipi.investigate_ip("10.1.20.20", [_pa(cfg)])
+        self.assertIn(("not_logged", ("allow-all",)), _fired(r))
+        self.assertNotIn("no_log_destination", _ids(r))  # nothing logged, nothing to forward
+
+    def test_set_individual_profiles_and_unknown_group(self):
+        cfg = PANOS + "set rulebase security rules allow-all profile-setting profiles spyware strict\n"
+        self.assertNotIn("no_inspection", _ids(ipi.investigate_ip("10.1.20.20", [_pa(cfg)])))
+        # A group defined on Panorama is not in the backup: unknown, not "no profile".
+        cfg = PANOS + "set rulebase security rules allow-all profile-setting group shared-grp\n"
+        self.assertNotIn("no_inspection", _ids(ipi.investigate_ip("10.1.20.20", [_pa(cfg)])))
+
+    def test_xml_dmz_host_fires(self):
+        fw = _pa(PANOS_XML)
+        self.assertTrue(fw["env"].remote_log)  # Panorama server
         r = ipi.investigate_ip("10.1.20.20", [fw])
-        self.assertIn(("outbound_any", ("allow-all",)), _fired(r))
-        status = {f["id"]: f["status"] for f in r["findings"]}
+        fired = _fired(r)
+        self.assertIn(("no_inspection", ("dmz-out",)), fired)
+        self.assertIn(("not_logged", ("dmz-out",)), fired)
+        self.assertNotIn("no_log_destination", _ids(r))
+
+    def test_xml_published_server_inspected_and_forwarded(self):
+        fw = _pa(PANOS_XML)
+        prof = fw["env"].policy_ips["trust-out"]
+        self.assertEqual(prof["profiles"]["virus"], ["default"])  # resolved from the group
+        r = ipi.investigate_ip("10.1.10.10", [fw])
+        pub = next(f for f in r["findings"] if f["id"] == "published")
+        self.assertEqual((pub["severity"], pub["policy_ids"]), ("medium", ["web-in"]))
+        for fid in ipi.PROFILE_FINDINGS:
+            self.assertNotIn(fid, _ids(r))
+
+    def test_xml_published_without_vulnerability_is_high(self):
+        cfg = PANOS_XML.replace(
+            "<profile-setting><profiles><vulnerability><member>strict</member></vulnerability></profiles></profile-setting>",
+            "<profile-setting><profiles><virus><member>default</member></virus></profiles></profile-setting>")
+        pub = next(f for f in ipi.investigate_ip("10.1.10.10", [_pa(cfg)])["findings"]
+                   if f["id"] == "published")
+        self.assertEqual(pub["severity"], "high")
+
+    def test_other_vendors_not_evaluated(self):
+        fw = dict(_pa(PANOS), config_type="junos")
+        status = {f["id"]: f["status"] for f in ipi.investigate_ip("10.1.20.20", [fw])["findings"]}
         for fid in ipi.PROFILE_FINDINGS:
             self.assertEqual(status[fid], "not_evaluated")
 

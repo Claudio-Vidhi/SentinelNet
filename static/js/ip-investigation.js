@@ -4,6 +4,7 @@
 // Phase A: exposure of a few IPs read from the tenant's firewall backups:
 // placement, identity, matching rules, probe verdicts and findings.
 // Phase B (on demand): observed activity from FortiGate logs and sessions via API.
+// Phase C: customer .docx rendered by the server from the results shown here.
 
 (function () {
     // Literal tr() calls: a key built at runtime escapes the i18n coverage check.
@@ -77,6 +78,21 @@
     // Phase A finding ids per IP, to flag activity missing by configuration.
     /** @type {Record<string, string[]>} */
     let ipiExposure = {};
+    // Last responses, posted back as-is for the report (the server only renders).
+    /** @type {any} */
+    let ipiLastExposure = null;
+    let ipiExposureAt = 0;
+    /** @type {any} */
+    let ipiLastActivity = null;
+
+    function setReportEnabled() {
+        const btn = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnIpiReport'));
+        if (btn) btn.disabled = !ipiLastExposure;
+    }
+
+    function sameIps(a, b) {
+        return [...a].sort().join(',') === [...b].sort().join(',');
+    }
 
     function loadIpInvestigationTab() {
         // Nothing to fetch up front: the analysis runs on demand.
@@ -124,6 +140,13 @@
             (data.results || []).forEach(r => {
                 ipiExposure[r.ip] = (r.findings || []).filter(f => f.status === 'fired').map(f => f.id);
             });
+            const ipsNow = (data.results || []).map(r => r.ip);
+            if (ipiLastActivity && !sameIps(ipsNow, (ipiLastActivity.results || []).map(r => r.ip))) {
+                ipiLastActivity = null;  // activity of other IPs does not belong in this report
+            }
+            ipiLastExposure = data;
+            ipiExposureAt = Date.now() / 1000;
+            setReportEnabled();
             out.innerHTML = renderBanner(data.firewalls || [])
                 + (data.results || []).map(renderResult).join('');
         } catch (e) {
@@ -262,6 +285,7 @@
                 out.innerHTML = `<div class="panel">${escapeHtml(tr('ptErrorPrefix'))} ${escapeHtml(detail)}</div>`;
                 return;
             }
+            ipiLastActivity = data;
             out.innerHTML = renderActivityBanner(data) + (data.results || []).map(renderActivity).join('');
         } catch (e) {
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiErrGeneric'))}</div>`;
@@ -358,6 +382,40 @@
         </div>`;
     }
 
+    async function exportIpiReport() {
+        if (!ipiLastExposure) return;
+        const btn = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnIpiReport'));
+        if (btn) btn.disabled = true;
+        try {
+            const res = await apiFetch('/api/ip-investigation/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    lang: currentLang,
+                    tenant: ipiTenant,
+                    computed_at: ipiExposureAt,
+                    exposure: ipiLastExposure,
+                    activity: ipiLastActivity,
+                }),
+            });
+            if (!res || !res.ok) throw new Error(res ? String(res.status) : '');
+            const cd = res.headers.get('Content-Disposition') || '';
+            const m = cd.match(/filename="([^"]+)"/);
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = m ? m[1] : 'ip-investigation.docx';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            showToast(tr('ipiReportFailed') + (e instanceof Error ? e.message : String(e)), 'error');
+        } finally {
+            setReportEnabled();
+        }
+    }
+
     function openTrace(btn) {
         const d = btn.dataset;
         window.ptPendingContext = {
@@ -375,6 +433,7 @@
 
     document.getElementById('btnIpiRun')?.addEventListener('click', runIpInvestigation);
     document.getElementById('btnIpiActivity')?.addEventListener('click', runIpActivity);
+    document.getElementById('btnIpiReport')?.addEventListener('click', exportIpiReport);
     document.getElementById('ipiResults')?.addEventListener('click', e => {
         const t = e.target;
         const btn = t instanceof Element ? t.closest('[data-action="ipi-open-trace"]') : null;
@@ -387,6 +446,9 @@
             if (el) el.innerHTML = '';
         });
         ipiExposure = {};
+        ipiLastExposure = null;
+        ipiLastActivity = null;
+        setReportEnabled();
     });
 
     window.loadIpInvestigationTab = loadIpInvestigationTab;

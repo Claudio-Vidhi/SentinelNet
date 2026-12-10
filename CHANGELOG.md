@@ -34,6 +34,20 @@ happened — `git log --grep="chore(release)"` is the record for those.
   are listed as not connected; agent-mode sites are not queried. Limits are
   explicit: no evidence is not "nothing suspicious", truncated logs, short
   memory logs, same-segment traffic. Nothing is stored.
+- **IP investigation (phase C): customer report and PAN-OS parity.** An
+  "Export report" button turns the results on screen (exposure and, if run,
+  observed activity) into a .docx for the customer, in the UI language: the
+  question, scope and method first, then per address a one-line summary
+  ("Observed activity: 1 finding (1 high). Exposure: 3 findings."; no logs is
+  "no evidence available", never "clean"), identity, activity findings with
+  sample log rows, exposure findings with policy ids and the analysis limits;
+  probe matrix and top destinations in an appendix. The server renders what
+  the browser sends, it does not re-run the analysis, and the document states
+  when the results were computed and from which backups and log sources.
+  PAN-OS backups (XML and `set` format) now get the inspection and logging
+  findings too: security profiles or profile group per rule, `log-start` /
+  `log-end`, log forwarding profile, and syslog or Panorama as off-box
+  destination. Junos and IOS still show them as "not evaluated".
 
 ## [0.70.8] - 2026-11-24
 

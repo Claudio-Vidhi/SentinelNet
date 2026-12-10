@@ -27,9 +27,10 @@ OUTBOUND_PORTS: List[Tuple[str, int]] = (
 LATERAL_PORTS: List[Tuple[str, int]] = [("tcp", p) for p in (22, 23, 445, 3389, 5985)]
 RISKY_PORTS = {23, 25, 445, 3389}
 FIREWALL_VENDORS = {"fortinet", "fortigate", "paloalto", "panos", "juniper", "junos"}
-# Findings that need FortiOS profile/logging data; other vendors get them as
-# "not evaluated" instead of a silent pass.
+# Findings that need profile/logging data (FortiOS, PAN-OS); other vendors get
+# them as "not evaluated" instead of a silent pass.
 PROFILE_FINDINGS = ("no_inspection", "not_logged", "no_log_destination")
+PROFILE_VENDORS = ("fortios", "panos")
 _SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 
@@ -58,6 +59,8 @@ def firewall_context(device: Dict[str, Any], content: str, config_type: str,
     fw.update(config_type=config_type, backup_ts=backup_ts, env=env)
     if config_type == "fortios":
         fw["remote_log"] = check_remote_logging(parse_with_lines(content)).status != FAIL
+    elif config_type == "panos":
+        fw["remote_log"] = env.remote_log
     return fw
 
 
@@ -221,10 +224,27 @@ def _any_any(rule: Optional[Rule]) -> bool:
 
 
 def _has_utm(prof: Optional[Dict[str, Any]]) -> bool:
+    if prof and "profiles" in prof:  # PAN-OS
+        return bool(prof["profiles"]) or prof.get("group_unresolved", False)
     if not prof or not prof.get("utm_status"):
         return False
     return any(prof.get(k) for k in ("ips_sensor", "av_profile", "webfilter_profile",
                                      "dnsfilter_profile", "application_list"))
+
+
+def _has_ips(prof: Optional[Dict[str, Any]]) -> bool:
+    prof = prof or {}
+    if "profiles" in prof:  # PAN-OS: the vulnerability profile is the IPS
+        return bool(prof["profiles"].get("vulnerability")) or prof.get("group_unresolved", False)
+    return bool(prof.get("utm_status") and prof.get("ips_sensor"))
+
+
+def _not_logged(prof: Optional[Dict[str, Any]]) -> bool:
+    prof = prof or {}
+    if "profiles" in prof:  # PAN-OS: log at session end is the default
+        return prof.get("log_end") == "no" and prof.get("log_start") != "yes"
+    lt = prof.get("logtraffic", "utm")
+    return lt == "disable" or (lt == "utm" and not _has_utm(prof))
 
 
 def _flow(p: Dict[str, Any]) -> Dict[str, Any]:
@@ -262,9 +282,8 @@ def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> List[Dict[
 
     inbound = [p for p in permits if p["class"] == "inbound"]
     if inbound:
-        no_ips = fw["config_type"] == "fortios" and any(
-            not (p["profiles"] or {}).get("utm_status") or not (p["profiles"] or {}).get("ips_sensor")
-            for p in inbound)
+        no_ips = fw["config_type"] in PROFILE_VENDORS and any(
+            not _has_ips(p["profiles"]) for p in inbound)
         add("published", "high" if no_ips else "medium", inbound, ports=ports(inbound),
             vips=", ".join(sorted({p["target"] for p in inbound})))
 
@@ -277,7 +296,7 @@ def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> List[Dict[
     if broad:
         add("broad_rule", "medium", broad)
 
-    if fw["config_type"] != "fortios":
+    if fw["config_type"] not in PROFILE_VENDORS:
         for fid in PROFILE_FINDINGS:
             out.append({"id": fid, "severity": "info", "status": "not_evaluated",
                         "firewall": fw["device_ip"], "hostname": fw["hostname"],
@@ -288,16 +307,22 @@ def _fw_findings(fw: Dict[str, Any], probes: List[Dict[str, Any]]) -> List[Dict[
     uninspected = [p for p in permits if not _has_utm(p["profiles"])]
     if uninspected:
         add("no_inspection", "medium", uninspected)
-    unlogged = [p for p in permits
-                if (p["profiles"] or {}).get("logtraffic") == "disable"
-                or ((p["profiles"] or {}).get("logtraffic", "utm") == "utm"
-                    and not _has_utm(p["profiles"]))]
+    unlogged = [p for p in permits if _not_logged(p["profiles"])]
     if unlogged:
         add("not_logged", "high", unlogged)
-    if fw["remote_log"] is False:
+    if fw["config_type"] == "panos" and fw["remote_log"]:
+        # Destination exists, but a rule without a log forwarding profile keeps its
+        # logs on the box.
+        local = [p for p in permits if p["profiles"] and not p["profiles"].get("log_setting")
+                 and not _not_logged(p["profiles"])]
+        if local:
+            add("no_log_destination", "medium", local, section="log-setting")
+    elif fw["remote_log"] is False:
         out.append({"id": "no_log_destination", "severity": "medium", "status": "fired",
                     "firewall": fw["device_ip"], "hostname": fw["hostname"],
-                    "policy_ids": [], "params": {"section": "log fortianalyzer/syslogd/fortiguard setting"},
+                    "policy_ids": [], "params": {"section": "log fortianalyzer/syslogd/fortiguard setting"
+                                                 if fw["config_type"] == "fortios"
+                                                 else "log-settings syslog / panorama-server"},
                     "flow": None})
     return out
 
