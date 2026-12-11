@@ -10,6 +10,28 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.2] - 2026-12-11
+
+### Changed
+
+- **IP investigation analysis accuracy (FortiOS & exposure engine):** parsed SD-WAN
+  zones and `system zone` mappings into `iface_to_zone`, fixed `router static`
+  parsing for `sdwan-zone`/`dstaddr` routes and skipped `blackhole` entries,
+  avoided false-positive dynamic routing warnings on empty `router ospf`/`bgp`
+  redistribute shells, excluded WAN interfaces while including routed non-default
+  static subnets (e.g. IPsec tunnels), added targeted `/32` and custom-port
+  probes without false `lateral_admin` findings on DNS, discovered all
+  multi-group/scheduled SSL-VPN policies, and scoped matching rules to the
+  host's ingress/egress interfaces/zones or VIPs.
+- **IP investigation device checklist & `.docx` report:** used detected
+  `memory`/`disk` log device on diskless FortiGates, fixed inbound VIP
+  `policy-lookup` to query external IP and port, compacted multi-port/category
+  CLI blocks, enforced fixed column widths with `w:tblHeader`/`w:cantSplit`,
+  grouped identical blocked peer ports, collapsed implicit-deny appendix
+  matrix rows, added per-IP executive summary & consolidated priority actions,
+  clearly delimited per-direction sections, removed unused hypervisor phrasing,
+  set OOXML proofing language, and cleared default `.docx` author/comment metadata.
+
 ## [0.73.1] - 2026-12-11
 
 ### Changed
