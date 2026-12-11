@@ -151,6 +151,90 @@ end
         self.assertTrue(p30.fields.opaque)
         self.assertTrue(any("UNDEFINED_ADDRESS" in u for u in p30.unresolved))
 
+    def test_sdwan_static_dstaddr_blackhole_and_empty_dynamic_routing(self):
+        cfg = """
+config system interface
+    edit "port1"
+        set ip 198.51.100.2 255.255.255.252
+        set role wan
+    next
+    edit "port2"
+        set ip 10.10.0.1 255.255.255.0
+        set role lan
+    next
+end
+config system sdwan
+    config members
+        edit 1
+            set interface "port1"
+        next
+    end
+end
+config firewall address
+    edit "dr-net-a"
+        set subnet 10.50.0.0 255.255.255.0
+    next
+    edit "dr-net-b"
+        set subnet 10.60.0.0 255.255.255.0
+    next
+    edit "bh-net"
+        set subnet 10.99.0.0 255.255.0.0
+    next
+end
+config firewall addrgrp
+    edit "dr-nets"
+        set member "dr-net-a" "dr-net-b"
+    next
+end
+config router static
+    edit 1
+        set sdwan-zone "virtual-wan-link"
+    next
+    edit 2
+        set dstaddr "dr-nets"
+        set device "vpn-dr"
+    next
+    edit 3
+        set dstaddr "bh-net"
+        set blackhole enable
+    next
+end
+config router ospf
+    config redistribute "connected"
+    end
+end
+config router bgp
+    config redistribute "static"
+    end
+end
+config firewall policy
+    edit 1
+        set name "lan-block-sdwan"
+        set srcintf "port2"
+        set dstintf "virtual-wan-link"
+        set srcaddr "all"
+        set dstaddr "all"
+        set service "ALL"
+    next
+end
+"""
+        env = parse_fortios_config(cfg)
+        self.assertEqual(env.interfaces["port1"]["role"], "wan")
+        self.assertEqual(env.iface_to_zone.get("port1"), "virtual-wan-link")
+        self.assertFalse(env.route_table.dynamic_routing_present)
+        self.assertEqual({r.prefix: r.interface for r in env.route_table.routes if r.source == "static"},
+                         {"0.0.0.0/0": "virtual-wan-link", "10.50.0.0/24": "vpn-dr", "10.60.0.0/24": "vpn-dr"})
+        trace = evaluate(env, Flow(src_ip="10.10.0.20", dst_ip="203.0.113.1", proto="tcp", dport=443))
+        self.assertEqual(trace.verdict, "DENY")
+        self.assertFalse(trace.implicit_deny)
+        self.assertEqual(trace.steps[-1].rule_id, "1")
+
+    def test_real_ospf_and_bgp_set_dynamic_routing(self):
+        ospf_cfg = "config router ospf\n    set router-id 192.0.2.10\nend\n"
+        bgp_cfg = "config router bgp\n    set as 65001\nend\n"
+        self.assertTrue(parse_fortios_config(ospf_cfg).route_table.dynamic_routing_present)
+        self.assertTrue(parse_fortios_config(bgp_cfg).route_table.dynamic_routing_present)
+
 
 if __name__ == "__main__":
     unittest.main()

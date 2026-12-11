@@ -138,8 +138,8 @@ _T: Dict[str, Tuple[str, str]] = {
                     "Count distinct dstip and dstport; sum sentbyte per dstip (over 500 MB to an "
                     "internet address)."),
     "h_denied_t": ("Connessioni negate", "Denied connections"),
-    "h_denied_w": ("Molte connessioni avviate da {ip} e negate ({t_activity_denied}).",
-                   "Many connections started by {ip} and denied ({t_activity_denied})."),
+    "h_denied_w": ("Molte connessioni avviate da {ip} e negate verso internet e reti interne ({t_activity_denied}).",
+                   "Many connections started by {ip} and denied towards the internet and internal networks ({t_activity_denied})."),
     "h_risky_t": ("Porte a rischio verso internet", "Risky ports to the internet"),
     "h_risky_w": ("Traffico su 23, 25, 445, 3389 verso indirizzi internet ({t_activity_risky_outbound}).",
                   "Traffic on 23, 25, 445, 3389 to internet addresses ({t_activity_risky_outbound})."),
@@ -149,8 +149,8 @@ _T: Dict[str, Tuple[str, str]] = {
     "h_dns_n": ("Righe con dstip diverso dai resolver interni.",
                 "Rows whose dstip is not an internal resolver."),
     "h_sec_t": ("Eventi di sicurezza", "Security events"),
-    "h_sec_w": ("Eventi IPS, antivirus, filtro web e DNS, anomalie ({t_activity_security_event}).",
-                "IPS, antivirus, web and DNS filter, anomaly events ({t_activity_security_event})."),
+    "h_sec_w": ("Eventi IPS, antivirus, filtro web e DNS, anomalie verso internet e reti interne ({t_activity_security_event}).",
+                "IPS, antivirus, web and DNS filter, anomaly events towards internet and internal networks ({t_activity_security_event})."),
     "h_anon_t": ("Proxy e anonimizzatori", "Proxies and anonymisers"),
     "h_anon_w": ("Applicazioni proxy o di anonimizzazione ({t_activity_anonymizer}).",
                  "Proxy or anonymising applications ({t_activity_anonymizer})."),
@@ -176,8 +176,8 @@ _T: Dict[str, Tuple[str, str]] = {
     "h_lat_n": ("Righe con dstip nelle reti interne elencate.",
                 "Rows whose dstip is in the internal networks listed."),
     "h_isess_t": ("Sessioni verso le reti interne", "Sessions to the internal networks"),
-    "h_isess_w": ("Molti host interni contattati ({t_activity_scan}). Reti: {nets}.",
-                  "Many internal hosts contacted ({t_activity_scan}). Networks: {nets}."),
+    "h_isess_w": ("Molti host interni contattati nelle reti sopra elencate ({t_activity_scan}).",
+                  "Many internal hosts contacted in the networks listed above ({t_activity_scan})."),
     "h_idenied_t": ("Connessioni negate verso le reti interne", "Denied connections to the internal networks"),
     "h_idenied_w": ("Connessioni negate verso le reti interne ({t_activity_denied}). Reti: {nets}.",
                     "Denied connections to the internal networks ({t_activity_denied}). Networks: {nets}."),
@@ -235,6 +235,23 @@ def _fgt_logs(device: str, filters: List[Tuple[str, str]], category: int = CAT_T
     return (["execute log filter reset", f"execute log filter device {device}",
              f"execute log filter category {category}"]
             + [f"execute log filter field {k} {v}" for k, v in filters] + ["execute log display"])
+
+
+def _fgt_logs_multi(device: str, base_filters: List[Tuple[str, str]],
+                    variants: List[Tuple[Optional[int], Optional[Tuple[str, str]]]],
+                    category: int = CAT_TRAFFIC) -> List[str]:
+    """Emit filter reset/device/base filters once, then update category or one field per display."""
+    lines = ["execute log filter reset", f"execute log filter device {device}"]
+    if variants and variants[0][0] is None:
+        lines.append(f"execute log filter category {category}")
+    lines.extend(f"execute log filter field {k} {v}" for k, v in base_filters)
+    for cat, extra in variants:
+        if cat is not None:
+            lines.append(f"execute log filter category {cat}")
+        if extra is not None:
+            lines.append(f"execute log filter field {extra[0]} {extra[1]}")
+        lines.append("execute log display")
+    return lines
 
 
 def _cisco_mac(mac: str) -> str:
@@ -351,19 +368,24 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
             why = {k: _fmt("look_w_high", n, pid=pid, finding=ft[n]) for n, k in enumerate(("it", "en"))}
         refs = ["unknown_probes"] if reason == "unknown" else [fid]
         proto, port = p.get("proto") or "tcp", p.get("port") or 0
-        title = _both("look_t", proto=proto, port=port, src=p.get("src") or "-", dst=p.get("dst") or "-")
+        # Inbound FortiOS VIPs are matched on external IP and external port in policy-lookup.
+        vip_in = bool(fgt and p.get("class") == "inbound" and p.get("extip"))
+        dest_ip = (p.get("extip") if vip_in else p.get("dst")) or "-"
+        dest_port = (p.get("ext_port") or port) if vip_in else port
+        title = _both("look_t", proto=proto, port=dest_port, src=p.get("src") or "-", dst=dest_ip)
         # The phase A verdict the pasted answer is compared with.
-        probe = {k: p.get(k) for k in ("src", "dst", "proto", "port", "verdict", "policy_id")}
+        probe = {"src": p.get("src"), "dst": dest_ip, "proto": proto, "port": dest_port,
+                 "verdict": p.get("verdict"), "policy_id": p.get("policy_id")}
         if fgt:
             q = (f"GET /api/v2/monitor/firewall/policy-lookup?srcintf={p.get('ingress') or intf}"
-                 f"&sourceip={p.get('src')}&dest={p.get('dst')}&protocol={_proto_num(proto)}"
-                 + (f"&destport={port}" if proto in ("tcp", "udp") else "") + (f"&vdom={vdom}" if vdom else ""))
+                 f"&sourceip={p.get('src')}&dest={dest_ip}&protocol={_proto_num(proto)}"
+                 + (f"&destport={dest_port}" if proto in ("tcp", "udp") else "") + (f"&vdom={vdom}" if vdom else ""))
             items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs, note=_both("look_n"),
                                parse="lookup", probe=probe))
         else:
             q = (f"test security-policy-match from {p.get('from_zone') or '<from-zone>'} "
-                 f"to {p.get('to_zone') or '<to-zone>'} source {p.get('src')} destination {p.get('dst')} "
-                 f"protocol {_proto_num(proto)}" + (f" destination-port {port}" if proto in ("tcp", "udp") else ""))
+                 f"to {p.get('to_zone') or '<to-zone>'} source {p.get('src')} destination {dest_ip} "
+                 f"protocol {_proto_num(proto)}" + (f" destination-port {dest_port}" if proto in ("tcp", "udp") else ""))
             items.append(_item(f"lookup-{n}", vendor, title, why, [q], refs, parse="lookup", probe=probe))
 
     # 5. Hit counters of every allowing policy a finding cites.
@@ -393,7 +415,9 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
         why = {k: _fmt("logs_w", n, ip=ip, why=", ".join(_T[f"r_{r}"][n] for r in reasons))
                for n, k in enumerate(("it", "en"))}
         if fgt:
-            dev = (act_fws.get(fw_ip) or {}).get("log_source") or "disk"
+            dev = (act_fws.get(fw_ip) or {}).get("log_source") or fw.get("log_device") or "disk"
+            if dev == "disk" and fw.get("log_device") == "memory":
+                dev = "memory"
             cmds = cli(_fgt_logs(dev, [("srcip", ip)]) + _fgt_logs(dev, [("dstip", ip)]))
         else:
             cmds = [f"show log traffic src in {ip}", f"show log traffic dst in {ip}",
@@ -422,7 +446,7 @@ def _gap_items(fw: Dict[str, Any], exp: Dict[str, Any], act: Optional[Dict[str, 
     return items
 
 
-def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
+def _hunt(fw: Dict[str, Any], ip: str, act: Optional[Dict[str, Any]] = None) -> Dict[str, List[Dict[str, Any]]]:
     vendor, vdom = fw.get("config_type") or "", fw.get("vdom") or ""
     nets = fw.get("internal_nets") or []
     nets_txt = _nets_text(nets)
@@ -434,7 +458,10 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
         def cli(lines: List[str]) -> List[str]:
             return _wrap(lines, vdom)
 
-        dev = "disk"
+        act_fws = {a["device_ip"]: a for a in (act or {}).get("firewalls") or []}
+        dev = (act_fws.get(fw["device_ip"]) or {}).get("log_source") or fw.get("log_device") or "disk"
+        if dev == "disk" and fw.get("log_device") == "memory":
+            dev = "memory"
         out = [
             _item("h-traffic", vendor, _both("h_traffic_t", ip=ip), _both("h_traffic_w"),
                   cli(_fgt_logs(dev, [("srcip", ip)])), ["activity_scan", "activity_large_upload"],
@@ -442,14 +469,16 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
             _item("h-denied", vendor, _both("h_denied_t"), _both("h_denied_w", ip=ip),
                   cli(_fgt_logs(dev, [("srcip", ip), ("action", "deny")])), ["activity_denied"], parse="logs"),
             _item("h-risky", vendor, _both("h_risky_t"), _both("h_risky_w"),
-                  cli([ln for p in RISKY_OUT for ln in _fgt_logs(dev, [("srcip", ip), ("dstport", str(p))])]),
+                  cli(_fgt_logs_multi(dev, [("srcip", ip)],
+                                      [(None, ("dstport", str(p))) for p in RISKY_OUT])),
                   ["activity_risky_outbound"], parse="logs"),
             _item("h-dns", vendor, _both("h_dns_t"), _both("h_dns_w"),
                   cli(_fgt_logs(dev, [("srcip", ip), ("dstport", "53")])), ["dns_any"], note=_both("h_dns_n"),
                   parse="logs"),
             _item("h-security", vendor, _both("h_sec_t"), _both("h_sec_w"),
-                  cli([ln for c in (CAT_IPS, CAT_VIRUS, CAT_WEB, CAT_DNS, CAT_ANOMALY)
-                       for ln in _fgt_logs(dev, [("srcip", ip)], c)]), ["activity_security_event"], parse="logs"),
+                  cli(_fgt_logs_multi(dev, [("srcip", ip)],
+                                      [(c, None) for c in (CAT_IPS, CAT_VIRUS, CAT_WEB, CAT_DNS, CAT_ANOMALY)])),
+                  ["activity_security_event"], parse="logs"),
             _item("h-anonymizer", vendor, _both("h_anon_t"), _both("h_anon_w"),
                   cli(_fgt_logs(dev, [("srcip", ip)], CAT_APP)), ["activity_anonymizer"], note=_both("h_anon_n"),
                   parse="logs"),
@@ -457,25 +486,21 @@ def _hunt(fw: Dict[str, Any], ip: str) -> Dict[str, List[Dict[str, Any]]]:
                   ["activity_security_event", "activity_large_upload"], note=_both("h_gui_n", ip=ip)),
         ]
         sess: List[str] = []
-        for n in nets[:MAX_HUNT_NETS]:
-            net = ipaddress.IPv4Network(n["prefix"], strict=False)
-            sess += ["diagnose sys session filter clear", f"diagnose sys session filter src {ip}",
-                     f"diagnose sys session filter dst {net.network_address} {net.broadcast_address}",
-                     "diagnose sys session list"]
+        if nets[:MAX_HUNT_NETS]:
+            sess = ["diagnose sys session filter clear", f"diagnose sys session filter src {ip}"]
+            for n in nets[:MAX_HUNT_NETS]:
+                net = ipaddress.IPv4Network(n["prefix"], strict=False)
+                sess += [f"diagnose sys session filter dst {net.network_address} {net.broadcast_address}",
+                         "diagnose sys session list"]
         internal = [
             _item("h-lateral", vendor, _both("h_lat_t"), with_nets("h_lat_w"),
-                  cli([ln for p in LATERAL for ln in _fgt_logs(dev, [("srcip", ip), ("dstport", str(p))])]),
+                  cli(_fgt_logs_multi(dev, [("srcip", ip)],
+                                      [(None, ("dstport", str(p))) for p in LATERAL])),
                   ["lateral_admin"], note=_both("h_lat_n"), parse="logs"),
-            _item("h-int-denied", vendor, _both("h_idenied_t"), with_nets("h_idenied_w"),
-                  cli(_fgt_logs(dev, [("srcip", ip), ("action", "deny")])), ["activity_denied"],
-                  note=_both("h_lat_n"), parse="logs"),
-            _item("h-int-attack", vendor, _both("h_iattack_t"), with_nets("h_iattack_w"),
-                  cli([ln for c in (CAT_IPS, CAT_ANOMALY) for ln in _fgt_logs(dev, [("srcip", ip)], c)]),
-                  ["activity_security_event"], note=_both("h_lat_n"), parse="logs"),
         ]
         if sess:
-            internal.insert(1, _item("h-int-sessions", vendor, _both("h_isess_t"), with_nets("h_isess_w"),
-                                     cli(sess), ["activity_scan"], parse="sessions"))
+            internal.append(_item("h-int-sessions", vendor, _both("h_isess_t"), _both("h_isess_w"),
+                                    cli(sess), ["activity_scan"], parse="sessions"))
         return {"internet": out, "internal": internal}
 
     q = f"show log traffic src in {ip}"
@@ -519,7 +544,7 @@ def build_checklist(exp: Dict[str, Any], act: Optional[Dict[str, Any]] = None) -
         groups.append({"firewall": fw["device_ip"], "hostname": fw.get("hostname") or fw["device_ip"],
                        "vendor": fw["config_type"], "vdom": fw.get("vdom") or "",
                        "vsys": fw.get("vsys") or "", "items": _gap_items(fw, exp, act),
-                       "hunt": _hunt(fw, ip)})
+                       "hunt": _hunt(fw, ip, act)})
     # same_segment_invisible is always present: the switch is the only witness.
     mac = (exp.get("identity") or {}).get("mac") or next(
         (a["arp"].get("mac") for a in (act or {}).get("firewalls") or [] if a.get("arp") and a["arp"].get("mac")), None)

@@ -106,6 +106,58 @@ class TestRender(unittest.TestCase):
         self.assertIn("Observed activity: not checked.", text)
         self.assertIn("Activity was not checked", text)
 
+    def test_layout_tables_headers_cant_split_and_stateful_glance_note(self):
+        from docx.oxml.ns import qn
+        from tests.test_ip_investigation_phase_d import _report_payload
+        blob = ipr.render(_report_payload("it"))
+        doc = Document(io.BytesIO(blob))
+        self.assertEqual(doc.core_properties.author, "")
+        self.assertEqual(doc.core_properties.comments, "")
+        self.assertEqual(doc.core_properties.last_modified_by, "")
+        rpr_def = doc.styles.element.find(f"./{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:lang')}")
+        self.assertEqual(rpr_def.get(qn("w:val")), "it-IT")
+        self.assertIsNotNone(doc.styles["SN Code"].element.find(f"./{qn('w:rPr')}/{qn('w:noProof')}"))
+        en_doc = Document(io.BytesIO(ipr.render(_report_payload("en"))))
+        self.assertEqual(
+            en_doc.styles.element.find(f"./{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:lang')}").get(qn("w:val")),
+            "en-US",
+        )
+        banners = [p for p in doc.paragraphs if "→ internet" in p.text and p.style.name == "Heading 3"]
+        self.assertTrue(banners)
+        self.assertIsNotNone(banners[0]._p.pPr.find(qn("w:shd")))
+        self.assertIsNotNone(banners[0]._p.pPr.find(qn("w:pBdr")))
+        self.assertTrue(doc.tables)
+        for table in doc.tables:
+            tbl_pr = table._tbl.tblPr
+            self.assertIsNotNone(tbl_pr.find(qn("w:tblW")))
+            self.assertEqual(tbl_pr.find(qn("w:tblLayout")).get(qn("w:type")), "fixed")
+            self.assertIsNotNone(table.rows[0]._tr.trPr.find(qn("w:tblHeader")))
+            for row in table.rows:
+                self.assertIsNotNone(row._tr.trPr.find(qn("w:cantSplit")))
+        text = _text(blob)
+        self.assertIn("In sintesi", text)
+        self.assertIn("Azioni prioritarie", text)
+        self.assertIn("firewall stateful", text)
+        for word in ("clean", "pulit", "compromess", "compromised"):
+            self.assertNotIn(word, text.lower())
+
+    def test_collapsed_implicit_deny_matrix_and_grouped_blocked_ports(self):
+        payload = _payload("en")
+        fw = payload["exposure"]["results"][0]["firewalls"][0]
+        fw["directions"]["out_internal"]["blocked"] = [{
+            "verdict": "DENY", "policy_id": None, "implicit": True, "policy_name": "",
+            "src_names": "", "dst_names": "", "service": "", "logging": "", "not_logged": None,
+            "above": "", "peers": [{"target": f"net-{k}", "ports": "tcp/22, tcp/445"} for k in range(4)],
+        }]
+        fw["probes"].extend([
+            {"class": "lateral", "target": f"10.{50 + k}.0.0/24", "proto": proto, "port": p,
+             "verdict": "DENY", "policy_id": None, "src": "10.0.20.20", "dst": f"10.{50 + k}.0.1"}
+            for k in range(4) for proto, p in ipi.LATERAL_PORTS
+        ])
+        text = _text(ipr.render(_dump(payload)))
+        self.assertIn("net-0, net-1, net-2, net-3 [tcp/22, tcp/445]", text)
+        self.assertIn("Other 6 networks (implicit deny):", text)
+
 
 def _emitted_finding_ids():
     """Every finding id phases A and B can emit, read from their source so a new

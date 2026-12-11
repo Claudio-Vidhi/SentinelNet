@@ -183,6 +183,17 @@ class TestHunt(unittest.TestCase):
                 self.assertTrue(it[field]["it"] and it[field]["en"], it["id"])
             self.assertNotEqual(it["title"]["it"], "")
 
+    def test_diskless_uses_memory_and_vip_lookup_uses_external_ip_and_port(self):
+        cfg = "# Log hard disk: Not available\n" + FGT_OT
+        r = ipi.investigate_ip(CONSOLE, [_fw(cfg)])
+        g = _groups(r)["192.0.2.1"]
+        items = _items(g)
+        self.assertIn("execute log filter device memory", items["logs"]["commands"])
+        self.assertNotIn("execute log filter device disk", items["logs"]["commands"])
+        self.assertIn("execute log filter device memory", g["hunt"]["internet"][0]["commands"])
+        look_vip = items["lookup-1"]["commands"][0]
+        self.assertIn("srcintf=port1&sourceip=203.0.113.1&dest=198.51.100.2&protocol=6&destport=8080", look_vip)
+
 
 class TestReportAndApi(unittest.TestCase):
     def test_report_sections_both_languages(self):

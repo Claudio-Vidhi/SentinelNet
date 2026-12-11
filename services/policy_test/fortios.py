@@ -55,6 +55,7 @@ class FortiOSPolicyEnvironment:
     services: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     vips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     ippools: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    iface_to_zone: Dict[str, str] = field(default_factory=dict)
     policy_routes: List[Dict[str, Any]] = field(default_factory=list)
     policy_nat_pools: Dict[str, List[str]] = field(default_factory=dict)
     policy_dst_names: Dict[str, List[str]] = field(default_factory=dict)
@@ -326,6 +327,8 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             status = _forti_set1(entry, "status", "up").lower()
             alias = _forti_set1(entry, "alias", "")
             vrf = _forti_set1(entry, "vrf", "")
+            role = _forti_set1(entry, "role", "").lower()
+            itype = _forti_set1(entry, "type", "").lower()
             if len(ip_tokens) >= 2 and _is_ip(ip_tokens[0]) and _is_ip(ip_tokens[1]):
                 ip_str, mask_str = ip_tokens[0], ip_tokens[1]
                 iface_info = {
@@ -335,6 +338,8 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                     "status": status,
                     "alias": alias,
                     "vrf": vrf,
+                    "role": role,
+                    "type": itype,
                 }
                 env.interfaces[name] = iface_info
 
@@ -354,6 +359,28 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                         ))
                     except Exception:
                         pass
+
+    # 5a. Map interfaces to zones and SD-WAN zones
+    zone_node = _forti_get(root, "system zone")
+    if zone_node:
+        for zname, zentry in zone_node.get("children", {}).items():
+            for member in zentry.get("sets", {}).get("interface", []):
+                if member:
+                    env.iface_to_zone[member.lower()] = zname
+    sdwan_node = _forti_get(root, "system sdwan")
+    if sdwan_node:
+        members_node = sdwan_node.get("children", {}).get("members") or {}
+        for _mid, mentry in members_node.get("children", {}).items():
+            intf_name = _forti_set1(mentry, "interface")
+            if intf_name:
+                env.iface_to_zone[intf_name.lower()] = _forti_set1(mentry, "zone") or "virtual-wan-link"
+    vwl_node = _forti_get(root, "system virtual-wan-link")
+    if vwl_node:
+        members_node = vwl_node.get("children", {}).get("members") or {}
+        for _mid, mentry in members_node.get("children", {}).items():
+            intf_name = _forti_set1(mentry, "interface")
+            if intf_name:
+                env.iface_to_zone.setdefault(intf_name.lower(), "virtual-wan-link")
 
     # 5b. Parse Virtual IPs (DNAT) and IP Pools (SNAT) before policies
     vip_node = _forti_get(root, "firewall vip")
@@ -393,40 +420,57 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
         for rid, entry in static_node.get("children", {}).items():
             sets = entry.get("sets", {})
             status = _forti_set1(entry, "status", "enable").lower()
-            if status == "disable":
+            if status == "disable" or _forti_set1(entry, "blackhole", "disable").lower() == "enable":
                 continue
 
-            dst = sets.get("dst", ["0.0.0.0", "0.0.0.0"])
             gw = _forti_set1(entry, "gateway")
-            device = _forti_set1(entry, "device")
+            device = _forti_set1(entry, "device") or _forti_set1(entry, "sdwan-zone")
+            if not device and _forti_set1(entry, "sdwan", "disable").lower() == "enable":
+                device = "virtual-wan-link"
             distance = int(_forti_set1(entry, "distance", "10") or 10)
             vrf = _forti_set1(entry, "vrf", "")
 
-            if len(dst) >= 2 and _is_ip(dst[0]) and _is_ip(dst[1]):
-                net_str, mask_str = dst[0], dst[1]
+            dst_cubes: List[Cube] = []
+            if "dst" in sets:
+                dst = sets["dst"]
+                if len(dst) >= 2 and _is_ip(dst[0]) and _is_ip(dst[1]):
+                    try:
+                        dst_cubes = [Cube.from_netmask(dst[0], dst[1])]
+                    except Exception:
+                        dst_cubes = []
+            else:
+                dstaddr_name = _forti_set1(entry, "dstaddr")
+                if dstaddr_name:
+                    b_cubes = lookup_builtin_address(dstaddr_name)
+                    if b_cubes is not None:
+                        dst_cubes = list(b_cubes)
+                    else:
+                        dst_cubes = list(env.addresses.get(dstaddr_name) or [])
+                else:
+                    dst_cubes = [Cube.any()]
+
+            egress_intf = device
+            if gw and not egress_intf:
                 try:
-                    p_cube = Cube.from_netmask(net_str, mask_str)
-                    pfx_len = mask_to_prefix_len(p_cube.mask) or 0
-                    pfx_str = f"{int_to_ip(p_cube.value)}/{pfx_len}"
-
-                    egress_intf = device
-                    if gw and not egress_intf:
-                        gw_int = ip_to_int(gw)
-                        matched = next((cr for cr in connected_routes if cr.prefix_cube.contains_ip(gw_int)), None)
-                        if matched:
-                            egress_intf = matched.interface
-
-                    static_routes.append(Route(
-                        prefix=pfx_str,
-                        prefix_cube=p_cube,
-                        next_hop=gw or None,
-                        interface=egress_intf,
-                        source="static",
-                        distance=distance,
-                        vrf=vrf,
-                    ))
+                    gw_int = ip_to_int(gw)
+                    matched = next((cr for cr in connected_routes if cr.prefix_cube.contains_ip(gw_int)), None)
+                    if matched:
+                        egress_intf = matched.interface
                 except Exception:
                     pass
+
+            for p_cube in dst_cubes:
+                pfx_len = mask_to_prefix_len(p_cube.mask) or 0
+                pfx_str = f"{int_to_ip(p_cube.value)}/{pfx_len}"
+                static_routes.append(Route(
+                    prefix=pfx_str,
+                    prefix_cube=p_cube,
+                    next_hop=gw or None,
+                    interface=egress_intf,
+                    source="static",
+                    distance=distance,
+                    vrf=vrf,
+                ))
 
     # 6b. Parse policy routes (PBR)
     pbr_node = _forti_get(root, "router policy")
@@ -464,12 +508,30 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                 "comment": _forti_set1(entry, "comments", ""),
             })
 
-    # Dynamic routing check
-    dynamic_present = bool(_forti_get(root, "router ospf") or _forti_get(root, "router bgp"))
+    # Dynamic routing check: ignore default empty redistribute shells.
+    dyn_protocols: List[str] = []
+    ospf = _forti_get(root, "router ospf")
+    if ospf:
+        rid = _forti_set1(ospf, "router-id", "")
+        ochild = ospf.get("children", {})
+        if (rid and rid != "0.0.0.0") or any(
+            ochild.get(k, {}).get("children") for k in ("area", "network", "ospf-interface", "neighbor")
+        ):
+            dyn_protocols.append("ospf")
+    bgp = _forti_get(root, "router bgp")
+    if bgp:
+        asn = _forti_set1(bgp, "as", "")
+        rid = _forti_set1(bgp, "router-id", "")
+        bchild = bgp.get("children", {})
+        if (asn and asn != "0") or (rid and rid != "0.0.0.0") or any(
+            bchild.get(k, {}).get("children")
+            for k in ("neighbor", "neighbor-group", "neighbor-range", "network")
+        ):
+            dyn_protocols.append("bgp")
     env.route_table = RouteTable(
         routes=connected_routes + static_routes,
-        dynamic_routing_present=dynamic_present,
-        protocols=["ospf" if _forti_get(root, "router ospf") else "bgp"] if dynamic_present else [],
+        dynamic_routing_present=bool(dyn_protocols),
+        protocols=dyn_protocols,
     )
 
     # 6c. IPS sensors. Only the CVE list and the action are kept: an entry

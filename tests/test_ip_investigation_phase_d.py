@@ -224,8 +224,11 @@ class TestExposure(unittest.TestCase):
                           http["ips"], http["appctrl"]), ("1", False, "always", False, False))
 
     def test_utm_only_logging_without_profiles_is_not_logged(self):
-        f = _fired(self.console)["not_logged"]
-        self.assertEqual(f["policy_ids"], ["1", "2", "3"])
+        fired = _fired(self.console)
+        self.assertEqual(fired["not_logged"]["policy_ids"], ["1", "2", "3", "4"])
+        self.assertNotIn("lateral_admin", fired)
+        out_int = self.console["firewalls"][0]["directions"]["out_internal"]["allowed"]
+        self.assertEqual([g["policy_id"] for g in out_int], ["4"])
         allowed = self.console["firewalls"][0]["directions"]["in_internal"]["allowed"]
         self.assertTrue(all(g["not_logged"] for g in allowed))
 

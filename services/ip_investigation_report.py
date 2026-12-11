@@ -17,20 +17,23 @@ from typing import Any, Dict, List, Optional, cast
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.style import WD_STYLE_TYPE
-from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls
-from docx.shared import Pt, RGBColor
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Inches, Pt, RGBColor
 from docx.styles.style import ParagraphStyle
 
 from services import ip_evidence
 from services.ip_checklist import build_checklist
 from services.ip_investigation import book_name, parse_book
 from services.netsec_audit.docx_export import _set_cell_background
-from services.status_report.docx_render import _table
 
 # Product palette, as in the compliance report.
 C_NAVY = RGBColor(15, 23, 42)
 C_SLATE = RGBColor(71, 85, 105)
+C_BLUE = RGBColor(30, 58, 95)
+C_GREEN = RGBColor(21, 128, 61)
+C_AMBER = RGBColor(180, 83, 9)
 _SEV_FILL = {"high": "fee2e2", "medium": "fef3c7", "low": "f1f5f9", "info": "f1f5f9"}
 EVIDENCE_INLINE = 10  # log rows shown next to the findings; the rest go to the appendix
 
@@ -227,10 +230,12 @@ _TXT: Dict[str, tuple] = {
     "dir_out_internal": ("{ip} → reti interne", "{ip} → internal networks"),
     "dir_in_internet": ("Internet → {ip}", "Internet → {ip}"),
     "dir_in_internal": ("Reti interne e VPN → {ip}", "Internal networks and VPN → {ip}"),
-    "allowed_h": ("Consentito", "Allowed"),
+    "allowed_h": ("Traffico consentito", "Allowed traffic"),
     "blocked_h": ("Bloccato: protezioni presenti", "Blocked: protections in place"),
-    "nothing_allowed": ("Nessun flusso di prova consentito.", "No probe flow is allowed."),
-    "nothing_blocked": ("Nessun flusso di prova bloccato.", "No probe flow is blocked."),
+    "nothing_allowed": ("Nessun traffico consentito tra i flussi di prova testati.",
+                        "No traffic allowed among the tested probe flows."),
+    "nothing_blocked": ("Nessun blocco rilevato tra i flussi di prova testati.",
+                        "No block triggered among the tested probe flows."),
     "no_probes": ("Nessun flusso di prova in questa direzione.", "No probe flow in this direction."),
     "probed": ("Flussi provati", "Probed flows"),
     "stops": ("Cosa ferma", "What it stops"),
@@ -323,6 +328,30 @@ _TXT: Dict[str, tuple] = {
     "stop": ("Per fermarlo", "To stop it"),
     "switch_label": ("Switch di accesso", "Access switch"),
     "gui_only": ("Nessun comando CLI.", "No CLI command."),
+    "glance_h": ("In sintesi", "At a glance"),
+    "glance_out_inet": ("Uscita internet", "Internet outbound"),
+    "glance_in_inet": ("Pubblicazioni internet (VIP)", "Internet publications (VIP)"),
+    "glance_internal": ("Raggiungibilità interna / VPN", "Internal / VPN reachability"),
+    "glance_logging": ("Visibilità dei log", "Logging visibility"),
+    "glance_allowed_via": ("consentita via policy {pids}", "allowed via policies {pids}"),
+    "glance_blocked_by": ("bloccata ({why})", "blocked ({why})"),
+    "glance_stateful_vip": ("NB: il traffico di risposta verso internet sulle sessioni avviate tramite i VIP pubblicati è comunque consentito (firewall stateful).",
+                            "Note: return traffic to the internet on sessions initiated through published VIPs is still allowed (stateful firewall)."),
+    "glance_vips_none": ("nessuna pubblicazione rilevata", "no publications detected"),
+    "glance_in_int_out": ("in uscita: {out}; in ingresso: {inn}", "outbound: {out}; inbound: {inn}"),
+    "glance_none_short": ("nessun flusso di prova consentito", "no probe flow allowed"),
+    "glance_logs_blind": ("policy senza log del traffico normale: {pids}",
+                          "policies without normal-traffic logging: {pids}"),
+    "glance_logs_ok": ("tutte le policy che consentono i flussi di prova registrano il traffico",
+                       "every policy allowing probe flows logs the traffic"),
+    "actions_h": ("Azioni prioritarie", "Priority actions"),
+    "actions_intro": ("Riepilogo operativo delle azioni consigliate per i rilievi emersi, in ordine di gravità.",
+                      "Operational summary of recommended actions for the findings raised, ordered by severity."),
+    "col_ips_pols": ("Indirizzi / policy", "Addresses / policies"),
+    "col_action": ("Azione consigliata", "Recommended action"),
+    "more_supernets": ("(+{n} supernet)", "(+{n} supernets)"),
+    "matrix_implicit_other": ("Altre {n} reti (deny implicito): {nets}",
+                              "Other {n} networks (implicit deny): {nets}"),
 }
 DIR_KEYS = ("out_internet", "out_internal", "in_internet", "in_internal")
 
@@ -397,10 +426,10 @@ _NOT_EVAL_LABEL = {
 }
 _LIMIT: Dict[str, tuple] = {
     "same_segment_invisible": (
-        "Il traffico verso host della stessa VLAN o dello stesso hypervisor non attraversa il "
+        "Il traffico verso host della stessa VLAN non attraversa il "
         "firewall: non è coperto da questa analisi. \"Altri server\" è verificato solo per i "
         "server in altre zone.",
-        "Traffic to hosts in the same VLAN or on the same hypervisor never crosses the "
+        "Traffic to hosts in the same VLAN never crosses the "
         "firewall: this analysis does not cover it. \"Other servers\" is answered only for "
         "servers in other zones."),
     "not_checked": ("L'attività non è stata verificata: questo documento riporta solo "
@@ -742,18 +771,18 @@ _EXPLAIN: Dict[str, Dict[str, tuple]] = {
     },
     "same_segment_invisible": {
         "title": ("Traffico nello stesso segmento", "Same-segment traffic"),
-        "what": ("Il traffico tra host della stessa VLAN o dello stesso hypervisor non attraversa "
+        "what": ("Il traffico tra host della stessa VLAN non attraversa "
                  "il firewall.",
-                 "Traffic between hosts in the same VLAN or on the same hypervisor does not "
+                 "Traffic between hosts in the same VLAN does not "
                  "cross the firewall."),
         "why": ("Quel traffico non compare né nella configurazione analizzata né nei log del "
                 "firewall: questa indagine non lo copre.",
                 "That traffic appears neither in the analysed configuration nor in the firewall "
                 "logs: this investigation does not cover it."),
         "action": ("Se serve visibilità su quel traffico, usare una segmentazione più fine o i log "
-                   "di switch e hypervisor.",
+                   "degli switch.",
                    "If visibility on that traffic is needed, use finer segmentation or the "
-                   "switch and hypervisor logs."),
+                   "switch logs."),
     },
     "activity_scan": {
         "title": ("Molte destinazioni contattate", "Many destinations contacted"),
@@ -860,6 +889,107 @@ def _fmt_ts(ts: Optional[float]) -> str:
     return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else "-"
 
 
+def _set_rpr_lang(rpr: Any, bcp47: str) -> None:
+    lang_el = rpr.find(qn("w:lang"))
+    if lang_el is not None:
+        rpr.remove(lang_el)
+    rpr.append(parse_xml(f'<w:lang {nsdecls("w")} w:val="{bcp47}"/>'))
+
+
+def _styled_table(
+    doc: Any,
+    header: List[str],
+    rows: List[List[Any]],
+    weights: Optional[List[float]] = None,
+    font_size: float = 8.5,
+) -> Any:
+    """Create a fixed-width table fitting the current section margins without row splits."""
+    sect = doc.sections[-1]
+    avail_emu = int(sect.page_width - sect.left_margin - sect.right_margin)
+    avail_twips = max(2000, round(avail_emu / 635))
+    w_list = weights if (weights and len(weights) == len(header)) else [1.0] * len(header)
+    w_sum = sum(w_list) or 1.0
+    col_twips = [max(360, round(avail_twips * w / w_sum)) for w in w_list]
+    if col_twips:
+        col_twips[-1] += avail_twips - sum(col_twips)
+
+    table = doc.add_table(rows=1, cols=len(header))
+    table.autofit = False
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+
+    tbl_pr = table._tbl.tblPr
+    tbl_w = tbl_pr.find(qn("w:tblW"))
+    if tbl_w is not None:
+        tbl_pr.remove(tbl_w)
+    tbl_pr.append(parse_xml(f'<w:tblW {nsdecls("w")} w:w="{avail_twips}" w:type="dxa"/>'))
+    layout = tbl_pr.find(qn("w:tblLayout"))
+    if layout is not None:
+        tbl_pr.remove(layout)
+    tbl_pr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
+    borders = tbl_pr.find(qn("w:tblBorders"))
+    if borders is not None:
+        tbl_pr.remove(borders)
+    tbl_pr.append(parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        '<w:top w:val="single" w:sz="4" w:space="0" w:color="cbd5e1"/>'
+        '<w:left w:val="single" w:sz="4" w:space="0" w:color="cbd5e1"/>'
+        '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="cbd5e1"/>'
+        '<w:right w:val="single" w:sz="4" w:space="0" w:color="cbd5e1"/>'
+        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="e2e8f0"/>'
+        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="e2e8f0"/>'
+        '</w:tblBorders>'
+    ))
+    mar = tbl_pr.find(qn("w:tblCellMar"))
+    if mar is not None:
+        tbl_pr.remove(mar)
+    tbl_pr.append(parse_xml(
+        f'<w:tblCellMar {nsdecls("w")}>'
+        '<w:top w:w="55" w:type="dxa"/><w:left w:w="80" w:type="dxa"/>'
+        '<w:bottom w:w="55" w:type="dxa"/><w:right w:w="80" w:type="dxa"/>'
+        '</w:tblCellMar>'
+    ))
+
+    grid = table._tbl.tblGrid
+    for old_gc in list(grid):
+        grid.remove(old_gc)
+    for cw in col_twips:
+        gc = OxmlElement("w:gridCol")
+        gc.set(qn("w:w"), str(cw))
+        grid.append(gc)
+
+    def _set_cell(cell: Any, text: str, cw: int, bold: bool = False, header_cell: bool = False) -> None:
+        tc_pr = cell._tc.get_or_add_tcPr()
+        old_w = tc_pr.find(qn("w:tcW"))
+        if old_w is not None:
+            tc_pr.remove(old_w)
+        tc_pr.append(parse_xml(f'<w:tcW {nsdecls("w")} w:w="{cw}" w:type="dxa"/>'))
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        run = p.add_run(text)
+        run.font.name = "Arial"
+        run.font.size = Pt(font_size)
+        run.bold = bold
+        if header_cell:
+            run.font.color.rgb = C_NAVY
+
+    hdr_tr_pr = table.rows[0]._tr.get_or_add_trPr()
+    hdr_tr_pr.append(OxmlElement("w:tblHeader"))
+    hdr_tr_pr.append(OxmlElement("w:cantSplit"))
+    for idx, h in enumerate(header):
+        cell = table.rows[0].cells[idx]
+        _set_cell(cell, str(h), col_twips[idx], bold=True, header_cell=True)
+        _set_cell_background(cell, "f1f5f9")
+
+    for rdata in rows:
+        row = table.add_row()
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        for idx, value in enumerate(rdata):
+            _set_cell(row.cells[idx], "" if value is None else str(value), col_twips[idx])
+
+    return table
+
+
 def render(req: Dict[str, Any]) -> bytes:
     en = req.get("lang") == "en"
     i = 1 if en else 0
@@ -919,14 +1049,52 @@ def render(req: Dict[str, Any]) -> bytes:
         return " ".join(parts)
 
     doc = Document()
+    props = doc.core_properties
+    props.author = ""
+    props.comments = ""
+    props.last_modified_by = ""
+    props.title = ""
+    props.subject = ""
+    props.keywords = ""
+    props.category = ""
+    now_utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    props.created = now_utc
+    props.modified = now_utc
+    sect0 = doc.sections[0]
+    sect0.top_margin = Inches(0.6)
+    sect0.bottom_margin = Inches(0.6)
+    sect0.left_margin = Inches(0.55)
+    sect0.right_margin = Inches(0.55)
     normal = cast(ParagraphStyle, doc.styles["Normal"])
     normal.font.name = "Arial"
     normal.font.size = Pt(10)
-    for name in ("Title", "Heading 1", "Heading 2", "Heading 3"):
+    bcp47 = "en-US" if en else "it-IT"
+    rpr_def = doc.styles.element.find(f"./{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}")
+    if rpr_def is not None:
+        _set_rpr_lang(rpr_def, bcp47)
+    _set_rpr_lang(normal.element.get_or_add_rPr(), bcp47)
+
+    heading_specs = {
+        "Title": (18, 0, 8, False),
+        "Heading 1": (13.5, 14, 6, True),
+        "Heading 2": (11.5, 12, 4, False),
+        "Heading 3": (10, 8, 3, False),
+    }
+    for name, (sz, sb, sa, underline) in heading_specs.items():
         style = cast(ParagraphStyle, doc.styles[name])
         style.font.name = "Arial"
+        style.font.size = Pt(sz)
+        style.font.bold = True
         style.font.color.rgb = C_NAVY
-    # Config excerpts: monospace on a light tone, tight lines, never split by Word.
+        style.paragraph_format.space_before = Pt(sb)
+        style.paragraph_format.space_after = Pt(sa)
+        _set_rpr_lang(style.element.get_or_add_rPr(), bcp47)
+        if underline:
+            style.element.get_or_add_pPr().append(parse_xml(
+                f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="8" w:space="4" w:color="cbd5e1"/></w:pBdr>'
+            ))
+
+    # Config excerpts: monospace on a light tone, tight lines, never split or spellchecked by Word.
     code = cast(ParagraphStyle, doc.styles.add_style("SN Code", WD_STYLE_TYPE.PARAGRAPH))
     code.base_style = normal
     code.font.name = "Consolas"
@@ -935,17 +1103,28 @@ def render(req: Dict[str, Any]) -> bytes:
     code.paragraph_format.space_after = Pt(8)
     code.paragraph_format.line_spacing = 1.0
     code.paragraph_format.keep_together = True
+    code.element.get_or_add_rPr().append(parse_xml(f'<w:noProof {nsdecls("w")}/>'))
 
-    def sev_table(header: List[str], rows: List[List[Any]], codes: List[str]) -> None:
-        table = _table(doc, header, rows)
+    def sev_table(
+        header: List[str],
+        rows: List[List[Any]],
+        codes: List[str],
+        weights: Optional[List[float]] = None,
+        font_size: float = 8.0,
+    ) -> None:
+        table = _styled_table(doc, header, rows, weights=weights, font_size=font_size)
         for row, code in zip(table.rows[1:], codes):
             _set_cell_background(row.cells[0], _SEV_FILL.get(code, "f1f5f9"))
 
-    def label(text: str) -> None:
+    def label(text: str, color: RGBColor = C_SLATE) -> None:
         p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_before = Pt(7)
+        p.paragraph_format.space_after = Pt(2)
         p.paragraph_format.keep_with_next = True
-        p.add_run(text).bold = True
+        r_ = p.add_run(text)
+        r_.bold = True
+        r_.font.size = Pt(9)
+        r_.font.color.rgb = color
 
     def code_block(text: str) -> None:
         p = doc.add_paragraph(style="SN Code")
@@ -1019,7 +1198,102 @@ def render(req: Dict[str, Any]) -> bytes:
         return out
 
     def peers_text(g: Dict[str, Any]) -> str:
-        return "; ".join(f"{p['target']}: {p['ports']}" for p in g.get("peers") or [])
+        by_ports: Dict[str, List[str]] = {}
+        for p in g.get("peers") or []:
+            by_ports.setdefault(p.get("ports") or "", []).append(p["target"])
+        parts = []
+        for ports, targets in by_ports.items():
+            if len(targets) == 1:
+                parts.append(f"{targets[0]}: {ports}" if ports else targets[0])
+            else:
+                joined = ", ".join(targets)
+                parts.append(f"{joined} [{ports}]" if ports else joined)
+        return "; ".join(parts)
+
+    def format_iface(fw: Dict[str, Any]) -> str:
+        intf = fw.get("interface") or ""
+        alias = fw.get("interface_alias") or ""
+        zone = fw.get("zone") or ""
+        gw = fw.get("interface_ip") or ""
+        head = f"{intf} ({alias})" if alias and alias != intf else intf
+        base = " / ".join(x for x in (head, zone) if x) or "-"
+        return f"{base} · gw {gw}" if gw else base
+
+    def format_objects(objs: List[Dict[str, Any]]) -> str:
+        if not objs:
+            return "-"
+        specific, broad = [], []
+        for o in objs:
+            pfx = o.get("prefix") or ""
+            try:
+                plen = int(pfx.split("/")[1]) if "/" in pfx else 32
+            except ValueError:
+                plen = 32
+            (specific if plen >= 17 else broad).append(f"{o['name']} ({pfx})")
+        if specific:
+            shown = ", ".join(specific[:6])
+            if len(specific) > 6:
+                shown += f" (+{len(specific) - 6})"
+            return f"{shown} {t('more_supernets', n=len(broad))}" if broad else shown
+        shown = ", ".join(broad[:6])
+        return f"{shown} (+{len(broad) - 6})" if len(broad) > 6 else shown
+
+    def add_glance(r: Dict[str, Any]) -> None:
+        placed = [fw for fw in r["firewalls"] if fw.get("directions")]
+        if not placed:
+            return
+        out_allow, out_block = [], []
+        int_out, int_in = [], []
+        pub_items, pub_allowed = [], False
+        blind_pids: List[str] = []
+        for fw in placed:
+            dirs = fw.get("directions") or {}
+            oi = dirs.get("out_internet") or {}
+            for g in oi.get("allowed") or []:
+                if g.get("policy_id"):
+                    out_allow.append(g["policy_id"])
+            for g in oi.get("blocked") or []:
+                if g.get("policy_id"):
+                    out_block.append(f"policy {g['policy_id']}" + (f" ({g['policy_name']})" if g.get("policy_name") else ""))
+                elif g.get("implicit"):
+                    out_block.append(t("implicit_deny"))
+            for g in (dirs.get("out_internal") or {}).get("allowed") or []:
+                if g.get("policy_id"):
+                    int_out.append(f"#{g['policy_id']} ({len(g.get('peers') or [])})")
+            for g in (dirs.get("in_internal") or {}).get("allowed") or []:
+                if g.get("policy_id"):
+                    int_in.append(f"#{g['policy_id']} ({len(g.get('peers') or [])})")
+            for x in fw.get("published") or []:
+                if x.get("verdict") == "PERMIT":
+                    pub_allowed = True
+                    pub_items.append(
+                        f"{x.get('vip') or ''} ({x.get('extip') or '-'}:{x.get('ext_port') or '*'} -> "
+                        f"{x.get('proto')}/{x.get('port')}, policy {x.get('policy_id') or '-'})"
+                    )
+            for dk in DIR_KEYS:
+                for g in (dirs.get(dk) or {}).get("allowed") or []:
+                    if g.get("not_logged") and g.get("policy_id") and g["policy_id"] not in blind_pids:
+                        blind_pids.append(g["policy_id"])
+
+        doc.add_heading(t("glance_h"), level=2)
+        out_txt = (t("glance_allowed_via", pids=", ".join(dict.fromkeys(out_allow)))
+                   if out_allow else t("glance_blocked_by", why="; ".join(dict.fromkeys(out_block)) or t("implicit_deny")))
+        if not out_allow and pub_allowed:
+            out_txt += " " + t("glance_stateful_vip")
+        bullets = [
+            (t("glance_out_inet"), out_txt),
+            (t("glance_in_inet"), "; ".join(pub_items) if pub_items else t("glance_vips_none")),
+            (t("glance_internal"), t("glance_in_int_out",
+                                     out=", ".join(int_out) if int_out else t("glance_none_short"),
+                                     inn=", ".join(int_in) if int_in else t("glance_none_short"))),
+            (t("glance_logging"), t("glance_logs_blind", pids=", ".join(blind_pids))
+             if blind_pids else t("glance_logs_ok")),
+        ]
+        for lbl, txt in bullets:
+            p = doc.add_paragraph(style="List Bullet")
+            p.paragraph_format.space_after = Pt(2)
+            p.add_run(lbl + ": ").bold = True
+            p.add_run(txt)
 
     def observed(act: Optional[Dict[str, Any]], key: str) -> str:
         if act is None:
@@ -1038,49 +1312,94 @@ def render(req: Dict[str, Any]) -> bytes:
         if not placed:
             return
         doc.add_heading(t("directions_h"), level=2)
-        doc.add_paragraph(t("directions_intro"))
+        intro = doc.add_paragraph()
+        intro.paragraph_format.space_after = Pt(6)
+        irun = intro.add_run(t("directions_intro"))
+        irun.font.size = Pt(9)
+        irun.font.color.rgb = C_SLATE
+
+        def small_note(text: str, color: RGBColor = C_SLATE) -> None:
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Pt(6)
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(3)
+            r_ = p.add_run(text)
+            r_.font.size = Pt(8.5)
+            r_.font.color.rgb = color
+
         for key in DIR_KEYS:
-            doc.add_heading(t(f"dir_{key}", ip=r["ip"]), level=3)
+            banner = doc.add_heading(t(f"dir_{key}", ip=r["ip"]), level=3)
+            banner.paragraph_format.space_before = Pt(10)
+            banner.paragraph_format.space_after = Pt(4)
+            banner.paragraph_format.keep_with_next = True
+            for r_ in banner.runs:
+                r_.font.size = Pt(10.5)
+                r_.bold = True
+                r_.font.color.rgb = C_NAVY
+            bpr = banner._p.get_or_add_pPr()
+            bpr.append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:fill="e2e8f0"/>'))
+            bpr.append(parse_xml(
+                f'<w:pBdr {nsdecls("w")}>'
+                '<w:top w:val="single" w:sz="4" w:space="4" w:color="cbd5e1"/>'
+                '<w:left w:val="single" w:sz="24" w:space="8" w:color="1e3a5f"/>'
+                '<w:bottom w:val="single" w:sz="4" w:space="4" w:color="cbd5e1"/>'
+                '</w:pBdr>'
+            ))
             for fw in placed:
                 d = fw["directions"].get(key) or {}
                 allowed, blocked = d.get("allowed") or [], d.get("blocked") or []
                 undetermined = d.get("undetermined") or []
                 if len(placed) > 1:
-                    label(fw_label(fw["device_ip"]))
+                    label(fw_label(fw["device_ip"]), C_NAVY)
                 if not (allowed or blocked or undetermined):
-                    doc.add_paragraph(t("no_probes"))
+                    small_note(t("no_probes"))
                     continue
-                label(t("allowed_h"))
                 if allowed:
-                    _table(doc, [t("policies"), t("name"), t("source"), t("destination"), t("service"),
-                                 t("probed"), t("logging")],
-                           [[g.get("policy_id") or "-", g.get("policy_name") or "", g.get("src_names") or "-",
-                             g.get("dst_names") or "-", g.get("service") or "-", peers_text(g),
-                             g.get("logging") or "-"] for g in allowed])
+                    label(t("allowed_h"), C_GREEN)
+                    _styled_table(doc, [t("policies"), t("name"), t("source"), t("destination"), t("service"),
+                                        t("probed"), t("logging")],
+                                  [[g.get("policy_id") or "-", g.get("policy_name") or "", g.get("src_names") or "-",
+                                    g.get("dst_names") or "-", g.get("service") or "-", peers_text(g),
+                                    g.get("logging") or "-"] for g in allowed],
+                                  weights=[0.55, 1.0, 1.0, 1.0, 0.85, 1.85, 0.95], font_size=7.5)
                     missing = [g["policy_id"] for g in allowed if g.get("not_logged") and g.get("policy_id")]
                     if missing:
-                        doc.add_paragraph(t("logging_missing", ids=", ".join(missing)))
+                        small_note(t("logging_missing", ids=", ".join(missing)), C_AMBER)
                     elif all(g.get("not_logged") is None for g in allowed):
-                        doc.add_paragraph(t("logging_not_eval"))
+                        small_note(t("logging_not_eval"))
                     else:
-                        doc.add_paragraph(t("logging_ok"))
+                        small_note(t("logging_ok"))
                 else:
-                    doc.add_paragraph(t("nothing_allowed"))
-                label(t("blocked_h"))
+                    small_note(t("nothing_allowed"))
                 if blocked:
-                    _table(doc, [t("policies"), t("name"), t("stops")],
-                           [[g.get("policy_id") or t("implicit_deny"), g.get("policy_name") or "",
-                             peers_text(g)] for g in blocked])
+                    label(t("blocked_h"), C_BLUE)
+                    _styled_table(doc, [t("policies"), t("name"), t("stops")],
+                                  [[g.get("policy_id") or t("implicit_deny"), g.get("policy_name") or "",
+                                    peers_text(g)] for g in blocked],
+                                  weights=[1.1, 1.4, 4.7], font_size=8.0)
                     for g in blocked:
                         if g.get("above"):
-                            doc.add_paragraph(t("above_note", pid=g.get("policy_id"), ids=g["above"]))
+                            small_note(t("above_note", pid=g.get("policy_id"), ids=g["above"]))
                 else:
-                    doc.add_paragraph(t("nothing_blocked"))
+                    small_note(t("nothing_blocked"))
                 if undetermined:
-                    doc.add_paragraph(t("undetermined_line", ids=", ".join(
-                        g.get("policy_id") or "-" for g in undetermined)))
-            p = doc.add_paragraph(observed(act, key))
-            p.paragraph_format.space_before = Pt(6)
+                    small_note(t("undetermined_line", ids=", ".join(
+                        g.get("policy_id") or "-" for g in undetermined)), C_AMBER)
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(4)
+            p.paragraph_format.space_after = Pt(10)
+            ppr = p._p.get_or_add_pPr()
+            ppr.append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:fill="f8fafc"/>'))
+            ppr.append(parse_xml(
+                f'<w:pBdr {nsdecls("w")}>'
+                '<w:top w:val="single" w:sz="4" w:space="3" w:color="e2e8f0"/>'
+                '<w:left w:val="single" w:sz="12" w:space="6" w:color="94a3b8"/>'
+                '<w:bottom w:val="single" w:sz="4" w:space="3" w:color="cbd5e1"/>'
+                '</w:pBdr>'
+            ))
+            orun = p.add_run(observed(act, key))
+            orun.font.size = Pt(8.5)
+            orun.font.color.rgb = C_SLATE
 
     def published_table(r: Dict[str, Any]) -> None:
         rows = [(fw, x) for fw in r["firewalls"] for x in fw.get("published") or []]
@@ -1089,15 +1408,16 @@ def render(req: Dict[str, Any]) -> bytes:
         doc.add_heading(t("published_h"), level=2)
         doc.add_paragraph(t("published_intro"))
         verdict = {"PERMIT": t("allow"), "DENY": t("deny")}
-        _table(doc, [t("publication"), t("external"), t("internal"), t("service"), t("outcome"),
-                     t("policies"), t("source"), t("schedule"), t("ips_col"), t("appctrl")],
-               [[x.get("vip") or "", f"{x.get('extip') or '-'}:{x.get('ext_port') or '*'}",
-                 f"{x.get('proto')}/{x.get('port')}", x.get("label") or "-",
-                 verdict.get(x.get("verdict") or "", t("unknown")), x.get("policy_id") or "-",
-                 (x.get("src_names") or "-") + ("" if x.get("src_restricted") is not False
-                                                else f" ({t('any_source')})"),
-                 x.get("schedule") or t("not_read"), yes_no(x.get("ips")), yes_no(x.get("appctrl"))]
-                for fw, x in rows])
+        _styled_table(doc, [t("publication"), t("external"), t("internal"), t("service"), t("outcome"),
+                            t("policies"), t("source"), t("schedule"), t("ips_col"), t("appctrl")],
+                      [[x.get("vip") or "", f"{x.get('extip') or '-'}:{x.get('ext_port') or '*'}",
+                        f"{x.get('proto')}/{x.get('port')}", x.get("label") or "-",
+                        verdict.get(x.get("verdict") or "", t("unknown")), x.get("policy_id") or "-",
+                        (x.get("src_names") or "-") + ("" if x.get("src_restricted") is not False
+                                                       else f" ({t('any_source')})"),
+                        x.get("schedule") or t("not_read"), yes_no(x.get("ips")), yes_no(x.get("appctrl"))]
+                       for fw, x in rows],
+                      weights=[1.25, 1.15, 0.75, 0.65, 0.7, 0.5, 0.95, 0.7, 0.45, 0.75], font_size=7.5)
 
     ev_header = ["#", t("log_type"), t("time"), t("source"), t("destination"), t("port"), t("action")]
 
@@ -1133,9 +1453,10 @@ def render(req: Dict[str, Any]) -> bytes:
     window = t("not_checked_short")
     if activity:
         window = f"{activity['window']} ({_fmt_ts(activity['since'])} - {_fmt_ts(activity['until'])})"
-    _table(doc, [t("ips"), t("tenant"), t("window"), t("computed"), t("generated")],
-           [[", ".join(r["ip"] for r in results), req.get("tenant") or t("all_tenants"), window,
-             computed, _fmt_ts(datetime.datetime.now().timestamp())]])
+    _styled_table(doc, [t("ips"), t("tenant"), t("window"), t("computed"), t("generated")],
+                  [[", ".join(r["ip"] for r in results), req.get("tenant") or t("all_tenants"), window,
+                    computed, _fmt_ts(datetime.datetime.now().timestamp())]],
+                  weights=[1.5, 1.0, 2.2, 1.25, 1.25], font_size=8.5)
     p = doc.add_paragraph(t("provenance", ts=computed))
     p.paragraph_format.space_before = Pt(8)
     doc.add_heading(t("method_h"), level=1)
@@ -1152,7 +1473,8 @@ def render(req: Dict[str, Any]) -> bytes:
     for ip, a in act_fw.items():
         if not any(fw["device_ip"] == ip for fw in exposure.get("firewalls", [])):
             rows.append([fw_label(ip), "-", a.get("log_source") or t("not_queried")])
-    _table(doc, [t("firewall"), t("backup"), t("log_source")], rows)
+    _styled_table(doc, [t("firewall"), t("backup"), t("log_source")], rows,
+                  weights=[2.4, 1.6, 2.2], font_size=8.5)
     selected = list(dict.fromkeys(
         [fw["device_ip"] for fw in exposure.get("firewalls", [])] + list(act_fw)))
     left_out = {e["device_ip"]: e for e in exposure.get("excluded", []) + (activity or {}).get("excluded", [])
@@ -1167,7 +1489,8 @@ def render(req: Dict[str, Any]) -> bytes:
         p.add_run(t("selection_all"))
 
     doc.add_heading(t("summary_h"), level=1)
-    _table(doc, [t("address"), t("summary")], [[r["ip"], summary(r["ip"], r["findings"])] for r in results])
+    _styled_table(doc, [t("address"), t("summary")], [[r["ip"], summary(r["ip"], r["findings"])] for r in results],
+                  weights=[1.4, 5.8], font_size=8.5)
 
     # 2. Per IP.
     for r in results:
@@ -1180,21 +1503,24 @@ def render(req: Dict[str, Any]) -> bytes:
         run.bold = True
         run.font.color.rgb = C_SLATE
 
+        add_glance(r)
+
         doc.add_heading(t("identity_h"), level=2)
         idn = r.get("identity") or {}
-        _table(doc, [t("mac"), t("arp_source"), t("last_seen"), t("presence")],
-               [[idn.get("mac") or t("not_resolved"), idn.get("arp_source") or "-",
-                 idn.get("last_seen") or "-", presence(act, ip)]])
+        _styled_table(doc, [t("mac"), t("arp_source"), t("last_seen"), t("presence")],
+                      [[idn.get("mac") or t("not_resolved"), idn.get("arp_source") or "-",
+                        idn.get("last_seen") or "-", presence(act, ip)]],
+                      weights=[1.5, 1.4, 1.3, 3.0], font_size=8.0)
         placed = [fw for fw in r["firewalls"] if fw.get("placement") in ("gateway", "transit")]
         if placed:
             doc.add_paragraph()
-            _table(doc, [t("firewall"), t("placement"), t("interface"), t("objects"), t("vips")],
-                   [[fw_label(fw["device_ip"]), t(fw["placement"]),
-                     " / ".join(x for x in (fw.get("interface"), fw.get("zone")) if x) or "-",
-                     ", ".join(f"{o['name']} ({o['prefix']})" for o in fw.get("address_objects") or []) or "-",
-                     ", ".join(f"{v.get('name') or ''} {v.get('extip') or ''} [{v.get('ports')}]"
-                               for v in fw.get("vips") or []) or t("none")]
-                    for fw in placed])
+            _styled_table(doc, [t("firewall"), t("placement"), t("interface"), t("objects"), t("vips")],
+                          [[fw_label(fw["device_ip"]), t(fw["placement"]), format_iface(fw),
+                            format_objects(fw.get("address_objects") or []),
+                            ", ".join(f"{v.get('name') or ''} {v.get('extip') or ''} [{v.get('ports')}]"
+                                      for v in fw.get("vips") or []) or t("none")]
+                           for fw in placed],
+                          weights=[1.5, 1.0, 1.6, 1.9, 1.2], font_size=8.0)
 
         doc.add_heading(t("activity_h"), level=2)
         fs = (act["findings"] if act else []) + (pasted_findings.get(ip) or [])
@@ -1205,11 +1531,13 @@ def render(req: Dict[str, Any]) -> bytes:
         if fs:
             sev_table([t("severity"), "#", t("finding"), t("firewall")],
                       [[sev(f["severity"]), n, finding_text(f), fw_label(f.get("firewall") or "")]
-                       for n, f in enumerate(fs, 1)], [f["severity"] for f in fs])
+                       for n, f in enumerate(fs, 1)], [f["severity"] for f in fs],
+                      weights=[0.8, 0.4, 4.4, 1.6])
             ev = evidence_rows(fs)
             if ev:
                 label(t("evidence_h"))
-                _table(doc, ev_header, ev[:EVIDENCE_INLINE])
+                _styled_table(doc, ev_header, ev[:EVIDENCE_INLINE],
+                              weights=[0.4, 1.1, 1.15, 1.55, 1.55, 0.75, 0.7], font_size=7.5)
                 if len(ev) > EVIDENCE_INLINE:
                     doc.add_paragraph(t("evidence_more", shown=EVIDENCE_INLINE, n=len(ev))
                                       ).runs[0].font.color.rgb = C_SLATE
@@ -1226,7 +1554,7 @@ def render(req: Dict[str, Any]) -> bytes:
                     doc.add_paragraph(ins["text"][lang], style="List Bullet")
                 table = parsed["table"][lang]
                 if table["rows"]:
-                    _table(doc, table["head"], table["rows"])
+                    _styled_table(doc, table["head"], table["rows"], font_size=8.0)
                 if parsed["more"]:
                     doc.add_paragraph(t("ran_more", n=parsed["more"])).runs[0].font.color.rgb = C_SLATE
 
@@ -1236,7 +1564,7 @@ def render(req: Dict[str, Any]) -> bytes:
             sev_table([t("severity"), "#", t("finding"), t("firewall"), t("policies")],
                       [[sev(f["severity"]), n, finding_text(f), fw_label(f.get("firewall") or ""),
                         ", ".join(f.get("policy_ids") or []) or "-"] for n, f in enumerate(fired, 1)],
-                      [f["severity"] for f in fired])
+                      [f["severity"] for f in fired], weights=[0.8, 0.4, 3.8, 1.35, 0.85])
             explain(fired)
         else:
             doc.add_paragraph(t("no_findings"))
@@ -1261,8 +1589,39 @@ def render(req: Dict[str, Any]) -> bytes:
         for text in dict.fromkeys(limits):  # dedup, keep order
             doc.add_paragraph(text, style="List Bullet")
 
+    # Consolidated priority actions across all investigated IPs.
+    action_groups: Dict[tuple, Dict[str, Any]] = {}
+    for r in results:
+        act = act_by_ip.get(r["ip"])
+        all_f = ([f for f in r["findings"] if f.get("status") == "fired" and f["id"] != "same_segment_invisible"]
+                 + ((act or {}).get("findings") or []) + (pasted_findings.get(r["ip"]) or []))
+        for f in all_f:
+            fid = f["id"]
+            if fid not in _EXPLAIN:
+                continue
+            vendor = "panos" if vendor_of.get(f.get("firewall") or "", "") == "panos" else ""
+            key = (f.get("severity") or "info", fid, vendor)
+            g = action_groups.setdefault(key, {"ips": {}, "sev": f.get("severity") or "info",
+                                               "fid": fid, "vendor": vendor})
+            pids = g["ips"].setdefault(r["ip"], [])
+            for pid in f.get("policy_ids") or []:
+                if pid not in pids:
+                    pids.append(pid)
+    if action_groups:
+        sev_rank = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        ordered = sorted(action_groups.values(), key=lambda g: (sev_rank.get(g["sev"], 9), g["fid"]))
+        doc.add_heading(t("actions_h"), level=1)
+        doc.add_paragraph(t("actions_intro"))
+        act_rows, act_codes = [], []
+        for g in ordered:
+            refs = "; ".join(f"{ip} (policy {', '.join(pids)})" if pids else ip for ip, pids in g["ips"].items())
+            act_rows.append([sev(g["sev"]), f"{explanation(g['fid'], g['vendor'], 'title', i)} — {refs}",
+                             explanation(g["fid"], g["vendor"], "action", i)])
+            act_codes.append(g["sev"])
+        sev_table([t("severity"), t("col_ips_pols"), t("col_action")], act_rows, act_codes,
+                  weights=[0.85, 2.2, 4.15], font_size=8.0)
+
     # Closing questions, each only under its trigger (plus the alert, always).
-    doc.add_page_break()
     doc.add_heading(t("need_h"), level=1)
     doc.add_paragraph(t("need_intro"))
 
@@ -1289,6 +1648,10 @@ def render(req: Dict[str, Any]) -> bytes:
     sect = doc.add_section(WD_SECTION.NEW_PAGE)
     sect.orientation = WD_ORIENT.LANDSCAPE
     sect.page_width, sect.page_height = sect.page_height, sect.page_width
+    sect.top_margin = Inches(0.55)
+    sect.bottom_margin = Inches(0.55)
+    sect.left_margin = Inches(0.5)
+    sect.right_margin = Inches(0.5)
     doc.add_heading(t("appendix_h"), level=1)
     doc.add_paragraph(t("appendix_intro"))
 
@@ -1338,16 +1701,17 @@ def render(req: Dict[str, Any]) -> bytes:
             if rules:
                 label(t("rules_h"))
                 doc.add_paragraph(t("rules_intro"))
-                _table(doc, [t("rule_id"), t("name"), t("interfaces"), t("source"), t("destination"),
-                             t("service"), t("action"), t("match"), t("profiles"), t("logging")],
-                       [[m["id"], m.get("name") or "",
-                         f"{m.get('srcintf') or 'any'} → {m.get('dstintf') or 'any'}",
-                         m.get("src_names") or "-", m.get("dst_names") or "-", m.get("service") or "-",
-                         t("permit") if m.get("action") == "permit" else t("deny")
-                         if m.get("action") == "deny" else t("unknown"),
-                         f"{t('src_short')} {side(m.get('src'))}, {t('dst_short')} {side(m.get('dst'))}",
-                         m.get("profiles") or t("none_m"), m.get("logging") or "-"]
-                        for m in rules])
+                _styled_table(doc, [t("rule_id"), t("name"), t("interfaces"), t("source"), t("destination"),
+                                    t("service"), t("action"), t("match"), t("profiles"), t("logging")],
+                              [[m["id"], m.get("name") or "",
+                                f"{m.get('srcintf') or 'any'} → {m.get('dstintf') or 'any'}",
+                                m.get("src_names") or "-", m.get("dst_names") or "-", m.get("service") or "-",
+                                t("permit") if m.get("action") == "permit" else t("deny")
+                                if m.get("action") == "deny" else t("unknown"),
+                                f"{t('src_short')} {side(m.get('src'))}, {t('dst_short')} {side(m.get('dst'))}",
+                                m.get("profiles") or t("none_m"), m.get("logging") or "-"]
+                               for m in rules],
+                              weights=[0.5, 1.0, 1.35, 1.15, 1.15, 0.95, 0.75, 1.0, 1.15, 0.85], font_size=7.5)
             if excerpts:
                 label(t("excerpts_h"))
                 doc.add_paragraph(t("excerpts_intro"))
@@ -1374,11 +1738,18 @@ def render(req: Dict[str, Any]) -> bytes:
                 cols = list(dict.fromkeys(f"{p['proto']}/{p['port']}" for p in ps))
                 targets = list(dict.fromkeys(p["target"] for p in ps))
                 cell = {(p["target"], f"{p['proto']}/{p['port']}"): p for p in ps}
-                rows = []
+                rows: List[List[Any]] = []
+                implicit_targets: List[str] = []
                 for tg in targets:
+                    row_cells = [cell.get((tg, c)) for c in cols]
+                    if row_cells and all(
+                        p is not None and p["verdict"] == "DENY" and not p.get("policy_id")
+                        for p in row_cells
+                    ):
+                        implicit_targets.append(tg)
+                        continue
                     row: List[Any] = [tg]
-                    for c in cols:
-                        p = cell.get((tg, c))
+                    for p in row_cells:
                         if p is None:
                             row.append("")
                             continue
@@ -1386,8 +1757,17 @@ def render(req: Dict[str, Any]) -> bytes:
                                    if p["verdict"] == "DENY" else t("unknown"))
                         row.append(verdict + (f" #{p['policy_id']}" if p.get("policy_id") else ""))
                     rows.append(row)
+                if len(implicit_targets) > 2:
+                    rows.append(
+                        [t("matrix_implicit_other", n=len(implicit_targets), nets=", ".join(implicit_targets))]
+                        + [t("deny")] * len(cols)
+                    )
+                else:
+                    for tg in implicit_targets:
+                        rows.append([tg] + [t("deny") if cell.get((tg, c)) else "" for c in cols])
                 doc.add_paragraph(t(klass)).runs[0].italic = True
-                _table(doc, [t("source") if klass in ("internal_in", "vpn_in") else t("target")] + cols, rows)
+                _styled_table(doc, [t("source") if klass in ("internal_in", "vpn_in") else t("target")] + cols,
+                              rows, weights=[2.6] + [1.0] * len(cols), font_size=7.5)
         act = act_by_ip.get(r["ip"])
         fs = ((act or {}).get("findings") or []) + (pasted_findings.get(r["ip"]) or [])
         ev = evidence_rows(fs)
@@ -1398,17 +1778,19 @@ def render(req: Dict[str, Any]) -> bytes:
                     if (e.get("total") or 0) > len(e["samples"]):
                         doc.add_paragraph(t("evidence_capped", type=e["log_type"],
                                             shown=len(e["samples"]), total=e["total"]))
-            _table(doc, ev_header, ev)
+            _styled_table(doc, ev_header, ev,
+                          weights=[0.45, 1.2, 1.3, 2.0, 2.0, 0.85, 0.85], font_size=7.5)
         for fw in (act or {}).get("firewalls", []):
             dests = fw.get("top_destinations") or []
             if not dests:
                 continue
             doc.add_heading(f"{t('top_dest_h')} - {fw_label(fw['device_ip'])}", level=3)
-            _table(doc, [t("destination"), t("port"), t("count"), t("sent"), t("rcvd"), t("scope")],
-                   [[named(fw["device_ip"], d["ip"]), f"{d.get('proto') or ''}/{d.get('port') or ''}", d["count"],
-                     f"{d['sent'] / 1e6:.1f} MB", f"{d['rcvd'] / 1e6:.1f} MB",
-                     t("scope_internet") if d.get("internet") else t("scope_internal")]
-                    for d in dests])
+            _styled_table(doc, [t("destination"), t("port"), t("count"), t("sent"), t("rcvd"), t("scope")],
+                          [[named(fw["device_ip"], d["ip"]), f"{d.get('proto') or ''}/{d.get('port') or ''}", d["count"],
+                            f"{d['sent'] / 1e6:.1f} MB", f"{d['rcvd'] / 1e6:.1f} MB",
+                            t("scope_internet") if d.get("internet") else t("scope_internal")]
+                           for d in dests],
+                          weights=[3.0, 1.0, 1.0, 1.1, 1.1, 1.2], font_size=8.0)
 
         checklist = checklists[r["ip"]]
         if checklist:

@@ -129,6 +129,8 @@ class RptProbe(BaseModel):
     ingress: S255 = ""
     from_zone: S255 = ""
     to_zone: S255 = ""
+    extip: S64 = ""
+    ext_port: Optional[int] = None
 
 
 class RptObject(BaseModel):
@@ -224,6 +226,8 @@ class RptExpFirewall(BaseModel):
     zone: S255 = ""
     # Phase E1 checklist context: ping source, VDOM/vsys, the networks the hunt names.
     interface_ip: S64 = ""
+    interface_alias: S255 = ""
+    log_device: S64 = ""
     vdom: S64 = ""
     vsys: S64 = ""
     internal_nets: List[RptNet] = Field(default_factory=list, max_length=ipi.MAX_INTERNAL_NETS)

@@ -482,6 +482,142 @@ class ExcerptTest(unittest.TestCase):
         pa = {m["id"]: m for m in ipi.investigate_ip("10.1.10.10", [_pa(PANOS_XML)])["firewalls"][0]["matching_rules"]}
         self.assertEqual(pa["trust-out"]["profiles"], "group pg-strict; virus default; vulnerability strict")
         self.assertEqual(pa["web-in"]["logging"], "log-start no, log-end yes, log-setting fwd-all")
+        # Rules on unrelated interfaces (port3 -> port1) must not pollute 10.0.10.10's table.
+        fgt_ids = {m["id"] for m in ipi.investigate_ip("10.0.10.10", [_fgt()])["firewalls"][0]["matching_rules"]}
+        self.assertNotIn("20", fgt_ids)
+
+    def test_wan_excluded_ipsec_targeted_and_multi_vpn_groups(self):
+        cfg = """# Log hard disk: Not available
+config system interface
+    edit "port1"
+        set ip 198.51.100.2 255.255.255.248
+        set role wan
+        set alias "WAN1"
+    next
+    edit "port2"
+        set ip 10.10.0.1 255.255.255.0
+        set alias "LAN-APP"
+    next
+    edit "port3"
+        set ip 10.20.0.1 255.255.255.0
+    next
+end
+config system sdwan
+    config members
+        edit 1
+            set interface "port1"
+        next
+    end
+end
+config firewall address
+    edit "app-host"
+        set subnet 10.10.0.10 255.255.255.255
+    next
+    edit "srv-mgr"
+        set subnet 10.20.0.50 255.255.255.255
+    next
+    edit "dr-remote"
+        set subnet 10.50.0.0 255.255.255.0
+    next
+    edit "SSLVPN_TUNNEL_ADDR1"
+        set type iprange
+        set start-ip 10.212.134.10
+        set end-ip 10.212.134.20
+    next
+end
+config vpn ssl settings
+    set tunnel-ip-pools "SSLVPN_TUNNEL_ADDR1"
+end
+config router static
+    edit 1
+        set sdwan-zone "virtual-wan-link"
+    next
+    edit 2
+        set dstaddr "dr-remote"
+        set device "vpn-dr"
+    next
+end
+config firewall policy
+    edit 10
+        set name "lan-block-inet"
+        set srcintf "port2"
+        set dstintf "virtual-wan-link"
+        set srcaddr "all"
+        set dstaddr "all"
+        set service "ALL"
+        set logtraffic all
+    next
+    edit 20
+        set name "mgr-to-lan"
+        set srcintf "port3"
+        set dstintf "port2"
+        set srcaddr "srv-mgr"
+        set dstaddr "all"
+        set action accept
+        set service "ALL"
+        set logtraffic disable
+    next
+    edit 21
+        set name "port3-to-lan-http"
+        set srcintf "port3"
+        set dstintf "port2"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set service "HTTPS"
+        set logtraffic all
+    next
+    edit 30
+        set name "dr-out"
+        set srcintf "port2"
+        set dstintf "vpn-dr"
+        set srcaddr "all"
+        set dstaddr "dr-remote"
+        set action accept
+        set service "ALL"
+        set logtraffic all
+    next
+    edit 40
+        set name "vpn-grp-a"
+        set srcintf "ssl.root"
+        set dstintf "port2"
+        set srcaddr "SSLVPN_TUNNEL_ADDR1"
+        set dstaddr "app-host"
+        set action accept
+        set schedule "always"
+        set service "HTTPS"
+        set groups "grp-a"
+        set logtraffic all
+    next
+    edit 41
+        set name "vpn-grp-b"
+        set srcintf "ssl.root"
+        set dstintf "port2"
+        set srcaddr "SSLVPN_TUNNEL_ADDR1"
+        set dstaddr "app-host"
+        set action accept
+        set schedule "work-hours"
+        set service "HTTPS"
+        set groups "grp-b"
+        set logtraffic all
+    next
+end
+"""
+        fw_ctx = ipi.firewall_context(FGT_DEV, cfg, "fortios", parse_fortios_config(cfg), None)
+        res = ipi.investigate_ip("10.10.0.10", [fw_ctx])
+        fw = res["firewalls"][0]
+        self.assertEqual(fw["log_device"], "memory")
+        self.assertEqual(fw["interface_alias"], "LAN-APP")
+        net_prefixes = {n["prefix"] for n in fw["internal_nets"]}
+        self.assertNotIn("198.51.100.0/29", net_prefixes)
+        self.assertIn("10.50.0.0/24", net_prefixes)
+        in_pids = {g["policy_id"] for g in fw["directions"]["in_internal"]["allowed"]}
+        self.assertEqual(in_pids, {"20", "21", "40", "41"})
+        out_int_pids = {g["policy_id"] for g in fw["directions"]["out_internal"]["allowed"]}
+        self.assertIn("30", out_int_pids)
+        self.assertIn("not_logged", _ids(res))
+        self.assertIn("20", next(f for f in res["findings"] if f["id"] == "not_logged")["policy_ids"])
+        self.assertNotIn("dynamic_routing", {l["id"] for l in res["limits"]})
 
 
 class DeviceSelectionApiTest(unittest.TestCase):
