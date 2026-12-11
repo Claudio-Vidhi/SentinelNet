@@ -10,6 +10,18 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.1] - 2026-12-11
+
+### Changed
+
+- Firewall Hygiene & Delta Tracker moved from Traffic into Audit & Compliance
+  (`#tab-netsec-audit`).
+- Live FortiGate troubleshooting (policy lookup, active sessions, NPU sniffer
+  CLI, traffic logs, client diagnosis) moved into a dedicated Firewall Live
+  sub-tab under Network & FW Troubleshooting (`#navRoutes` / `#tab-fw-live`).
+- FortiGate tab slimmed to read-only device state and opened to operators;
+  destructive actions (session kill) and token/admin settings remain restricted.
+
 ## [0.73.0] - 2026-12-10
 
 ### Added
