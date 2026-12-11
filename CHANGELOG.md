@@ -10,6 +10,14 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.3] - 2026-12-11
+
+### Changed
+
+- Renamed the "Validazione policy" / "Policy validation" tab (`#tab-policy-test`)
+  and its UI/error references to **Analisi flussi & regole** /
+  **Flow & rule analysis** to accurately cover switches, routers and firewalls.
+
 ## [0.73.2] - 2026-12-11
 
 ### Changed
