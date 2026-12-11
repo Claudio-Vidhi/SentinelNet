@@ -157,6 +157,8 @@ interface Window {
     globalDeviceContext: any; // core.js
     fgtAdvisorMount: any;     // fortigate-management.js, reused by netsec-audit.js
     fgtCopyCli: any;          // fortigate-management.js, reused by netsec-audit.js
+    loadTrafHygiene: any;     // observability.js, reused by netsec-audit.js
+    loadFgtLiveTab: any;      // fortigate-management.js, called by core.js switchTab
     setGlobalDeviceContext: any; // core.js
     clearGlobalDeviceContext: any; // core.js
     openCommandPalette: any; // core.js

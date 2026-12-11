@@ -16,7 +16,7 @@ from core.ssh_pool import run_ssh
 from routers.deps import devices_in_scope, get_current_user, require_operator, require_tab
 from services import firewall_traffic
 
-router = APIRouter(dependencies=[Depends(require_tab("tab-flows"))], tags=["Firewall Traffic"])
+router = APIRouter(tags=["Firewall Traffic"])
 
 # Come per /api/routes: un giro sulla flotta apre altrettante sessioni REST.
 MAX_CONCURRENT_DEVICES = 8
@@ -48,7 +48,7 @@ def _enrich_with_deltas(rows: list) -> list:
     return out
 
 
-@router.get("/api/firewall-traffic/devices")
+@router.get("/api/firewall-traffic/devices", dependencies=[Depends(require_tab("tab-flows"))])
 def list_policy_devices(
     tenant: str = Query("", max_length=120),
     current_user = Depends(get_current_user),
@@ -64,7 +64,7 @@ def list_policy_devices(
         for d in firewall_traffic.policy_devices(in_scope)]}
 
 
-@router.get("/api/firewall-traffic/policies")
+@router.get("/api/firewall-traffic/policies", dependencies=[Depends(require_tab("tab-flows"))])
 async def list_policy_traffic(
     device: str = Query("", max_length=2000),
     action: str = Query("", max_length=20),
@@ -137,7 +137,7 @@ async def list_policy_traffic(
             "ot_violations": ot_violations}
 
 
-@router.get("/api/firewall-traffic/hygiene")
+@router.get("/api/firewall-traffic/hygiene", dependencies=[Depends(require_tab("tab-netsec-audit", "tab-flows"))])
 async def get_firewall_hygiene(
     device: str = Query("", max_length=2000),
     days: int = Query(30, ge=1, le=365),
@@ -187,7 +187,7 @@ def _capture_device_snapshot_sync(dev: dict) -> dict:
     return {"device_ip": ip, "hostname": dev.get("Hostname") or ip, "saved": saved, "source": source}
 
 
-@router.post("/api/firewall-traffic/snapshot")
+@router.post("/api/firewall-traffic/snapshot", dependencies=[Depends(require_tab("tab-netsec-audit", "tab-flows"))])
 async def capture_policy_snapshot(
     req: Optional[SnapshotRequest] = Body(None),
     device: str = Query("", max_length=2000),

@@ -901,6 +901,7 @@
         'tab-device-history': 'dhSubHistory',
         'tab-policy-test': 'tabPolicyTest',
         'tab-ip-investigation': 'tabIpInvestigation',
+        'tab-fw-live': 'tabFwLive',
         'tab-provisioning': 'permProvisioning',
     };
 
@@ -908,10 +909,8 @@
     // devices" wizard, and its routes still check tab-import.
     const PAGELESS_WRITE_TABS = [{ id: 'tab-import', key: 'tabImport' }];
 
-    // The five requires-admin tabs that ARE a concession on an admin-level
-    // row (they gate the admin panels themselves). tab-fortigate is also
-    // requires-admin but is an ordinary operational tab, not part of the
-    // admin-management group, so it stays excluded.
+    // The requires-admin tabs that ARE a concession on an admin-level
+    // row (they gate the admin/blueprint panels themselves).
     const ADMIN_GROUP_TABS = ['tab-users', 'tab-groups', 'tab-blueprint', 'tab-probes', 'tab-mcp', 'tab-settings'];
 
     // Of ADMIN_GROUP_TABS, only these route to endpoints gated by

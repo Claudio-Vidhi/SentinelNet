@@ -83,7 +83,7 @@ class TestFortigateTargetsCarryTheirTenant(unittest.TestCase):
 
     def test_the_endpoint_joins_the_inventory(self):
         src = _read("routers", "fortigate.py")
-        block = src[src.index('@router.get("/api/fortigate/targets")'):]
+        block = src[src.index('@router.get("/api/fortigate/targets"'):]
         block = block[:block.index("@router.post")]
         self.assertIn("devices_in_scope", block)
         self.assertIn('"group"', block)

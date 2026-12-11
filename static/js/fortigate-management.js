@@ -1255,12 +1255,25 @@ function fgtToggleRow(key, idx, tr) {
 
 // --- Caricamento tab ---
 function loadFgtTab() {
+    if (fgtPane === 'settings' && !document.body.classList.contains('role-admin')) {
+        fgtPane = 'overview';
+    }
     populateFgtPrevDeviceSelects();
     loadFgtTargets().then(() => {
         fgtDatasetRows = {};   // target può essere cambiato: niente dati stantii
         fgtSwitchView(fgtPane);
     });
 }
+
+let fgtLiveActivePill = 'policyLookup';
+
+function loadFgtLiveTab() {
+    loadFgtTargets().then(() => {
+        fgtDatasetRows = {};
+        fgtPickView('live', fgtLiveActivePill || 'policyLookup');
+    });
+}
+window.loadFgtLiveTab = loadFgtLiveTab;
 
 // Fortinet devices of the inventory, inside the tenant selected at the top.
 function fgtInventoryDevices() {
@@ -1422,6 +1435,8 @@ async function testFgtPrevToken() {
 
 // L'IP su cui operano tutte le viste: il target attivo scelto in testa alla tab.
 function fgtCurrentTarget() {
+    const liveActive = document.getElementById('tab-fw-live')?.classList.contains('active');
+    if (liveActive) return _fgtVal('fgtLiveTargetSelect') || _fgtVal('fgtTargetSelect');
     return _fgtVal('fgtTargetSelect');
 }
 
@@ -1439,43 +1454,47 @@ async function loadFgtTargets() {
 }
 
 function renderFgtTargetSelect() {
-    const sel = document.getElementById('fgtTargetSelect');
-    if (!sel) return;
+    const selects = ['fgtTargetSelect', 'fgtLiveTargetSelect']
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+    if (!selects.length) return;
     const L = (typeof i18n !== 'undefined' && i18n[currentLang]) || {};
-    if (!fgtTargetsCache.length) {
-        sel.innerHTML = `<option value="">${escapeHtml(L.optFgtNoTargets || '-- nessun target configurato --')}</option>`;
-        return;
-    }
-    // Lo scope globale vale anche qui. Un target senza tenant in inventario
-    // resta elencato: e' configurato, e toglierlo lo renderebbe irraggiungibile.
     const tenant = window.globalSelectedTenant || 'all';
     const targets = tenant === 'all'
         ? fgtTargetsCache
         : fgtTargetsCache.filter(t => !t.group || t.group === tenant);
-    if (!targets.length) {
-        sel.innerHTML = `<option value="">${escapeHtml(L.optFgtNoTargets || '-- nessun target configurato --')}</option>`;
-        return;
-    }
-    sel.innerHTML = targets.map(t => {
-        const label = `${t.name || t.ip} (${t.ip})`;
-        return `<option value="${escapeHtml(t.ip)}" ${t.active ? 'selected' : ''}>${escapeHtml(label)}</option>`;
-    }).join('');
+    const html = (!fgtTargetsCache.length || !targets.length)
+        ? `<option value="">${escapeHtml(L.optFgtNoTargets || '-- nessun target configurato --')}</option>`
+        : targets.map(t => {
+            const label = `${t.name || t.ip} (${t.ip})`;
+            return `<option value="${escapeHtml(t.ip)}" ${t.active ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('');
+    selects.forEach(sel => { sel.innerHTML = html; });
 }
 
-async function onFgtTargetSelectChange() {
-    const ip = document.getElementById('fgtTargetSelect')?.value;
+async function onFgtTargetSelectChange(e) {
+    const srcEl = e && e.target;
+    const ip = (srcEl && srcEl.value) || fgtCurrentTarget();
+    ['fgtTargetSelect', 'fgtLiveTargetSelect'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && ip && el.value !== ip) el.value = ip;
+    });
     fgtConnectedTarget = '';
     fgtCurrentHwProfile = null;
     fgtDatasetRows = {};
     const sbox = document.getElementById('fgtSnifferCliBox');
     if (sbox) { sbox.style.display = 'none'; sbox.innerHTML = ''; }
-    if (ip) {
+    if (ip && document.body.classList.contains('role-admin')) {
         await apiFetch('/api/fortigate/targets/active', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ip })
         });
     }
-    fgtSwitchView(fgtPane);
+    if (document.getElementById('tab-fw-live')?.classList.contains('active')) {
+        fgtPickView('live', fgtLiveActivePill || 'policyLookup');
+    } else {
+        fgtSwitchView(fgtPane);
+    }
 }
 
 function openFgtManageModal() {
@@ -1671,15 +1690,18 @@ async function deleteFgtMgrTarget(ip) {
 // --- Sotto-tab -------------------------------------------------------------
 // Panes locali, non tab-content separate: condividono un solo target e un
 // solo contesto di dispositivo, quindi switchTab() non c'entra.
-const FGT_PANES = ['overview', 'network', 'firewall', 'traffic', 'security', 'wifi', 'settings'];
+const FGT_PANES = ['overview', 'network', 'firewall', 'security', 'wifi', 'settings'];
 // Prima vista di ogni pane: si carica da sola quando il pane si apre.
 const FGT_PANE_DEFAULT = {
-    network: 'interfaces', firewall: 'addresses', traffic: 'sessions',
-    security: 'admins', wifi: 'wifiAps',
+    network: 'interfaces', firewall: 'addresses',
+    security: 'bannedUsers', wifi: 'wifiAps', live: 'policyLookup',
 };
 let fgtPane = 'overview';
 
 function fgtSwitchView(pane) {
+    if (pane === 'settings' && !document.body.classList.contains('role-admin')) {
+        pane = 'overview';
+    }
     fgtPane = pane;
     FGT_PANES.forEach(p => {
         const el = document.getElementById('fgtPane-' + p);
@@ -1697,6 +1719,8 @@ function fgtSwitchView(pane) {
 // restano finché non si preme Aggiorna, altrimenti ogni click rifà una
 // chiamata REST al firewall.
 function fgtPickView(pane, key) {
+    if (pane === 'live') fgtLiveActivePill = key;
+    const scopeSel = pane === 'live' ? '#tab-fw-live' : ('#fgtPane-' + pane);
     Object.keys(FGT_DATASETS).forEach(k => {
         const view = document.getElementById('fgtView-' + k);
         const pill = document.getElementById('fgtPill-' + k);
@@ -1707,7 +1731,7 @@ function fgtPickView(pane, key) {
                 view.style.display = ''; pill.classList.add('active');
                 if (filter) filter.style.display = '';
                 if (form) form.style.display = '';
-            } else if (pill.closest('#fgtPane-' + pane)) {
+            } else if (pill.closest(scopeSel)) {
                 view.style.display = 'none'; pill.classList.remove('active');
                 if (filter) filter.style.display = 'none';
                 if (form) form.style.display = 'none';
@@ -1719,9 +1743,11 @@ function fgtPickView(pane, key) {
 
 // Ricarica esplicita della vista aperta nel pane corrente.
 function refreshFgtView() {
+    const liveActive = document.getElementById('tab-fw-live')?.classList.contains('active');
+    const scopeSel = liveActive ? '#tab-fw-live' : ('#fgtPane-' + fgtPane);
     const open = Object.keys(FGT_DATASETS).find(k => {
         const v = document.getElementById('fgtView-' + k);
-        return v && v.style.display !== 'none' && v.closest('#fgtPane-' + fgtPane);
+        return v && v.style.display !== 'none' && v.closest(scopeSel);
     });
     if (open) loadFgtDataset(open);
 }
@@ -1801,27 +1827,33 @@ async function renderFgtOverview() {
     loadFgtDataset('ha');
 }
 
-async function connectAndLoadFgt() {
+async function connectAndLoadFgt(btnOverride) {
     const ip = fgtCurrentTarget();
     const L = (typeof i18n !== 'undefined' && i18n[currentLang]) || {};
     if (!ip) {
         showToast(tr('fgtSelectAFortigateTarget'), 'warning');
         return;
     }
-    const btn = document.getElementById('btnFgtConnect');
+    const liveActive = document.getElementById('tab-fw-live')?.classList.contains('active');
+    const btn = (btnOverride instanceof HTMLElement ? btnOverride : null)
+        || document.getElementById(liveActive ? 'btnFgtLiveConnect' : 'btnFgtConnect');
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
         btn.disabled = true;
         btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> ${tr('uiQuerying')}`;
     }
     try {
-        await apiFetch('/api/fortigate/targets/active', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ip })
-        });
+        if (document.body.classList.contains('role-admin')) {
+            await apiFetch('/api/fortigate/targets/active', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ip })
+            });
+        }
         fgtConnectedTarget = ip;
         fgtDatasetRows = {};
-        if (fgtPane === 'overview') {
+        if (liveActive) {
+            fgtPickView('live', fgtLiveActivePill || 'policyLookup');
+        } else if (fgtPane === 'overview') {
             await renderFgtOverview();
         } else {
             const key = FGT_PANE_DEFAULT[fgtPane];
@@ -1841,6 +1873,7 @@ async function connectAndLoadFgt() {
 
 // Delegated and static event listeners
 document.getElementById('fgtTargetSelect')?.addEventListener('change', onFgtTargetSelectChange);
+document.getElementById('fgtLiveTargetSelect')?.addEventListener('change', onFgtTargetSelectChange);
 
 // Cambiare tenant ridisegna la tendina. I dati gia' a schermo non sono un
 // problema: le viste confrontano fgtConnectedTarget con l'IP selezionato e,
@@ -1852,7 +1885,8 @@ window.addEventListener('globalTenantChanged', () => {
     populateFgtPrevDeviceSelects();
     populateFgtMgrDeviceSelect();
 });
-document.getElementById('btnFgtConnect')?.addEventListener('click', connectAndLoadFgt);
+document.getElementById('btnFgtConnect')?.addEventListener('click', (e) => connectAndLoadFgt(e.currentTarget));
+document.getElementById('btnFgtLiveConnect')?.addEventListener('click', (e) => connectAndLoadFgt(e.currentTarget));
 document.getElementById('btnFgtManageTargets')?.addEventListener('click', openFgtManageModal);
 
 document.getElementById('fgtSubtabBar')?.addEventListener('click', (e) => {
@@ -1860,7 +1894,7 @@ document.getElementById('fgtSubtabBar')?.addEventListener('click', (e) => {
     if (btn && btn.dataset.fgtView) fgtSwitchView(btn.dataset.fgtView);
 });
 
-document.getElementById('tab-fortigate')?.addEventListener('click', (e) => {
+function _handleFgtTabClick(e) {
     const pill = e.target.closest('.ca-pill[data-fgt-section]');
     if (pill && pill.dataset.fgtSection && pill.dataset.fgtPill) {
         fgtPickView(pill.dataset.fgtSection, pill.dataset.fgtPill);
@@ -1885,9 +1919,18 @@ document.getElementById('tab-fortigate')?.addEventListener('click', (e) => {
         fgtToggleRow(row.dataset.fgtKey, Number(row.dataset.fgtIdx), row);
         return;
     }
-});
+}
+
+document.getElementById('tab-fortigate')?.addEventListener('click', _handleFgtTabClick);
+document.getElementById('tab-fw-live')?.addEventListener('click', _handleFgtTabClick);
 
 document.getElementById('tab-fortigate')?.addEventListener('input', (e) => {
+    const input = e.target.closest('.fgt-filter-input[data-fgt-dataset]');
+    if (input && input.dataset.fgtDataset) {
+        renderFgtDataset(input.dataset.fgtDataset);
+    }
+});
+document.getElementById('tab-fw-live')?.addEventListener('input', (e) => {
     const input = e.target.closest('.fgt-filter-input[data-fgt-dataset]');
     if (input && input.dataset.fgtDataset) {
         renderFgtDataset(input.dataset.fgtDataset);

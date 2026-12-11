@@ -323,7 +323,7 @@
         <button id="navNetSecAudit" class="nav-item" data-tab="tab-netsec-audit" role="tab" aria-controls="tab-netsec-audit" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabNetSecAudit"><i class="fa-solid fa-shield-cat"></i> NetSec Audit</span>
         </button>
-        <button id="navRoutes" class="nav-item" data-tabs="tab-routes tab-policy-test tab-ip-investigation" data-tab="tab-routes" role="tab" aria-controls="tab-routes" aria-selected="false" tabindex="-1">
+        <button id="navRoutes" class="nav-item" data-tabs="tab-routes tab-policy-test tab-ip-investigation tab-fw-live" data-tab="tab-routes" role="tab" aria-controls="tab-routes" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabRoutingPolicy"><i class="fa-solid fa-route"></i> Routing e policy</span>
         </button>
         <button id="navConfigDrift" class="nav-item requires-write" data-tab="tab-config-drift" role="tab" aria-controls="tab-config-drift" aria-selected="false" tabindex="-1">
@@ -334,7 +334,7 @@
       <div class="nav-group" data-nav-group="devices">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-devices"><span class="nav-group-label" data-i18n="navDevices">Apparati</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
         <div class="nav-group-items" id="navItems-devices">
-        <button id="navFortigate" class="nav-item requires-admin" data-tab="tab-fortigate" role="tab" aria-controls="tab-fortigate" aria-selected="false" tabindex="-1">
+        <button id="navFortigate" class="nav-item" data-tab="tab-fortigate" role="tab" aria-controls="tab-fortigate" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabFgtManagement"><i class="fa-solid fa-shield-halved"></i> Fortigate Management</span>
         </button>
         <button id="navWlc" class="nav-item" data-tab="tab-wlc" role="tab" aria-controls="tab-wlc" aria-selected="false" tabindex="-1">
@@ -2159,7 +2159,6 @@
       <div id="trafPills" class="subtab-bar">
         <button type="button" class="ca-pill active" id="trafPill-search" data-traf-view="search" data-i18n="trafPillSearch">Ricerca</button>
         <button type="button" class="ca-pill" id="trafPill-policies" data-traf-view="policies" data-i18n="trafPillPolicies">Per policy</button>
-        <button type="button" class="ca-pill" id="trafPill-hygiene" data-traf-view="hygiene" data-i18n="trafPillHygiene">Igiene &amp; Delta</button>
       </div>
       <div id="flowsObsBanner" style="display:none; padding:10px 14px; margin-bottom:12px; border:1px solid var(--warning, var(--lamp-warn)); border-radius:0; color:var(--warning, var(--lamp-warn)); font-size:13px;"></div>
 
@@ -2232,38 +2231,7 @@
           </table>
         </div>
       </div>
-      </div>
-
-      <div id="trafPane-hygiene" class="traf-pane" style="display:none;">
-        <div class="panel" style="margin-bottom:14px;">
-          <h4 style="margin:0 0 6px; font-size:14px;">
-            <i class="fa-solid fa-broom" style="color:var(--primary);"></i>
-            <span data-i18n="trafHygTitle">Igiene Firewall &amp; Delta Tracker</span>
-          </h4>
-          <p style="margin:0 0 12px; font-size:12px; color:var(--text-muted);" data-i18n="trafHygDesc">
-            Snapshot periodici 7g/30g, rilevazione policy morte (0 hit), oggetti inutilizzati e restringimento regole any-any dai flussi osservati.
-          </p>
-          <div class="filterbar" style="align-items:flex-end; gap:12px; flex-wrap:wrap; margin:0;">
-            <div class="form-group" style="margin-bottom:0; min-width:220px;">
-              <label for="trafHygDevice" data-i18n="trafHygDevice">Apparato</label>
-              <select id="trafHygDevice" data-device-search>
-                <option value="" data-i18n="trafHygAllDevices">Tutti gli apparati compatibili</option>
-              </select>
-            </div>
-            <div class="form-group" style="margin-bottom:0; width:130px;">
-              <label for="trafHygDays" data-i18n="trafHygDays">Finestra (giorni)</label>
-              <input type="number" id="trafHygDays" min="1" max="365" value="30">
-            </div>
-            <button type="button" id="btnTrafHygRun" class="btn btn-primary btn-small" style="width:auto; margin:0;">
-              <i class="fa-solid fa-magnifying-glass-chart"></i> <span data-i18n="trafHygRun">Analizza Igiene</span>
-            </button>
-            <button type="button" id="btnTrafHygSnapshot" class="btn btn-secondary btn-small" style="width:auto; margin:0;">
-              <i class="fa-solid fa-camera"></i> <span data-i18n="trafHygSnapshotBtn">Acquisisci Snapshot Ora</span>
-            </button>
-          </div>
-        </div>
-        <div id="trafHygBody"></div>
-      </div>
+      </div> <!-- End #trafPane-policies -->
 
       <div id="trafPane-search" class="traf-pane">
       <div class="filterbar" style="align-items:center; margin:0 0 12px;">
@@ -2763,11 +2731,11 @@
           <p data-i18n="descFgtTab">Stato, rete, policy, traffico e WiFi dei FortiGate in tempo reale. Sola lettura: nessuna modifica viene scritta sul firewall, e i token non vengono mai restituiti al browser.</p>
         </div>
         <!-- Target picker in the header: which firewall the views below read. -->
-        <div class="page-head-actions requires-admin">
+        <div class="page-head-actions">
           <select id="fgtTargetSelect" class="head-select" aria-label="Target FortiGate attivo" data-i18n-aria-label="lblFgtTargetSelect">
             <option value="" data-i18n="optFgtNoTargets">-- nessun target configurato --</option>
           </select>
-          <button type="button" id="btnFgtManageTargets" class="btn btn-secondary" data-i18n="btnFgtManageTargets">
+          <button type="button" id="btnFgtManageTargets" class="btn btn-secondary requires-admin" data-i18n="btnFgtManageTargets">
             <i class="fa-solid fa-gears"></i> Gestisci FortiGate
           </button>
           <button type="button" id="btnFgtConnect" class="btn btn-primary" data-i18n="btnFgtConnect">
@@ -2776,12 +2744,11 @@
         </div>
       </div>
 
-      <!-- Sotto-tab Fortigate Management -->
+      <!-- Sotto-tab Fortigate Management (solo stato RO + impostazioni admin) -->
       <div class="subtab-bar" id="fgtSubtabBar">
         <button class="btn btn-secondary ti-subtab active" id="fgtSub-overview" data-fgt-view="overview" data-i18n="fgtSubOverview">Panoramica</button>
         <button class="btn btn-secondary ti-subtab" id="fgtSub-network" data-fgt-view="network" data-i18n="fgtSubNetwork">Rete</button>
         <button class="btn btn-secondary ti-subtab" id="fgtSub-firewall" data-fgt-view="firewall" data-i18n="fgtSubFirewall">Firewall</button>
-        <button class="btn btn-secondary ti-subtab" id="fgtSub-traffic" data-fgt-view="traffic" data-i18n="fgtSubTraffic">Traffico</button>
         <button class="btn btn-secondary ti-subtab" id="fgtSub-security" data-fgt-view="security" data-i18n="fgtSubSecurity">Sicurezza</button>
         <button class="btn btn-secondary ti-subtab" id="fgtSub-wifi" data-fgt-view="wifi" data-i18n="fgtSubWifi">WiFi</button>
         <button class="btn btn-secondary ti-subtab requires-admin" id="fgtSub-settings" data-fgt-view="settings" data-i18n="fgtSubSettings">Impostazioni</button>
@@ -2800,7 +2767,7 @@
         </div>
       </div>
 
-      <!-- Rete: interfacce, ARP, DHCP, routing, VPN, SD-WAN -->
+      <!-- Rete: interfacce, ARP, DHCP, routing, VPN, SD-WAN, inventario device -->
       <div id="fgtPane-network" class="fgt-pane" style="display:none;">
         <div class="panel">
           <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
@@ -2810,6 +2777,7 @@
             <button type="button" class="ca-pill" id="fgtPill-routes" data-fgt-section="network" data-fgt-pill="routes" data-i18n="fgtPillRoutes">Routing</button>
             <button type="button" class="ca-pill" id="fgtPill-vpn" data-fgt-section="network" data-fgt-pill="vpn" data-i18n="fgtPillVpn">VPN</button>
             <button type="button" class="ca-pill" id="fgtPill-sdwan" data-fgt-section="network" data-fgt-pill="sdwan" data-i18n="fgtPillSdwan">SD-WAN</button>
+            <button type="button" class="ca-pill" id="fgtPill-deviceInventory" data-fgt-section="network" data-fgt-pill="deviceInventory" data-i18n="fgtPillDeviceInventory">Inventario Dispositivi</button>
           </div>
           <button type="button" class="btn btn-secondary btn-small" data-action="fgt-refresh" style="width:auto; margin-bottom:10px;" data-i18n="btnFgtRefreshView">Aggiorna</button>
           <input id="fgtFilter-interfaces" type="text" class="fgt-filter-input" data-fgt-dataset="interfaces" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
@@ -2818,16 +2786,18 @@
           <input id="fgtFilter-routes" type="text" class="fgt-filter-input" data-fgt-dataset="routes" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
           <input id="fgtFilter-vpn" type="text" class="fgt-filter-input" data-fgt-dataset="vpn" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
           <input id="fgtFilter-sdwan" type="text" class="fgt-filter-input" data-fgt-dataset="sdwan" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
+          <input id="fgtFilter-deviceInventory" type="text" class="fgt-filter-input" data-fgt-dataset="deviceInventory" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
           <div id="fgtView-interfaces"></div>
           <div id="fgtView-arp" style="display:none;"></div>
           <div id="fgtView-dhcp" style="display:none;"></div>
           <div id="fgtView-routes" style="display:none;"></div>
           <div id="fgtView-vpn" style="display:none;"></div>
           <div id="fgtView-sdwan" style="display:none;"></div>
+          <div id="fgtView-deviceInventory" style="display:none;"></div>
         </div>
       </div>
 
-      <!-- Firewall: indirizzi, gruppi, servizi, VIP, IP pool, policy, verifica policy -->
+      <!-- Firewall: indirizzi, gruppi, servizi, VIP, IP pool, policy (sola lettura) -->
       <div id="fgtPane-firewall" class="fgt-pane" style="display:none;">
         <div class="panel">
           <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
@@ -2838,8 +2808,6 @@
             <button type="button" class="ca-pill" id="fgtPill-vips" data-fgt-section="firewall" data-fgt-pill="vips" data-i18n="fgtPillVips">VIP</button>
             <button type="button" class="ca-pill" id="fgtPill-ipPools" data-fgt-section="firewall" data-fgt-pill="ipPools" data-i18n="fgtPillIpPools">IP Pool</button>
             <button type="button" class="ca-pill" id="fgtPill-policies" data-fgt-section="firewall" data-fgt-pill="policies" data-i18n="fgtPillPolicies">Policy</button>
-            <button type="button" class="ca-pill" id="fgtPill-policyLookup" data-fgt-section="firewall" data-fgt-pill="policyLookup" data-i18n="fgtPillPolicyLookup">Verifica Policy</button>
-            <button type="button" class="ca-pill" id="fgtPill-advisor" data-fgt-section="firewall" data-fgt-pill="advisor" data-i18n="fgtPillAdvisor">Consigli L7/SPU</button>
           </div>
           <button type="button" class="btn btn-secondary btn-small" data-action="fgt-refresh" style="width:auto; margin-bottom:10px;" data-i18n="btnFgtRefreshView">Aggiorna</button>
           <input id="fgtFilter-addresses" type="text" class="fgt-filter-input" data-fgt-dataset="addresses" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
@@ -2849,37 +2817,6 @@
           <input id="fgtFilter-vips" type="text" class="fgt-filter-input" data-fgt-dataset="vips" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
           <input id="fgtFilter-ipPools" type="text" class="fgt-filter-input" data-fgt-dataset="ipPools" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
           <input id="fgtFilter-policies" type="text" class="fgt-filter-input" data-fgt-dataset="policies" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
-          <div id="fgtForm-policyLookup" style="display:none; margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLookupSrc" data-i18n="colFgtSessSrc">Sorgente</label>
-                <input id="fgtLookupSrc" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLookupDst" data-i18n="colFgtSessDst">Destinazione</label>
-                <input id="fgtLookupDst" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLookupProto" data-i18n="lblFgtProto">Protocollo</label>
-                <select id="fgtLookupProto">
-                  <option value="TCP">TCP</option>
-                  <option value="UDP">UDP</option>
-                  <option value="ICMP">ICMP</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLookupPort" data-i18n="colFgtSessDport">Porta dest.</label>
-                <input id="fgtLookupPort" type="number" min="1" max="65535" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLookupIntf" data-i18n="colFgtRouteIntf">Interfaccia</label>
-                <input id="fgtLookupIntf" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-            </div>
-            <button type="button" id="btnFgtLookupRun" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtLookupRun">
-              <i class="fa-solid fa-magnifying-glass"></i> Verifica policy
-            </button>
-          </div>
           <div id="fgtView-addresses"></div>
           <div id="fgtView-addressGroups" style="display:none;"></div>
           <div id="fgtView-services" style="display:none;"></div>
@@ -2887,145 +2824,6 @@
           <div id="fgtView-vips" style="display:none;"></div>
           <div id="fgtView-ipPools" style="display:none;"></div>
           <div id="fgtView-policies" style="display:none;"></div>
-          <div id="fgtView-policyLookup" style="display:none;"></div>
-          <div id="fgtView-advisor" style="display:none;"></div>
-        </div>
-      </div>
-
-      <!-- Traffico: sessioni attive, log, inventario dispositivi -->
-      <div id="fgtPane-traffic" class="fgt-pane" style="display:none;">
-        <div class="panel">
-          <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-            <button type="button" class="ca-pill active" id="fgtPill-sessions" data-fgt-section="traffic" data-fgt-pill="sessions" data-i18n="fgtPillSessions">Sessioni</button>
-            <button type="button" class="ca-pill" id="fgtPill-logs" data-fgt-section="traffic" data-fgt-pill="logs" data-i18n="fgtPillLogs">Log</button>
-            <button type="button" class="ca-pill" id="fgtPill-deviceInventory" data-fgt-section="traffic" data-fgt-pill="deviceInventory" data-i18n="fgtPillDeviceInventory">Inventario Dispositivi</button>
-            <button type="button" class="ca-pill" id="fgtPill-clientDiagnosis" data-fgt-section="traffic" data-fgt-pill="clientDiagnosis" data-i18n="fgtPillClientDiagnosis">Diagnosi Client</button>
-          </div>
-          <button type="button" class="btn btn-secondary btn-small" data-action="fgt-refresh" style="width:auto; margin-bottom:10px;" data-i18n="btnFgtRefreshView">Aggiorna</button>
-          <div id="fgtForm-sessions" style="margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtSessSrc" data-i18n="colFgtSessSrc">Sorgente</label>
-                <input id="fgtSessSrc" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtSessDst" data-i18n="colFgtSessDst">Destinazione</label>
-                <input id="fgtSessDst" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtSessPort" data-i18n="colFgtSessDport">Porta dest.</label>
-                <input id="fgtSessPort" type="number" min="1" max="65535" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtSessIntf" data-i18n="lblFgtSessIntf">Interfaccia (sniffer)</label>
-                <input id="fgtSessIntf" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" id="btnFgtSessLoad" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtSessLoad">
-                <i class="fa-solid fa-rotate"></i> Carica sessioni
-              </button>
-              <!-- Termina le sessioni che corrispondono ai filtri qui sopra.
-                   Senza filtri non parte: azzererebbe la tabella sessioni. -->
-              <button type="button" id="btnFgtSessionKill" class="btn btn-danger requires-write" style="width:auto;" data-i18n="btnFgtSessKill">
-                <i class="fa-solid fa-ban"></i> Termina sessioni
-              </button>
-              <button type="button" id="btnFgtSnifferCli" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtSnifferCli">
-                <i class="fa-solid fa-terminal"></i> Genera CLI Sniffer NPU
-              </button>
-            </div>
-            <div id="fgtSnifferCliBox" style="display:none; margin-top:10px;"></div>
-          </div>
-          <div id="fgtForm-logs" style="display:none; margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogSrc" data-i18n="colFgtLogSrc">Sorgente</label>
-                <input id="fgtLogSrc" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogDst" data-i18n="colFgtLogDst">Destinazione</label>
-                <input id="fgtLogDst" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogAction" data-i18n="colFgtLogAction">Azione</label>
-                <input id="fgtLogAction" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogDevice" data-i18n="lblFgtLogDevice">Dispositivo log</label>
-                <select id="fgtLogDevice">
-                  <option value="disk">disk</option>
-                  <option value="memory">memory</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogType" data-i18n="lblFgtLogType">Tipo log</label>
-                <select id="fgtLogType">
-                  <option value="traffic">traffic</option>
-                  <option value="event">event</option>
-                  <option value="utm">utm</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogSubtype" data-i18n="lblFgtLogSubtype">Sottotipo log</label>
-                <select id="fgtLogSubtype">
-                  <option value="forward">forward</option>
-                  <option value="local">local</option>
-                  <option value="virus">virus</option>
-                  <option value="webfilter">webfilter</option>
-                  <option value="ips">ips</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogSince" data-i18n="lblFgtLogSince">Dal</label>
-                <input id="fgtLogSince" type="date" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogUntil" data-i18n="lblFgtLogUntil">Al</label>
-                <input id="fgtLogUntil" type="date" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtLogCount" data-i18n="lblFgtLogCount">Righe</label>
-                <input id="fgtLogCount" type="number" value="100" min="1" max="1000" style="padding-left:12px; font-size:13px;">
-              </div>
-            </div>
-            <button type="button" id="btnFgtLogLoad" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtLogLoad">
-              <i class="fa-solid fa-rotate"></i> Carica log
-            </button>
-          </div>
-          <input id="fgtFilter-sessions" type="text" class="fgt-filter-input" data-fgt-dataset="sessions" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
-          <input id="fgtFilter-logs" type="text" class="fgt-filter-input" data-fgt-dataset="logs" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
-          <input id="fgtFilter-deviceInventory" type="text" class="fgt-filter-input" data-fgt-dataset="deviceInventory" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
-          <div id="fgtForm-clientDiagnosis" style="display:none; margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtDiagClient" data-i18n="lblFgtDiagClient">Client (IP o MAC)</label>
-                <input id="fgtDiagClient" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtDiagDst" data-i18n="colFgtSessDst">Destinazione</label>
-                <input id="fgtDiagDst" type="text" style="padding-left:12px; font-size:13px;">
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtDiagProto" data-i18n="lblFgtProto">Protocollo</label>
-                <select id="fgtDiagProto">
-                  <option value="TCP">TCP</option>
-                  <option value="UDP">UDP</option>
-                  <option value="ICMP">ICMP</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="fgtDiagPort" data-i18n="colFgtSessDport">Porta dest.</label>
-                <input id="fgtDiagPort" type="number" min="1" max="65535" value="443" style="padding-left:12px; font-size:13px;">
-              </div>
-            </div>
-            <button type="button" id="btnFgtDiagRun" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtDiagRun">
-              <i class="fa-solid fa-stethoscope"></i> Diagnostica
-            </button>
-          </div>
-          <div id="fgtView-sessions"></div>
-          <div id="fgtView-logs" style="display:none;"></div>
-          <div id="fgtView-deviceInventory" style="display:none;"></div>
-          <div id="fgtView-clientDiagnosis" style="display:none;"></div>
         </div>
       </div>
 
@@ -3033,8 +2831,8 @@
       <div id="fgtPane-security" class="fgt-pane" style="display:none;">
         <div class="panel">
           <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-            <button type="button" class="ca-pill active" id="fgtPill-admins" data-fgt-section="security" data-fgt-pill="admins" data-i18n="fgtPillAdmins">Amministratori</button>
-            <button type="button" class="ca-pill" id="fgtPill-bannedUsers" data-fgt-section="security" data-fgt-pill="bannedUsers" data-i18n="fgtPillBannedUsers">Utenti Bannati</button>
+            <button type="button" class="ca-pill requires-admin" id="fgtPill-admins" data-fgt-section="security" data-fgt-pill="admins" data-i18n="fgtPillAdmins">Amministratori</button>
+            <button type="button" class="ca-pill active" id="fgtPill-bannedUsers" data-fgt-section="security" data-fgt-pill="bannedUsers" data-i18n="fgtPillBannedUsers">Utenti Bannati</button>
             <button type="button" class="ca-pill" id="fgtPill-certificates" data-fgt-section="security" data-fgt-pill="certificates" data-i18n="fgtPillCertificates">Certificati</button>
             <button type="button" class="ca-pill" id="fgtPill-configRevisions" data-fgt-section="security" data-fgt-pill="configRevisions" data-i18n="fgtPillConfigRevisions">Revisioni Config</button>
             <button type="button" class="ca-pill" id="fgtPill-securityProfiles" data-fgt-section="security" data-fgt-pill="securityProfiles" data-i18n="fgtPillSecurityProfiles">Profili Sicurezza</button>
@@ -4126,6 +3924,9 @@
           <i class="fa-solid fa-microchip"></i> <span data-i18n="nsaSubtabAdvisor">Advisor FortiGate</span>
           <span id="auditAdvisorCount" class="drift-count"></span>
         </button>
+        <button id="subtabBtnHygiene" class="btn btn-secondary" data-subtab="hygiene">
+          <i class="fa-solid fa-broom"></i> <span data-i18n="nsaSubtabHygiene">Igiene &amp; Delta Firewall</span>
+        </button>
       </div>
 
       <!-- Sotto-tab 1: Scansione Automatica & Compliance -->
@@ -4478,6 +4279,38 @@
         <div id="auditAdvisorBody"></div>
       </div>
     </div> <!-- End #netsecSubtabAdvisor -->
+
+    <!-- Sub-tab 4: Igiene Firewall & Delta Tracker (spostata da Traffico) -->
+    <div id="netsecSubtabHygiene" style="display:none;">
+      <div class="panel" style="margin-bottom:14px;">
+        <h4 style="margin:0 0 6px; font-size:14px;">
+          <i class="fa-solid fa-broom" style="color:var(--primary);"></i>
+          <span data-i18n="trafHygTitle">Igiene Firewall &amp; Delta Tracker</span>
+        </h4>
+        <p style="margin:0 0 12px; font-size:12px; color:var(--text-muted);" data-i18n="trafHygDesc">
+          Snapshot periodici 7g/30g, rilevazione policy morte (0 hit), oggetti inutilizzati e restringimento regole any-any dai flussi osservati.
+        </p>
+        <div class="filterbar" style="align-items:flex-end; gap:12px; flex-wrap:wrap; margin:0;">
+          <div class="form-group" style="margin-bottom:0; min-width:220px;">
+            <label for="trafHygDevice" data-i18n="trafHygDevice">Apparato</label>
+            <select id="trafHygDevice" data-device-search>
+              <option value="" data-i18n="trafHygAllDevices">Tutti gli apparati compatibili</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0; width:130px;">
+            <label for="trafHygDays" data-i18n="trafHygDays">Finestra (giorni)</label>
+            <input type="number" id="trafHygDays" min="1" max="365" value="30">
+          </div>
+          <button type="button" id="btnTrafHygRun" class="btn btn-primary btn-small" style="width:auto; margin:0;">
+            <i class="fa-solid fa-magnifying-glass-chart"></i> <span data-i18n="trafHygRun">Analizza Igiene</span>
+          </button>
+          <button type="button" id="btnTrafHygSnapshot" class="btn btn-secondary btn-small" style="width:auto; margin:0;">
+            <i class="fa-solid fa-camera"></i> <span data-i18n="trafHygSnapshotBtn">Acquisisci Snapshot Ora</span>
+          </button>
+        </div>
+      </div>
+      <div id="trafHygBody"></div>
+    </div> <!-- End #netsecSubtabHygiene -->
   </div> <!-- End #tab-netsec-audit -->
 
   <!-- TAB: ROUTING TABLES -->
@@ -4505,6 +4338,7 @@
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-fw-live" data-i18n="tabFwLive"></button>
     </div>
 
     <div class="rt-viewbar">
@@ -4746,6 +4580,7 @@
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-fw-live" data-i18n="tabFwLive"></button>
     </div>
 
     <!-- Selettore Dispositivo Target -->
@@ -5058,6 +4893,7 @@
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
         <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
+        <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-fw-live" data-i18n="tabFwLive"></button>
     </div>
 
     <!-- Four groups, in the order the work happens: addresses, firewalls, activity, export. -->
@@ -5109,6 +4945,201 @@
     <div id="ipiResults" aria-live="polite"></div>
     <div id="ipiActivityResults" aria-live="polite"></div>
   </div> <!-- End #tab-ip-investigation -->
+
+  <!-- TAB: LIVE FIREWALL TROUBLESHOOTING (lookup policy, sessioni, log, sniffer CLI) -->
+  <div id="tab-fw-live" class="tab-content" role="tabpanel" tabindex="0">
+    <div class="page-head">
+      <div class="page-head-text">
+        <h2 data-i18n="titleFwLive">Troubleshooting Firewall Live</h2>
+        <p data-i18n="descFwLive">Verifica policy in tempo reale, sessioni attive, log di traffico e generatore CLI sniffer NPU sui FortiGate collegati via API.</p>
+      </div>
+      <div class="page-head-actions">
+        <select id="fgtLiveTargetSelect" class="head-select" aria-label="Target FortiGate attivo" data-i18n-aria-label="lblFgtTargetSelect">
+          <option value="" data-i18n="optFgtNoTargets">-- nessun target configurato --</option>
+        </select>
+        <button type="button" id="btnFgtLiveConnect" class="btn btn-primary" data-i18n="btnFgtConnect">
+          <i class="fa-solid fa-bolt"></i> Interroga FortiGate (API)
+        </button>
+      </div>
+    </div>
+
+    <div class="subtab-bar">
+      <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-routes" data-i18n="tabRoutes"></button>
+      <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-policy-test" data-i18n="tabPolicyTest"></button>
+      <button class="btn btn-secondary ti-subtab" data-switch-tab="tab-ip-investigation" data-i18n="tabIpInvestigation"></button>
+      <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-fw-live" data-i18n="tabFwLive"></button>
+    </div>
+
+    <div class="panel">
+      <div id="fgtLivePills" class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <button type="button" class="ca-pill active" id="fgtPill-policyLookup" data-fgt-section="live" data-fgt-pill="policyLookup" data-i18n="fgtPillPolicyLookup">Verifica Policy</button>
+        <button type="button" class="ca-pill" id="fgtPill-sessions" data-fgt-section="live" data-fgt-pill="sessions" data-i18n="fgtPillSessions">Sessioni</button>
+        <button type="button" class="ca-pill" id="fgtPill-logs" data-fgt-section="live" data-fgt-pill="logs" data-i18n="fgtPillLogs">Log</button>
+        <button type="button" class="ca-pill" id="fgtPill-clientDiagnosis" data-fgt-section="live" data-fgt-pill="clientDiagnosis" data-i18n="fgtPillClientDiagnosis">Diagnosi Client</button>
+      </div>
+      <button type="button" class="btn btn-secondary btn-small" data-action="fgt-refresh" style="width:auto; margin-bottom:10px;" data-i18n="btnFgtRefreshView">Aggiorna</button>
+
+      <div id="fgtForm-policyLookup" style="margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLookupSrc" data-i18n="colFgtSessSrc">Sorgente</label>
+            <input id="fgtLookupSrc" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLookupDst" data-i18n="colFgtSessDst">Destinazione</label>
+            <input id="fgtLookupDst" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLookupProto" data-i18n="lblFgtProto">Protocollo</label>
+            <select id="fgtLookupProto">
+              <option value="TCP">TCP</option>
+              <option value="UDP">UDP</option>
+              <option value="ICMP">ICMP</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLookupPort" data-i18n="colFgtSessDport">Porta dest.</label>
+            <input id="fgtLookupPort" type="number" min="1" max="65535" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLookupIntf" data-i18n="colFgtRouteIntf">Interfaccia</label>
+            <input id="fgtLookupIntf" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+        </div>
+        <button type="button" id="btnFgtLookupRun" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtLookupRun">
+          <i class="fa-solid fa-magnifying-glass"></i> Verifica policy
+        </button>
+      </div>
+
+      <div id="fgtForm-sessions" style="display:none; margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtSessSrc" data-i18n="colFgtSessSrc">Sorgente</label>
+            <input id="fgtSessSrc" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtSessDst" data-i18n="colFgtSessDst">Destinazione</label>
+            <input id="fgtSessDst" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtSessPort" data-i18n="colFgtSessDport">Porta dest.</label>
+            <input id="fgtSessPort" type="number" min="1" max="65535" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtSessIntf" data-i18n="lblFgtSessIntf">Interfaccia (sniffer)</label>
+            <input id="fgtSessIntf" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnFgtSessLoad" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtSessLoad">
+            <i class="fa-solid fa-rotate"></i> Carica sessioni
+          </button>
+          <!-- Termina le sessioni che corrispondono ai filtri qui sopra.
+               Senza filtri non parte: azzererebbe la tabella sessioni. -->
+          <button type="button" id="btnFgtSessionKill" class="btn btn-danger requires-write" style="width:auto;" data-i18n="btnFgtSessKill">
+            <i class="fa-solid fa-ban"></i> Termina sessioni
+          </button>
+          <button type="button" id="btnFgtSnifferCli" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtSnifferCli">
+            <i class="fa-solid fa-terminal"></i> Genera CLI Sniffer NPU
+          </button>
+        </div>
+        <div id="fgtSnifferCliBox" style="display:none; margin-top:10px;"></div>
+      </div>
+
+      <div id="fgtForm-logs" style="display:none; margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogSrc" data-i18n="colFgtLogSrc">Sorgente</label>
+            <input id="fgtLogSrc" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogDst" data-i18n="colFgtLogDst">Destinazione</label>
+            <input id="fgtLogDst" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogAction" data-i18n="colFgtLogAction">Azione</label>
+            <input id="fgtLogAction" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogDevice" data-i18n="lblFgtLogDevice">Dispositivo log</label>
+            <select id="fgtLogDevice">
+              <option value="disk">disk</option>
+              <option value="memory">memory</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogType" data-i18n="lblFgtLogType">Tipo log</label>
+            <select id="fgtLogType">
+              <option value="traffic">traffic</option>
+              <option value="event">event</option>
+              <option value="utm">utm</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogSubtype" data-i18n="lblFgtLogSubtype">Sottotipo log</label>
+            <select id="fgtLogSubtype">
+              <option value="forward">forward</option>
+              <option value="local">local</option>
+              <option value="virus">virus</option>
+              <option value="webfilter">webfilter</option>
+              <option value="ips">ips</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogSince" data-i18n="lblFgtLogSince">Dal</label>
+            <input id="fgtLogSince" type="date" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogUntil" data-i18n="lblFgtLogUntil">Al</label>
+            <input id="fgtLogUntil" type="date" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtLogCount" data-i18n="lblFgtLogCount">Righe</label>
+            <input id="fgtLogCount" type="number" value="100" min="1" max="1000" style="padding-left:12px; font-size:13px;">
+          </div>
+        </div>
+        <button type="button" id="btnFgtLogLoad" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtLogLoad">
+          <i class="fa-solid fa-rotate"></i> Carica log
+        </button>
+      </div>
+
+      <input id="fgtFilter-sessions" type="text" class="fgt-filter-input" data-fgt-dataset="sessions" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
+      <input id="fgtFilter-logs" type="text" class="fgt-filter-input" data-fgt-dataset="logs" data-i18n-placeholder="phFgtObjFilter" placeholder="Filtra..." style="width:100%; margin-bottom:10px; padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; display:none;" aria-label="phFgtObjFilter" data-i18n-aria-label="phFgtObjFilter">
+
+      <div id="fgtForm-clientDiagnosis" style="display:none; margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtDiagClient" data-i18n="lblFgtDiagClient">Client (IP o MAC)</label>
+            <input id="fgtDiagClient" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtDiagDst" data-i18n="colFgtSessDst">Destinazione</label>
+            <input id="fgtDiagDst" type="text" style="padding-left:12px; font-size:13px;">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtDiagProto" data-i18n="lblFgtProto">Protocollo</label>
+            <select id="fgtDiagProto">
+              <option value="TCP">TCP</option>
+              <option value="UDP">UDP</option>
+              <option value="ICMP">ICMP</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="fgtDiagPort" data-i18n="colFgtSessDport">Porta dest.</label>
+            <input id="fgtDiagPort" type="number" min="1" max="65535" value="443" style="padding-left:12px; font-size:13px;">
+          </div>
+        </div>
+        <button type="button" id="btnFgtDiagRun" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtDiagRun">
+          <i class="fa-solid fa-stethoscope"></i> Diagnostica
+        </button>
+      </div>
+
+      <div id="fgtView-policyLookup"></div>
+      <div id="fgtView-sessions" style="display:none;"></div>
+      <div id="fgtView-logs" style="display:none;"></div>
+      <div id="fgtView-clientDiagnosis" style="display:none;"></div>
+    </div>
+  </div> <!-- End #tab-fw-live -->
 
   <div id="tab-config-drift" class="tab-content" role="tabpanel" tabindex="0">
     <div class="hero" style="margin-bottom:18px;">

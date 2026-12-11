@@ -1903,10 +1903,12 @@ const LAZY_TAB_SCRIPTS = {
     'tab-redundancy': ['/static/js/redundancy.js'],
     // The Firewall Audit Checklist is a sub-tab of NetSec Audit: its module
     // has to load together with the tab that contains it. The FortiGate module
-    // renders the advisor section of a FortiOS backup scan.
-    'tab-netsec-audit': ['/static/vendor/html2pdf/html2pdf.bundle.min.js', '/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js'],
+    // renders the advisor section of a FortiOS backup scan, and observability.js
+    // owns the Firewall Hygiene sub-tab moved here.
+    'tab-netsec-audit': ['/static/vendor/html2pdf/html2pdf.bundle.min.js', '/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js', '/static/js/observability.js'],
     'tab-policy-test': ['/static/js/policy-test.js'],
     'tab-ip-investigation': ['/static/js/ip-investigation.js'],
+    'tab-fw-live': ['/static/js/fortigate-management.js'],
     'tab-config-drift': ['/static/js/config-drift.js'],
     'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js'],
     'tab-routes': ['/static/js/routes-view.js'],
@@ -2086,6 +2088,7 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     else if (tabId === 'tab-netsec-audit') loadNetSecAuditTab();
     else if (tabId === 'tab-policy-test') loadPolicyTestTab();
     else if (tabId === 'tab-ip-investigation') loadIpInvestigationTab();
+    else if (tabId === 'tab-fw-live') loadFgtLiveTab();
     else if (tabId === 'tab-config-drift') loadConfigDriftTab();
     else if (tabId === 'tab-blueprint') loadBlueprintTab();
     else if (tabId === 'tab-routes') loadRoutesTab();
@@ -2723,6 +2726,7 @@ function buildCommandPaletteItems(query = '') {
         { id: 'tab-config', title: tr('titleConfigAnalyzer'), desc: tr('coreConfigurationParsingAndInterface'), group: tr('coreViews') },
         { id: 'tab-netsec-audit', title: tr('nsaTitle'), desc: tr('coreFirewallAndSecurityAudit'), group: tr('coreViews') },
         { id: 'tab-policy-test', title: tr('corePolicyRoutingValidation'), desc: tr('corePolicyTraceAndRouting'), group: tr('coreViews') },
+        { id: 'tab-fw-live', title: tr('titleFwLive'), desc: tr('coreFwLiveDesc'), group: tr('coreViews') },
         { id: 'tab-config-drift', title: 'Config Drift', desc: tr('coreRunningConfigVsBackup'), group: tr('coreViews') },
         { id: 'tab-routes', title: tr('coreRoutingTables'), desc: tr('coreRoutesAcrossDevices'), group: tr('coreViews') },
         { id: 'tab-device-history', title: tr('dhTitle'), desc: tr('dhSubtitle'), group: tr('coreViews') },

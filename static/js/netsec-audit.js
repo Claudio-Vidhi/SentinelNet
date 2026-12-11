@@ -1788,15 +1788,19 @@ ${pagesHtml}
     }
 
     function switchNetSecSubtab(sub) {
-        const panes = { scan: 'netsecSubtabScan', checklist: 'netsecSubtabChecklist', advisor: 'netsecSubtabAdvisor' };
-        const buttons = { scan: 'subtabBtnAuditScan', checklist: 'subtabBtnChecklist', advisor: 'subtabBtnAuditAdvisor' };
+        const panes = { scan: 'netsecSubtabScan', checklist: 'netsecSubtabChecklist', advisor: 'netsecSubtabAdvisor', hygiene: 'netsecSubtabHygiene' };
+        const buttons = { scan: 'subtabBtnAuditScan', checklist: 'subtabBtnChecklist', advisor: 'subtabBtnAuditAdvisor', hygiene: 'subtabBtnHygiene' };
         if (!panes[sub]) sub = 'scan';
         for (const key of Object.keys(panes)) {
-            document.getElementById(panes[key]).style.display = key === sub ? 'block' : 'none';
-            document.getElementById(buttons[key]).classList.toggle('active', key === sub);
+            const paneEl = document.getElementById(panes[key]);
+            const btnEl = document.getElementById(buttons[key]);
+            if (paneEl) paneEl.style.display = key === sub ? 'block' : 'none';
+            if (btnEl) btnEl.classList.toggle('active', key === sub);
         }
         if (sub === 'checklist') {
             if (typeof loadAuditChecklistTab === 'function') loadAuditChecklistTab();
+        } else if (sub === 'hygiene') {
+            if (typeof window.loadTrafHygiene === 'function') window.loadTrafHygiene();
         } else if (sub === 'scan') {
             loadAuditHistory();
         }

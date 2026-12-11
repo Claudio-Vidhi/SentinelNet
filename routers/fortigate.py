@@ -19,7 +19,7 @@ from routers.deps import (
     devices_in_scope, user_group_scope,
 )
 
-router = APIRouter(dependencies=[Depends(require_tab("tab-fortigate"))], tags=["FortiGate"])
+router = APIRouter(tags=["FortiGate"])
 
 
 # --- Schemi (usati solo da questi endpoint) ---
@@ -122,7 +122,7 @@ def _fgt_call(fn, *args, **kwargs):
         raise HTTPException(status_code=502, detail=str(e))
 
 
-@router.get("/api/fortigate/tokens")
+@router.get("/api/fortigate/tokens", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_token_status(current_user = Depends(require_admin)):
     """IP con token API configurato (i token non vengono mai restituiti)."""
     tokens = fortigate_service.token_status()
@@ -132,7 +132,7 @@ def fgt_token_status(current_user = Depends(require_admin)):
     return {ip: v for ip, v in tokens.items()
             if ip in ips and not _shared_with_other_tenant(ip, current_user)}
 
-@router.post("/api/fortigate/token")
+@router.post("/api/fortigate/token", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_set_token(payload: FgtTokenSchema, current_user = Depends(require_admin)):
     """Salva (cifrato) il token REST API di un FortiGate; token vuoto lo rimuove."""
     _fgt_device(payload.ip, current_user)
@@ -153,8 +153,8 @@ def fgt_set_token(payload: FgtTokenSchema, current_user = Depends(require_admin)
 # `description` OpenAPI, che tests/test_router_parity.py confronta con lo
 # snapshot golden. Il contratto non cambia — la risposta non ha response_model,
 # e un campo in piu' su una lista non tipizzata e' additivo — ma il testo si'.
-@router.get("/api/fortigate/targets")
-def fgt_list_targets(current_user = Depends(require_admin)):
+@router.get("/api/fortigate/targets", dependencies=[Depends(require_tab("tab-fortigate", "tab-policy-test", "tab-ip-investigation", "tab-fw-live"))])
+def fgt_list_targets(current_user = Depends(get_current_user)):
     """Elenco dei target FortiGate configurati (nome, porta, TLS, attivo);
     i token non vengono mai restituiti."""
     by_ip = {d.get("IP"): d for d in devices_in_scope(current_user)}
@@ -171,7 +171,7 @@ def fgt_list_targets(current_user = Depends(require_admin)):
         targets.append(t)
     return targets
 
-@router.post("/api/fortigate/targets/active")
+@router.post("/api/fortigate/targets/active", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_set_active_target(payload: FgtActiveTargetSchema, current_user = Depends(require_unscoped_admin)):
     """Imposta il target FortiGate attivo per la tab LIVE."""
     _fgt_device(payload.ip, current_user)
@@ -179,14 +179,14 @@ def fgt_set_active_target(payload: FgtActiveTargetSchema, current_user = Depends
     log_audit(f"Target FortiGate attivo impostato su '{payload.ip}' da '{current_user.get('sub')}'.")
     return {"status": "success"}
 
-@router.post("/api/fortigate/targets/{ip}/test")
+@router.post("/api/fortigate/targets/{ip}/test", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_test_target(ip: str, current_user = Depends(require_admin)):
     """Testa la connessione REST API verso un target FortiGate (timeout breve)."""
     _fgt_device(ip, current_user)
     _assert_not_shared(ip, current_user)
     return fortigate_service.test_connection(ip)
 
-@router.put("/api/fortigate/targets/{ip}")
+@router.put("/api/fortigate/targets/{ip}", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_update_target(ip: str, payload: FgtTargetUpdateSchema,
                       current_user = Depends(require_admin)):
     """Aggiornamento parziale di un target FortiGate esistente (nome, porta,
@@ -203,73 +203,73 @@ def fgt_update_target(ip: str, payload: FgtTargetUpdateSchema,
     log_audit(f"Target FortiGate '{ip}' aggiornato da '{current_user.get('sub')}'.")
     return {"status": "success"}
 
-@router.get("/api/fortigate/{ip}/status")
+@router.get("/api/fortigate/{ip}/status", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_status(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_system_status, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/resources")
+@router.get("/api/fortigate/{ip}/system/resources", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_resources(ip: str, current_user = Depends(get_current_user)):
     """Uso CPU/memoria/disco/sessioni e ora di sistema."""
     return _fgt_call(fortigate_service.get_system_resources, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/ha")
+@router.get("/api/fortigate/{ip}/system/ha", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_ha(ip: str, current_user = Depends(get_current_user)):
     """Stato HA e checksum di sincronizzazione del cluster."""
     return _fgt_call(fortigate_service.get_ha, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/admins")
+@router.get("/api/fortigate/{ip}/system/admins", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_admins(ip: str, current_user = Depends(require_admin)):
     """Account amministrativi del FortiGate (proiettati: nessuna credenziale).
     Admin-only: è l'elenco di chi può amministrare il firewall."""
     log_audit(f"Elenco admin FortiGate richiesto per '{ip}' da '{current_user.get('sub')}'.")
     return _fgt_call(fortigate_service.get_admins, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/banned-users")
+@router.get("/api/fortigate/{ip}/system/banned-users", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_banned_users(ip: str, current_user = Depends(get_current_user)):
     """Utenti/IP in quarantena."""
     return _fgt_call(fortigate_service.get_banned_users, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/config-revisions")
+@router.get("/api/fortigate/{ip}/system/config-revisions", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_config_revisions(ip: str, current_user = Depends(get_current_user)):
     """Revisioni di configurazione salvate a bordo."""
     return _fgt_call(fortigate_service.get_config_revisions, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/system/certificates")
+@router.get("/api/fortigate/{ip}/system/certificates", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_system_certificates(ip: str, current_user = Depends(get_current_user)):
     """Certificati disponibili con data di scadenza."""
     return _fgt_call(fortigate_service.get_certificates, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/interfaces")
+@router.get("/api/fortigate/{ip}/interfaces", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_interfaces(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_interfaces, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/arp")
+@router.get("/api/fortigate/{ip}/arp", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_arp(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_arp_table, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/dhcp-leases")
+@router.get("/api/fortigate/{ip}/dhcp-leases", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_dhcp_leases(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_dhcp_leases, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/device-inventory")
+@router.get("/api/fortigate/{ip}/device-inventory", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_device_inventory(ip: str, current_user = Depends(get_current_user)):
     """Device identification FortiOS: MAC/IP/hostname/OS per client rilevato."""
     return _fgt_call(fortigate_service.get_device_inventory, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/policies")
+@router.get("/api/fortigate/{ip}/policies", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_policies(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_firewall_policies, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/policy-stats")
+@router.get("/api/fortigate/{ip}/policy-stats", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_policy_stats(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_policy_stats, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/addresses")
+@router.get("/api/fortigate/{ip}/firewall/addresses", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_addresses(ip: str, current_user = Depends(get_current_user)):
     """Oggetti indirizzo firewall (address book), sola lettura."""
     return _fgt_call(fortigate_service.get_firewall_addresses, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/policy-objects")
+@router.get("/api/fortigate/{ip}/firewall/policy-objects", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_policy_objects(ip: str, current_user = Depends(get_current_user)):
     """Policy firewall (cmdb) con soli campi rilevanti per l'osservabilità."""
     return _fgt_call(fortigate_service.get_firewall_policy_objects, _fgt_device(ip, current_user))
@@ -305,7 +305,7 @@ def _shadow_by_policy_id(ip: str, tenant: str) -> dict:
     return out
 
 
-@router.get("/api/fortigate/{ip}/firewall/policies-with-stats")
+@router.get("/api/fortigate/{ip}/firewall/policies-with-stats", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_policies_with_stats(ip: str, current_user = Depends(get_current_user)):
     """Policy firewall unite ai contatori runtime (hit, byte, sessioni) e ai
     difetti statici del backup: una sola richiesta invece di due, le regole mai
@@ -321,44 +321,44 @@ def fgt_firewall_policies_with_stats(ip: str, current_user = Depends(get_current
                 row["findings"] = shadows.get(str(row.get("policyid")), [])
     return result
 
-@router.get("/api/fortigate/{ip}/firewall/services")
+@router.get("/api/fortigate/{ip}/firewall/services", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_services(ip: str, current_user = Depends(get_current_user)):
     """Servizi custom (firewall.service/custom), sola lettura."""
     return _fgt_call(fortigate_service.get_firewall_custom_services, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/address-groups")
+@router.get("/api/fortigate/{ip}/firewall/address-groups", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_address_groups(ip: str, current_user = Depends(get_current_user)):
     """Gruppi di indirizzi, sola lettura."""
     return _fgt_call(fortigate_service.get_address_groups, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/service-groups")
+@router.get("/api/fortigate/{ip}/firewall/service-groups", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_service_groups(ip: str, current_user = Depends(get_current_user)):
     """Gruppi di servizi, sola lettura."""
     return _fgt_call(fortigate_service.get_service_groups, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/vips")
+@router.get("/api/fortigate/{ip}/firewall/vips", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_vips(ip: str, current_user = Depends(get_current_user)):
     """Virtual IP (DNAT), sola lettura."""
     return _fgt_call(fortigate_service.get_vips, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/ip-pools")
+@router.get("/api/fortigate/{ip}/firewall/ip-pools", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_ip_pools(ip: str, current_user = Depends(get_current_user)):
     """IP pool (SNAT), sola lettura."""
     return _fgt_call(fortigate_service.get_ip_pools, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/security-profiles")
+@router.get("/api/fortigate/{ip}/firewall/security-profiles", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_firewall_security_profiles(ip: str, current_user = Depends(get_current_user)):
     """Profili di sicurezza (antivirus, IPS, webfilter, application control)."""
     return _fgt_call(fortigate_service.get_security_profiles, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/firewall/advisor")
+@router.get("/api/fortigate/{ip}/firewall/advisor", dependencies=[Depends(require_tab("tab-fortigate", "tab-netsec-audit"))])
 def fgt_firewall_advisor(ip: str, lang: str = "it",
                          current_user = Depends(get_current_user)):
     """Hardware-aware live policy & security profile advisor."""
     return _fgt_call(fortigate_service.get_firewall_advisor,
                      _fgt_device(ip, current_user), lang=lang)
 
-@router.post("/api/fortigate/{ip}/policy-lookup")
+@router.post("/api/fortigate/{ip}/policy-lookup", dependencies=[Depends(require_tab("tab-fortigate", "tab-policy-test", "tab-ip-investigation", "tab-fw-live"))])
 def fgt_policy_lookup(ip: str, payload: FgtPolicyLookupSchema,
                       current_user = Depends(get_current_user)):
     """Chiede al FortiGate quale policy matcherebbe il flusso indicato."""
@@ -366,14 +366,14 @@ def fgt_policy_lookup(ip: str, payload: FgtPolicyLookupSchema,
                      payload.src_ip, payload.dest, protocol=payload.protocol,
                      dest_port=payload.dest_port, srcintf=payload.srcintf)
 
-@router.post("/api/fortigate/{ip}/sessions")
+@router.post("/api/fortigate/{ip}/sessions", dependencies=[Depends(require_tab("tab-fortigate", "tab-policy-test", "tab-ip-investigation", "tab-fw-live"))])
 def fgt_sessions(ip: str, payload: FgtSessionQuerySchema,
                  current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_sessions, _fgt_device(ip, current_user),
                      src_ip=payload.src_ip, dst_ip=payload.dst_ip,
                      dst_port=payload.dst_port, count=payload.count)
 
-@router.delete("/api/fortigate/{ip}/sessions")
+@router.delete("/api/fortigate/{ip}/sessions", dependencies=[Depends(require_tab("tab-fortigate", "tab-policy-test", "tab-ip-investigation", "tab-fw-live"))])
 def fgt_delete_sessions(ip: str, payload: FgtSessionQuerySchema,
                         current_user = Depends(require_operator)):
     """Termina sessioni attive che matchano i filtri indicati (richiede ruolo operator+)."""
@@ -381,22 +381,22 @@ def fgt_delete_sessions(ip: str, payload: FgtSessionQuerySchema,
     return _fgt_call(fortigate_service.delete_sessions, _fgt_device(ip, current_user),
                      src_ip=payload.src_ip, dst_ip=payload.dst_ip, dst_port=payload.dst_port)
 
-@router.get("/api/fortigate/{ip}/routes")
+@router.get("/api/fortigate/{ip}/routes", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_routes(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_routes, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/vpn/tunnels")
+@router.get("/api/fortigate/{ip}/vpn/tunnels", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_vpn_tunnels(ip: str, current_user = Depends(get_current_user)):
     """Stato vivo dei tunnel IPsec: quali stanno in piedi adesso, non quali
     sono configurati."""
     return _fgt_call(fortigate_service.get_vpn_tunnels, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/sdwan/health")
+@router.get("/api/fortigate/{ip}/sdwan/health", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_sdwan_health(ip: str, current_user = Depends(get_current_user)):
     """Qualità dei link SD-WAN (latenza, jitter, perdita per SLA)."""
     return _fgt_call(fortigate_service.get_sdwan_health, _fgt_device(ip, current_user))
 
-@router.post("/api/fortigate/{ip}/logs")
+@router.post("/api/fortigate/{ip}/logs", dependencies=[Depends(require_tab("tab-fortigate", "tab-policy-test", "tab-ip-investigation", "tab-fw-live"))])
 def fgt_logs(ip: str, payload: FgtLogQuerySchema,
              current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_traffic_logs, _fgt_device(ip, current_user),
@@ -407,21 +407,21 @@ def fgt_logs(ip: str, payload: FgtLogQuerySchema,
                      cli_category=payload.cli_category,
                      since=payload.since, until=payload.until)
 
-@router.get("/api/fortigate/{ip}/wifi/clients")
+@router.get("/api/fortigate/{ip}/wifi/clients", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_wifi_clients(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_wifi_clients, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/wifi/aps")
+@router.get("/api/fortigate/{ip}/wifi/aps", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_wifi_aps(ip: str, current_user = Depends(get_current_user)):
     return _fgt_call(fortigate_service.get_managed_aps, _fgt_device(ip, current_user))
 
-@router.get("/api/fortigate/{ip}/full-config")
+@router.get("/api/fortigate/{ip}/full-config", dependencies=[Depends(require_tab("tab-fortigate"))])
 def fgt_full_config(ip: str, current_user = Depends(require_operator)):
     """Configurazione completa LIVE (contiene segreti: solo ruolo operator+)."""
     log_audit(f"Full-config FortiGate richiesta per '{ip}' da '{current_user.get('sub')}'.")
     return _fgt_call(fortigate_service.get_full_config, _fgt_device(ip, current_user))
 
-@router.post("/api/fortigate/{ip}/diagnose-client")
+@router.post("/api/fortigate/{ip}/diagnose-client", dependencies=[Depends(require_tab("tab-fortigate", "tab-fw-live"))])
 def fgt_diagnose_client(ip: str, payload: FgtDiagnoseClientSchema,
                         current_user = Depends(get_current_user)):
     """Diagnosi aggregata di un client (IP o MAC): inventario device, ARP,

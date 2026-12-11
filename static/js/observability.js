@@ -210,12 +210,11 @@
     const TRAF_LOADERS = {
         search:    () => loadFlowSiemTab(),
         policies:  () => trafPoliciesShown(),
-        hygiene:   () => loadTrafHygiene(),
     };
 
     // Una lista sola: aggiungere una pill e dimenticare questo array lasciava
     // il pane precedente visibile sotto quello nuovo.
-    const TRAF_VIEWS = ['search', 'policies', 'hygiene'];
+    const TRAF_VIEWS = ['search', 'policies'];
 
     function trafSwitchView(view) {
         if (!document.getElementById('trafPane-' + view)) return;
@@ -679,6 +678,7 @@
     window.trafSwitchView = trafSwitchView;
     window.trafSetWindow = trafSetWindow;
     window.trafRefresh = trafRefresh;
+    window.loadTrafHygiene = loadTrafHygiene;
 
     document.getElementById('obsSettingsBody')?.addEventListener('click', (e) => {
         if (e.target.closest('[data-action="save-obs-settings"]')) saveObsSettings();

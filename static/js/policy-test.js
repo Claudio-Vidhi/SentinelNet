@@ -1329,7 +1329,7 @@
 
         document.getElementById('btnPtSwitchWhatIf')?.addEventListener('click', () => switchPolicySubtab('whatif'));
         document.getElementById('btnPtOpenFgt')?.addEventListener('click', () => {
-            if (typeof switchTab === 'function') switchTab('tab-fortigate');
+            if (typeof switchTab === 'function') switchTab('tab-fw-live');
         });
         document.getElementById('btnPtProveAll')?.addEventListener('click', proveAllFindings);
         ['ptSrcIp', 'ptDstIp', 'ptDport', 'ptSport', 'ptIngressIntf', 'ptEgressIntf'].forEach(id => {
