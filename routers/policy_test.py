@@ -98,7 +98,7 @@ def _parse_environment(content: str, config_type: str) -> Any:
         return parse_ios_config(content)
     raise HTTPException(
         status_code=422,
-        detail=f"Validazione policy non supportata per configurazioni '{config_type}'. "
+        detail=f"Analisi flussi e regole non supportata per configurazioni '{config_type}'. "
                f"Vendor supportati: {', '.join(sorted(_SUPPORTED_CONFIG_TYPES))}.",
     )
 
