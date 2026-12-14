@@ -1910,7 +1910,7 @@ const LAZY_TAB_SCRIPTS = {
     'tab-ip-investigation': ['/static/js/ip-investigation.js'],
     'tab-fw-live': ['/static/js/fortigate-management.js'],
     'tab-config-drift': ['/static/js/config-drift.js'],
-    'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js'],
+    'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js', '/static/js/blueprint-dossier.js'],
     'tab-routes': ['/static/js/routes-view.js'],
     'tab-device-history': ['/static/js/device-history.js'],
     'tab-notifications': ['/static/js/notifications.js'],

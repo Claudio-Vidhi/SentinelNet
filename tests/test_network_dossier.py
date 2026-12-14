@@ -1,0 +1,343 @@
+# -*- coding: utf-8 -*-
+# Copyright 2026 Claudio Vidhi
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Tests for Tenant Network Dossier (service + parsers + Blueprint API route)."""
+
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+import app_server
+from ai import config_analyzer
+from core import core_engine
+from routers.deps import CSRF_HEADER
+from security import security_manager, user_manager
+from services import blueprint_store, inventory_manager, network_dossier, probe_manager
+from tests.conftest import seed_inventory
+
+PW = "PasswordSicura1!"
+
+CISCO_CORE_BACKUP = """hostname sw-core-01
+!
+spanning-tree mode rapid-pvst
+spanning-tree portfast default
+spanning-tree portfast bpduguard default
+spanning-tree vlan 10,20 priority 4096
+spanning-tree vlan 30 root primary
+!
+vlan 10
+ name CORP_DATA
+vlan 20
+ name VOICE
+!
+interface GigabitEthernet1/0/1
+ description uplink-to-acc
+ switchport trunk encapsulation dot1q
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 10,20
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface Port-channel1
+ switchport trunk allowed vlan 10,20
+ switchport mode trunk
+!
+interface Vlan10
+ ip address 10.10.10.1 255.255.255.0
+!
+interface Vlan20
+ ip address 10.10.20.1 255.255.255.0
+!
+ip route 0.0.0.0 0.0.0.0 10.10.10.254
+!
+--- SHOW ETHERCHANNEL SUMMARY ---
+Group  Port-channel  Protocol    Ports
+------+-------------+-----------+-----------------------------------------------
+1      Po1(SU)         LACP      Gi1/0/1(P) Gi1/0/2(I)
+--- SHOW SPANNING-TREE SUMMARY ---
+Switch is in rapid-pvst mode
+Root bridge for: VLAN0010, VLAN0020
+Extended system ID           is enabled
+PortFast Default             is enabled
+PortFast BPDU Guard Default  is enabled
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+Total                         0         0        0          6          6
+"""
+
+CISCO_ACC_BACKUP = """hostname sw-acc-01
+!
+vlan 10
+ name CORP_LAN
+vlan 30
+ name IOT_LOCAL
+!
+interface GigabitEthernet0/1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet0/24
+ switchport trunk allowed vlan 10
+ switchport mode trunk
+ channel-group 2 mode on
+!
+"""
+
+FORTIOS_BACKUP = """#config-version=FG-test
+config system interface
+    edit "wan1"
+        set ip 198.51.100.2 255.255.255.252
+        set status up
+    next
+    edit "vlan10"
+        set ip 10.10.10.254 255.255.255.0
+        set vlanid 10
+        set interface "lan"
+        set status up
+    next
+end
+config system zone
+    edit "WAN"
+        set interface "wan1"
+    next
+    edit "LAN"
+        set interface "vlan10"
+    next
+end
+config firewall address
+    edit "srv_web_in"
+        set subnet 10.10.10.50 255.255.255.255
+    next
+    edit "srv_orphan_in"
+        set subnet 10.10.10.60 255.255.255.255
+    next
+end
+config firewall service custom
+    edit "MODBUS"
+        set tcp-portrange 502
+    next
+end
+config firewall vip
+    edit "vip_web"
+        set extip 198.51.100.10
+        set mappedip 10.10.10.50
+        set extintf "wan1"
+        set extport 443
+        set mappedport 443
+    next
+    edit "vip_orphan"
+        set extip 198.51.100.11
+        set mappedip 10.10.10.60
+        set extintf "wan1"
+    next
+end
+config firewall policy
+    edit 1
+        set name "Allow-Web-VIP"
+        set srcintf "wan1"
+        set dstintf "vlan10"
+        set srcaddr "all"
+        set dstaddr "vip_web"
+        set action accept
+        set schedule "always"
+        set service "HTTPS"
+        set comments "secret=SuperSecret123"
+    next
+    edit 2
+        set name "Allow-OT-Wide"
+        set srcintf "vlan10"
+        set dstintf "wan1"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "MODBUS"
+    next
+end
+config router static
+    edit 1
+        set gateway 198.51.100.1
+        set device "wan1"
+    next
+end
+config router ospf
+    set router-id 192.0.2.1
+end
+"""
+
+PANOS_BACKUP = """set mgt-config users admin
+set zone trust network layer3 ethernet1/2
+set zone untrust network layer3 ethernet1/1
+set address web-dmz ip-netmask 10.20.0.10/32
+set rulebase security rules allow-all from trust
+set rulebase security rules allow-all to untrust
+set rulebase security rules allow-all source any
+set rulebase security rules allow-all destination any
+set rulebase security rules allow-all service any
+set rulebase security rules allow-all application any
+set rulebase security rules allow-all action allow
+"""
+
+
+class TestParsers(unittest.TestCase):
+    def test_channel_group_mode_extracted(self):
+        res = config_analyzer.analyze_config(CISCO_CORE_BACKUP)
+        gi = next(i for i in res["interfaces"] if i["name"] == "GigabitEthernet1/0/1")
+        self.assertEqual(gi["channel_group"], "1")
+        self.assertEqual(gi["channel_group_mode"], "active")
+
+    def test_parse_etherchannel_summary(self):
+        bundles = network_dossier.parse_etherchannel_summary(CISCO_CORE_BACKUP)
+        self.assertEqual(len(bundles), 1)
+        b = bundles[0]
+        self.assertEqual(b["group"], "1")
+        self.assertEqual(b["protocol"], "LACP")
+        self.assertEqual(b["status"], "up")
+        self.assertEqual(b["members"][0]["status"], "bundled")
+        self.assertEqual(b["members"][1]["status"], "standalone")
+
+    def test_parse_stp_config_and_summary(self):
+        cfg = network_dossier.parse_stp_config(CISCO_CORE_BACKUP)
+        self.assertEqual(cfg["mode"], "rapid-pvst")
+        self.assertEqual(cfg["vlan_priorities"]["10"], 4096)
+        self.assertIn("30", cfg["root_primary_vlans"])
+        self.assertTrue(cfg["portfast_default"])
+        self.assertTrue(cfg["bpduguard_default"])
+
+        snap = network_dossier.parse_stp_summary(CISCO_CORE_BACKUP)
+        self.assertEqual(snap["mode"], "rapid-pvst")
+        self.assertEqual(snap["root_bridge_for"], ["VLAN0010", "VLAN0020"])
+        self.assertEqual(snap["totals"]["forwarding"], 6)
+
+
+class TestBuildDossierAndApi(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="dossier_")
+        self.backup_dir = os.path.join(self.tmp, "backups")
+        os.makedirs(self.backup_dir, exist_ok=True)
+        network_dossier._DOSSIER_CACHE.clear()
+        config_analyzer._analyze_device_at.cache_clear()
+
+        patches = (
+            patch.object(inventory_manager, "HOSTS_CSV", os.path.join(self.tmp, "network_hosts.csv")),
+            patch.object(probe_manager, "PROBES_JSON", os.path.join(self.tmp, "probes.json")),
+            patch.object(user_manager, "USERS_JSON", os.path.join(self.tmp, "users.json")),
+            patch.object(core_engine, "BACKUP_FOLDER", self.backup_dir),
+        )
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+        security_manager._failed_attempts.clear()
+        devices = [
+            {"IP": "192.0.2.10", "Hostname": "sw-core-01", "Group": "acme", "Vendor": "cisco"},
+            {"IP": "192.0.2.11", "Hostname": "sw-acc-01", "Group": "acme", "Vendor": "cisco"},
+            {"IP": "192.0.2.12", "Hostname": "fw-hq-01", "Group": "acme", "Vendor": "fortinet"},
+            {"IP": "192.0.2.13", "Hostname": "fw-pa-01", "Group": "acme", "Vendor": "paloalto"},
+            {"IP": "192.0.2.14", "Hostname": "sw-ot-01", "Group": "acme", "Vendor": "moxa"},
+            {"IP": "192.0.2.15", "Hostname": "sw-miss-01", "Group": "acme", "Vendor": "cisco"},
+            {"IP": "192.0.2.99", "Hostname": "sw-beta-01", "Group": "beta", "Vendor": "cisco"},
+        ]
+        locs = {
+            "hq": {"org": "acme", "name": "HQ", "role": "hq", "subnets": ["10.10.10.0/24"], "probe": "central"},
+        }
+        seed_inventory(hosts=devices, orgs=["acme", "beta"], locations=locs)
+        with inventory_manager._db() as conn, conn:
+            blueprint_store.record_revisions(conn, "", "migration")
+
+        acme_dir = os.path.join(self.backup_dir, "acme")
+        os.makedirs(acme_dir, exist_ok=True)
+        for fname, txt in (
+            ("sw-core-01-192.0.2.10.txt", CISCO_CORE_BACKUP),
+            ("sw-acc-01-192.0.2.11.txt", CISCO_ACC_BACKUP),
+            ("fw-hq-01-192.0.2.12.txt", FORTIOS_BACKUP),
+            ("fw-pa-01-192.0.2.13.txt", PANOS_BACKUP),
+            ("sw-ot-01-192.0.2.14.txt", "moxa config"),
+        ):
+            with open(os.path.join(acme_dir, fname), "w", encoding="utf-8") as fh:
+                fh.write(txt)
+
+        user_manager.create_user("adm", PW, role="admin")
+        user_manager.create_user("admbeta", PW, role="admin", groups=["beta"])
+
+    def test_build_dossier_all_sections_and_provenance(self):
+        d = network_dossier.build_dossier("acme")
+        cov = d["coverage"]
+        self.assertEqual(cov["total_devices"], 6)
+        self.assertEqual(cov["no_backup"], 1)
+        self.assertEqual(cov["unsupported_vendor"], 1)
+        self.assertEqual(cov["partial"], 1)
+        self.assertEqual(cov["parsed"], 3)
+
+        # VLAN 10 has name mismatch (CORP_DATA vs CORP_LAN) and is in Blueprint (10.10.10.0/24)
+        v10 = next(v for v in d["vlans"] if v["vlan_id"] == "10")
+        self.assertTrue(v10["name_mismatch"])
+        self.assertTrue(v10["in_blueprint"])
+        self.assertIn("vlan_name_mismatch", v10["anomalies"])
+
+        # VLAN 20 has gateway 10.10.20.1/24 not in Blueprint
+        v20 = next(v for v in d["vlans"] if v["vlan_id"] == "20")
+        self.assertFalse(v20["in_blueprint"])
+        self.assertIn("vlan_not_in_blueprint", v20["anomalies"])
+
+        # Trunk on sw-acc-01 allows only VLAN 10 while access port uses VLAN 30
+        acc_trunk = next(t for t in d["trunks"] if t["device_name"] == "sw-acc-01")
+        self.assertIn("access_vlan_missing_on_trunks", acc_trunk["anomalies"])
+
+        # Port-channels: sw-core-01 has SNAPSHOT + member_not_bundled; sw-acc-01 has NOT_CHECKED_LIVE
+        po_core = next(p for p in d["portchannels"] if p["device_name"] == "sw-core-01")
+        self.assertEqual(po_core["provenance"], network_dossier.SNAPSHOT)
+        self.assertIn("member_not_bundled", po_core["anomalies"])
+        po_acc = next(p for p in d["portchannels"] if p["device_name"] == "sw-acc-01")
+        self.assertEqual(po_acc["provenance"], network_dossier.NOT_CHECKED_LIVE)
+
+        # STP: sw-core-01 has SNAPSHOT; sw-acc-01 has guard ports -> NOT_CHECKED_LIVE
+        stp_core = next(s for s in d["stp"] if s["device_name"] == "sw-core-01")
+        self.assertEqual(stp_core["provenance"], network_dossier.SNAPSHOT)
+        stp_acc = next(s for s in d["stp"] if s["device_name"] == "sw-acc-01")
+        self.assertEqual(stp_acc["provenance"], network_dossier.NOT_CHECKED_LIVE)
+
+        # Routes: FortiGate flags OSPF dynamic_routing_present
+        fgt_rt = next(r for r in d["routes"] if r["device_name"] == "fw-hq-01")
+        self.assertTrue(fgt_rt["dynamic_routing_present"])
+        self.assertIn("ospf", fgt_rt["protocols"])
+
+        # Zone matrix: separate matrices for fw-hq-01 (fortios) and fw-pa-01 (panos)
+        self.assertEqual(len(d["zones_matrix"]), 2)
+        fgt_zm = next(z for z in d["zones_matrix"] if z["device_name"] == "fw-hq-01")
+        ot_cell = next(c for c in fgt_zm["cells"] if c["src"] == "LAN" and c["dst"] == "WAN")
+        self.assertIn("OT:Modbus", ot_cell["risk_tags"])
+        pan_zm = next(z for z in d["zones_matrix"] if z["device_name"] == "fw-pa-01")
+        any_cell = next(c for c in pan_zm["cells"] if c["src"] == "trust" and c["dst"] == "untrust")
+        self.assertEqual(any_cell["posture"], "ANY_ANY")
+
+        # Exposed servers: vip_web is PUBLISHED_ACTIVE, vip_orphan is ORPHAN_VIP
+        exp_web = next(e for e in d["exposed_servers"] if e["vip_name"] == "vip_web")
+        self.assertEqual(exp_web["status"], "PUBLISHED_ACTIVE")
+        exp_orp = next(e for e in d["exposed_servers"] if e["vip_name"] == "vip_orphan")
+        self.assertEqual(exp_orp["status"], "ORPHAN_VIP")
+
+        # Secret scrubbing in zone matrix raw_excerpt
+        wan_lan = next(c for c in fgt_zm["cells"] if c["src"] == "WAN" and c["dst"] == "LAN")
+        self.assertNotIn("SuperSecret123", wan_lan["rules"][0]["raw_excerpt"])
+
+    def test_api_route_auth_and_tenant_scope(self):
+        c_adm = TestClient(app_server.app, raise_server_exceptions=False)
+        self.assertEqual(c_adm.get("/api/blueprint/acme/dossier").status_code, 401)
+        c_adm.post("/api/auth/login", json={"username": "adm", "password": PW})
+        c_adm.headers.update({CSRF_HEADER: "1"})
+
+        r = c_adm.get("/api/blueprint/acme/dossier")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["org"], "acme")
+        self.assertEqual(c_adm.get("/api/blueprint/nobody/dossier").status_code, 404)
+
+        c_beta = TestClient(app_server.app, raise_server_exceptions=False)
+        c_beta.post("/api/auth/login", json={"username": "admbeta", "password": PW})
+        c_beta.headers.update({CSRF_HEADER: "1"})
+        self.assertEqual(c_beta.get("/api/blueprint/acme/dossier").status_code, 403)

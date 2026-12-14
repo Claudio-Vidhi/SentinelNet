@@ -135,7 +135,7 @@ def _parse_interface(header, body):
     iface = {
         "name": name, "description": "", "mode": "", "access_vlan": "",
         "voice_vlan": "", "trunk_allowed": "", "trunk_native": "", "ip": "",
-        "acl_in": "", "acl_out": "", "shutdown": False, "channel_group": "",
+        "acl_in": "", "acl_out": "", "shutdown": False, "channel_group": "", "channel_group_mode": "",
         "raw": "\n".join([header] + body),
     }
     has_switchport = False
@@ -185,7 +185,12 @@ def _parse_interface(header, body):
         elif low == 'shutdown':
             iface["shutdown"] = True
         elif low.startswith('channel-group '):
-            iface["channel_group"] = s.split()[1] if len(s.split()) > 1 else ''
+            toks = s.split()
+            iface["channel_group"] = toks[1] if len(toks) > 1 else ''
+            if "mode" in toks:
+                midx = toks.index("mode")
+                if midx + 1 < len(toks):
+                    iface["channel_group_mode"] = toks[midx + 1].lower()
     # Mode determination
     nm = name.lower()
     if nm.startswith('vlan'):

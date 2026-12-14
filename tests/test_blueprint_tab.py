@@ -30,7 +30,7 @@ class TheTabIsWired(unittest.TestCase):
         self.assertIn('id="tab-blueprint"', self.html)
 
     def test_lazy_loaded_with_vis_and_dispatched(self):
-        self.assertIn("'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js']", self.core)
+        self.assertIn("'tab-blueprint': ['/static/vendor/vis/vis-network.min.js', '/static/js/blueprint.js', '/static/js/blueprint-dossier.js']", self.core)
         self.assertIn("else if (tabId === 'tab-blueprint') loadBlueprintTab();", self.core)
         self.assertIn("window.loadBlueprintTab = loadBlueprintTab;", self.js)
 

@@ -871,6 +871,12 @@
         </span>
       </div>
 
+      <div class="subtab-bar bp-subtab-bar" id="bpSubtabBar" role="tablist">
+        <button type="button" class="btn btn-secondary ti-subtab active" role="tab" aria-selected="true" data-bp-subtab="intended" data-i18n="bpSubtabIntended">Blueprint atteso</button>
+        <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-bp-subtab="dossier" data-i18n="bpSubtabDossier">Dossier di rete</button>
+      </div>
+
+      <div id="bpPaneIntended">
       <div id="bpCartouche" class="oneline-foot bp-cartouche"></div>
 
       <section id="bpObserveReport" class="panel bp-obs-report" hidden></section>
@@ -967,6 +973,34 @@
         </div>
         <div id="bpFindings"></div>
       </section>
+      </div> <!-- End #bpPaneIntended -->
+
+      <div id="bpPaneDossier" hidden>
+        <div id="bpDossierCoverage" class="panel bp-dossier-cov"></div>
+        <div class="panel bp-dossier-toolbar">
+          <input type="search" id="bpDossierSearch" class="bp-dossier-search" placeholder="Cerca VLAN, porta, IP, zona, VIP…" data-i18n-placeholder="bpDossierSearchPlaceholder" aria-label="Cerca nel dossier di rete" data-i18n-aria-label="bpDossierSearchAria">
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierRefresh" data-i18n="bpDossierRefresh">Aggiorna</button>
+        </div>
+        <div class="subtab-bar bp-dossier-secbar" id="bpDossierSectionBar" role="tablist">
+          <button type="button" class="btn btn-secondary ti-subtab active" role="tab" aria-selected="true" data-dossier-section="vlans"><span data-i18n="bpDossierSecVlans">VLAN</span> <span class="bp-dossier-cnt" data-cnt="vlans">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="trunks"><span data-i18n="bpDossierSecTrunks">Trunk</span> <span class="bp-dossier-cnt" data-cnt="trunks">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="portchannels"><span data-i18n="bpDossierSecPortChannels">Port-Channel</span> <span class="bp-dossier-cnt" data-cnt="portchannels">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="stp"><span data-i18n="bpDossierSecStp">STP</span> <span class="bp-dossier-cnt" data-cnt="stp">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="routes"><span data-i18n="bpDossierSecRoutes">Rotte</span> <span class="bp-dossier-cnt" data-cnt="routes">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="zones"><span data-i18n="bpDossierSecZones">Matrice zone</span> <span class="bp-dossier-cnt" data-cnt="zones">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="exposed"><span data-i18n="bpDossierSecExposed">Server esposti</span> <span class="bp-dossier-cnt" data-cnt="exposed">0</span></button>
+        </div>
+        <div class="bp-dossier-layout">
+          <div id="bpDossierBody" class="panel bp-dossier-body"></div>
+          <aside id="bpDossierDrawer" class="panel bp-dossier-drawer" hidden>
+            <div class="bp-dossier-drawer-head">
+              <h3 id="bpDossierDrawerTitle"></h3>
+              <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierDrawerClose" aria-label="Chiudi dettaglio" data-i18n-aria-label="bpDossierDrawerClose">✕</button>
+            </div>
+            <div id="bpDossierDrawerBody"></div>
+          </aside>
+        </div>
+      </div> <!-- End #bpPaneDossier -->
     </div> <!-- End #tab-blueprint -->
 
     <!-- TAB 3: Port-Channel & Link (la lista adjacency testuale è stata rimossa:

@@ -83,6 +83,7 @@
         bpOrg = wanted && orgs.includes(wanted) ? wanted
             : scoped || (orgs.includes(bpOrg) ? bpOrg : (orgs[0] || ''));
         sel.value = bpOrg;
+        window.dispatchEvent(new CustomEvent('bpOrgChanged', { detail: { org: bpOrg } }));
         await reloadBlueprint();
     }
     window.loadBlueprintTab = loadBlueprintTab;
@@ -855,6 +856,7 @@
         bpOrg = $('bpOrgSelect').value;
         bpSelectedLocId = null;
         bpLastObserve = null;
+        window.dispatchEvent(new CustomEvent('bpOrgChanged', { detail: { org: bpOrg } }));
         reloadBlueprint();
     });
     $('btnBpCheck').addEventListener('click', () => reloadBlueprint());

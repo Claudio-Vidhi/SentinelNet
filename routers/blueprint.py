@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from routers.deps import assert_group_allowed, get_current_user, require_admin, require_tab
 from security import user_manager
 from security.security_manager import log_audit
-from services import blueprint, blueprint_assistant, blueprint_model, inventory_manager
+from services import blueprint, blueprint_assistant, blueprint_model, inventory_manager, network_dossier
 
 router = APIRouter(tags=["Blueprint"])
 _TAB = [Depends(require_tab("tab-blueprint"))]
@@ -89,6 +89,12 @@ def state_ep(org: str, current_user=Depends(get_current_user)):
 def checks_ep(org: str, current_user=Depends(get_current_user)):
     _org(org, current_user)
     return blueprint.checks(org)
+
+
+@router.get("/api/blueprint/{org}/dossier", dependencies=_TAB)
+def dossier_ep(org: str, current_user=Depends(get_current_user)):
+    _org(org, current_user)
+    return network_dossier.build_dossier(org)
 
 
 @router.post("/api/blueprint/{org}/observe", dependencies=_TAB)
