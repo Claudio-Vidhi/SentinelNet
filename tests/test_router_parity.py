@@ -483,6 +483,7 @@ class TestFullParity(unittest.TestCase):
                     "DraftAddSchema", "DraftReplaceSchema", "ApplySchema",
                     # Blueprint assistant (spec 2026-10-11, routes under /api/blueprint).
                     "AssistantDescribeSchema", "AssistantDeriveSchema", "InstructionsSchema", "AssistantDraftSchema",
+                    "DossierSnapshotSchema",
                     # AI layout of the Schema map.
                     "AiLayoutSchema", "AiLayoutNode", "AiLayoutLink",
                     "MapLayoutSchema",

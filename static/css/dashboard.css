@@ -6252,8 +6252,27 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   background: transparent; color: inherit; cursor: pointer; font-size: 11px; padding: 2px 4px;
 }
 .bp-dossier-drawer { position: sticky; top: 12px; max-height: 80vh; overflow-y: auto; }
+.bp-dossier-drawer[hidden] { display: none; }
 .bp-dossier-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .bp-dossier-drawer-head h3 { margin: 0; font-size: 14px; }
+.bp-dossier-drawer-head .btn { width: auto; margin: 0; flex: none; }
 .bp-dossier-drawer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .bp-dossier-rule { padding: 8px 0; border-top: var(--seam) solid var(--border); font-size: 12px; }
 .bp-dossier-pre { margin: 6px 0 0; padding: 6px; background: var(--surface-2); font-size: 11px; overflow-x: auto; }
+.bp-dossier-findings { padding: 10px 14px; margin-bottom: 12px; }
+.bp-dossier-findings[hidden] { display: none; }
+.bp-dossier-findings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.bp-dossier-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-dossier-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--radius);
+  border: var(--seam) solid var(--border); background: var(--surface-2); color: var(--text);
+  font-size: 12px; cursor: pointer;
+}
+.bp-dossier-chip.is-err { border-color: var(--lamp-fault-ink); background: var(--lamp-fault-wash); }
+.bp-dossier-chip.is-warn { border-color: var(--lamp-warn-ink); background: var(--lamp-warn-wash); }
+.bp-dossier-chip:hover { border-color: var(--primary); }
+.bp-dossier-diff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.bp-dossier-diff-bar input, .bp-dossier-diff-bar select { width: auto; min-width: 170px; }
+.bp-dossier-diff-bar .btn { width: auto; margin: 0; }
+.bp-dossier-subhead { margin: 14px 0 6px; font-size: 13px; }
+.bp-dossier-badge.is-err { border-color: var(--lamp-fault-ink); color: var(--lamp-fault-ink); background: var(--lamp-fault-wash); }

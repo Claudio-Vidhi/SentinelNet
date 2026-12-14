@@ -977,6 +977,7 @@
 
       <div id="bpPaneDossier" hidden>
         <div id="bpDossierCoverage" class="panel bp-dossier-cov"></div>
+        <div id="bpDossierFindings" class="panel bp-dossier-findings" hidden></div>
         <div class="panel bp-dossier-toolbar">
           <input type="search" id="bpDossierSearch" class="bp-dossier-search" placeholder="Cerca VLAN, porta, IP, zona, VIP…" data-i18n-placeholder="bpDossierSearchPlaceholder" aria-label="Cerca nel dossier di rete" data-i18n-aria-label="bpDossierSearchAria">
           <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierRefresh" data-i18n="bpDossierRefresh">Aggiorna</button>
@@ -989,16 +990,21 @@
           <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="routes"><span data-i18n="bpDossierSecRoutes">Rotte</span> <span class="bp-dossier-cnt" data-cnt="routes">0</span></button>
           <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="zones"><span data-i18n="bpDossierSecZones">Matrice zone</span> <span class="bp-dossier-cnt" data-cnt="zones">0</span></button>
           <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="exposed"><span data-i18n="bpDossierSecExposed">Server esposti</span> <span class="bp-dossier-cnt" data-cnt="exposed">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="vpn"><span data-i18n="bpDossierSecVpn">VPN / Tunnel</span> <span class="bp-dossier-cnt" data-cnt="vpn">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="services"><span data-i18n="bpDossierSecServices">Servizi</span> <span class="bp-dossier-cnt" data-cnt="services">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="redundancy"><span data-i18n="bpDossierSecRedundancy">Ridondanza / SPOF</span> <span class="bp-dossier-cnt" data-cnt="redundancy">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="edge"><span data-i18n="bpDossierSecEdge">Sicurezza Edge / ACL</span> <span class="bp-dossier-cnt" data-cnt="edge">0</span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="diff"><span data-i18n="bpDossierSecDiff">Confronto</span></button>
         </div>
         <div class="bp-dossier-layout">
           <div id="bpDossierBody" class="panel bp-dossier-body"></div>
-          <aside id="bpDossierDrawer" class="panel bp-dossier-drawer" hidden>
+          <section id="bpDossierDrawer" class="panel bp-dossier-drawer" hidden>
             <div class="bp-dossier-drawer-head">
               <h3 id="bpDossierDrawerTitle"></h3>
               <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierDrawerClose" aria-label="Chiudi dettaglio" data-i18n-aria-label="bpDossierDrawerClose">✕</button>
             </div>
             <div id="bpDossierDrawerBody"></div>
-          </aside>
+          </section>
         </div>
       </div> <!-- End #bpPaneDossier -->
     </div> <!-- End #tab-blueprint -->

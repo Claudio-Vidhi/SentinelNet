@@ -14,6 +14,8 @@
     let dossierLoading = false;
     let dossierSearch = '';
     let selectedFwKey = '';
+    let dossierSnapshots = null;
+    let dossierDiff = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -46,6 +48,21 @@
         if (code === 'member_not_bundled') return tr('bpDossierAnomPoMember');
         if (code === 'legacy_stp_mode') return tr('bpDossierAnomStpLegacy');
         if (code === 'no_bpduguard_default') return tr('bpDossierAnomNoBpduGuard');
+        if (code === 'zone_any_any') return tr('bpDossierAnomZoneAny');
+        if (code === 'zone_risky_ports') return tr('bpDossierAnomZoneRisky');
+        if (code === 'exposed_risky_vip') return tr('bpDossierAnomExposedRisky');
+        if (code === 'orphan_vip') return tr('bpDossierAnomOrphanVip');
+        if (code === 'vpn_tunnel_down') return tr('bpDossierAnomVpnDown');
+        if (code === 'missing_ntp') return tr('bpDossierAnomMissingNtp');
+        if (code === 'missing_syslog') return tr('bpDossierAnomMissingSyslog');
+        if (code === 'inconsistent_ntp') return tr('bpDossierAnomDiffNtp');
+        if (code === 'inconsistent_dns') return tr('bpDossierAnomDiffDns');
+        if (code === 'inconsistent_syslog') return tr('bpDossierAnomDiffSyslog');
+        if (code === 'svi_missing_dhcp_helper') return tr('bpDossierAnomDhcpHelper');
+        if (code === 'ha_degraded') return tr('bpDossierAnomHaDegraded');
+        if (code === 'single_uplink_spof') return tr('bpDossierAnomSpof');
+        if (code === 'access_ports_on_vlan1') return tr('bpDossierAnomVlan1');
+        if (code === 'access_ports_no_bpduguard') return tr('bpDossierAnomAccessNoBpdu');
         return code;
     }
 
@@ -73,6 +90,9 @@
             btn.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         closeDrawer();
+        if (sec === 'diff' && dossierOrg && dossierSnapshots === null) {
+            loadSnapshots();
+        }
         renderSection();
     }
 
@@ -112,8 +132,40 @@
 
     function renderAll() {
         renderCoverage();
+        renderFindings();
         renderCounts();
         renderSection();
+    }
+
+    function renderFindings() {
+        const box = $('bpDossierFindings');
+        if (!box || !dossierData) return;
+        const list = dossierData.findings || [];
+        if (!list.length) {
+            box.hidden = true;
+            box.innerHTML = '';
+            return;
+        }
+        const errN = list.filter((f) => f.severity === 'error').length;
+        const warnN = list.filter((f) => f.severity === 'warning').length;
+        const infoN = list.length - errN - warnN;
+        const chips = list.slice(0, 18).map((f) => {
+            const cls = f.severity === 'error' ? 'is-err' : f.severity === 'warning' ? 'is-warn' : '';
+            return `<button type="button" class="bp-dossier-chip ${cls}" data-finding-sec="${escapeHtml(f.section)}" data-finding-target="${escapeHtml(f.target)}">
+                <strong>${escapeHtml(anomalyLabel(f.code))}</strong>
+                <span class="bp-meta">${escapeHtml(f.detail)}</span>
+            </button>`;
+        }).join('');
+        box.innerHTML = `
+            <div class="bp-dossier-findings-head">
+                <strong>${escapeHtml(tr('bpDossierFindingsTitle'))}</strong>
+                <span class="bp-dossier-badge is-warn">${errN} ${escapeHtml(tr('bpDossierSevErr'))}</span>
+                <span class="bp-dossier-badge is-cfg">${warnN} ${escapeHtml(tr('bpDossierSevWarn'))}</span>
+                <span class="bp-dossier-badge is-muted">${infoN} info</span>
+            </div>
+            <div class="bp-dossier-chips">${chips}</div>
+        `;
+        box.hidden = false;
     }
 
     function renderCoverage() {
@@ -153,6 +205,10 @@
             routes: cnt.route_entries || 0,
             zones: cnt.firewalls || 0,
             exposed: cnt.exposed_servers || 0,
+            vpn: cnt.vpn || 0,
+            services: cnt.infra_services || 0,
+            redundancy: cnt.redundancy || 0,
+            edge: cnt.edge_security || 0,
         };
         Object.entries(map).forEach(([k, v]) => {
             const span = document.querySelector(`#bpDossierSectionBar [data-cnt="${k}"]`);
@@ -174,6 +230,11 @@
         else if (dossierSection === 'routes') body.innerHTML = renderRoutes();
         else if (dossierSection === 'zones') body.innerHTML = renderZones();
         else if (dossierSection === 'exposed') body.innerHTML = renderExposed();
+        else if (dossierSection === 'vpn') body.innerHTML = renderVpn();
+        else if (dossierSection === 'services') body.innerHTML = renderServices();
+        else if (dossierSection === 'redundancy') body.innerHTML = renderRedundancy();
+        else if (dossierSection === 'edge') body.innerHTML = renderEdge();
+        else if (dossierSection === 'diff') body.innerHTML = renderDiff();
     }
 
     function renderVlans() {
@@ -385,6 +446,206 @@
         }).join('')}</tbody></table>`;
     }
 
+    function renderVpn() {
+        const rows = (dossierData.vpn || []).filter((v) =>
+            matchesSearch([v.device_name, v.device_ip, v.name, v.kind, v.remote_gw, ...(v.selectors || []), ...(v.pools || [])].join(' ')));
+        if (!rows.length) return emptyHtml();
+        return `<table class="data-table bp-dossier-table"><thead><tr>
+            <th>${escapeHtml(tr('bpDossierColDevice'))}</th>
+            <th>${escapeHtml(tr('bpDossierColType'))}</th>
+            <th>Tunnel</th>
+            <th>${escapeHtml(tr('bpDossierColPeer'))}</th>
+            <th>${escapeHtml(tr('bpDossierColSelectors'))}</th>
+            <th>${escapeHtml(tr('bpDossierColStatus'))}</th>
+            <th>${escapeHtml(tr('bpDossierColProvenance'))}</th>
+        </tr></thead><tbody>${rows.map((v) => {
+            const selTxt = (v.selectors && v.selectors.length ? v.selectors : v.pools || []).join(', ') || '—';
+            const stCls = v.status === 'up' ? 'is-ok' : v.status === 'down' ? 'is-warn' : 'is-muted';
+            return `<tr class="bp-dossier-row" data-item-kind="vpn" data-dev-ip="${escapeHtml(v.device_ip)}" data-vpn-name="${escapeHtml(v.name)}">
+                <td><strong>${escapeHtml(v.device_name)}</strong></td>
+                <td>${escapeHtml(v.kind)}</td>
+                <td class="bp-dossier-mono">${escapeHtml(v.name)}</td>
+                <td class="bp-dossier-mono">${escapeHtml(v.remote_gw || '—')}</td>
+                <td class="bp-dossier-mono">${escapeHtml(selTxt)}</td>
+                <td><span class="bp-dossier-badge ${stCls}">${escapeHtml(v.status)}</span></td>
+                <td>${provBadge(v.provenance)}</td>
+            </tr>`;
+        }).join('')}</tbody></table>`;
+    }
+
+    function renderServices() {
+        const rows = (dossierData.infra_services || []).filter((s) =>
+            matchesSearch([s.device_name, s.device_ip, ...(s.ntp || []), ...(s.dns || []), ...(s.syslog || []), ...(s.aaa || []), ...(s.snmp || []), ...(s.anomalies || [])].join(' ')));
+        if (!rows.length) return emptyHtml();
+        return `<table class="data-table bp-dossier-table"><thead><tr>
+            <th>${escapeHtml(tr('bpDossierColDevice'))}</th>
+            <th>NTP</th>
+            <th>DNS</th>
+            <th>Syslog</th>
+            <th>DHCP Relay</th>
+            <th>AAA / SNMP</th>
+            <th>${escapeHtml(tr('bpDossierColFlags'))}</th>
+        </tr></thead><tbody>${rows.map((s) => {
+            const dhcpTxt = (s.dhcp_helpers || []).map((h) => `${h.iface}: ${h.servers.join(',')}`).join(' | ') || '—';
+            const aaaSnmp = [...(s.aaa || []), ...(s.snmp || [])].join(', ') || '—';
+            const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || '—';
+            return `<tr class="bp-dossier-row" data-item-kind="service" data-dev-ip="${escapeHtml(s.device_ip)}">
+                <td><strong>${escapeHtml(s.device_name)}</strong></td>
+                <td class="bp-dossier-mono">${escapeHtml((s.ntp || []).join(', ') || '—')}</td>
+                <td class="bp-dossier-mono">${escapeHtml((s.dns || []).join(', ') || '—')}</td>
+                <td class="bp-dossier-mono">${escapeHtml((s.syslog || []).join(', ') || '—')}</td>
+                <td class="bp-dossier-mono">${escapeHtml(dhcpTxt)}</td>
+                <td class="bp-dossier-mono">${escapeHtml(aaaSnmp)}</td>
+                <td>${anoms}</td>
+            </tr>`;
+        }).join('')}</tbody></table>`;
+    }
+
+    function renderRedundancy() {
+        const red = dossierData.redundancy || {};
+        const groups = (red.groups || []).filter((g) => matchesSearch([g.name, g.group_type, g.health, g.logical_device_ip].join(' ')));
+        const fhrp = (red.fhrp || []).filter((f) => matchesSearch([f.device_name, f.interface, f.protocol, f.vip].join(' ')));
+        const spof = (red.spof_switches || []).filter((s) => matchesSearch([s.device_name, s.device_ip, ...(s.anomalies || [])].join(' ')));
+        if (!groups.length && !fhrp.length && !spof.length) return emptyHtml();
+
+        const parts = [];
+        if (groups.length) {
+            parts.push(`<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierRedGroups'))}</h4><table class="data-table bp-dossier-table"><thead><tr>
+                <th>${escapeHtml(tr('bpDossierColNames'))}</th><th>${escapeHtml(tr('bpDossierColType'))}</th><th>${escapeHtml(tr('bpDossierColStatus'))}</th><th>${escapeHtml(tr('bpDossierColMembers'))}</th>
+            </tr></thead><tbody>${groups.map((g) => {
+                const st = (g.health || 'unknown').toLowerCase();
+                const cls = st === 'healthy' ? 'is-ok' : (st === 'degraded' || st === 'critical' || st === 'down') ? 'is-err' : 'is-muted';
+                return `<tr><td><strong>${escapeHtml(g.name)}</strong></td><td>${escapeHtml(g.group_type)}</td><td><span class="bp-dossier-badge ${cls}">${escapeHtml(g.health || 'unknown')}</span></td><td>${(g.members || []).length}</td></tr>`;
+            }).join('')}</tbody></table>`);
+        }
+        if (fhrp.length) {
+            parts.push(`<h4 class="bp-dossier-subhead">HSRP / VRRP</h4><table class="data-table bp-dossier-table"><thead><tr>
+                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierColIface'))}</th><th>${escapeHtml(tr('bpDossierColProtocol'))}</th><th>VIP</th><th>${escapeHtml(tr('bpDossierColFlags'))}</th>
+            </tr></thead><tbody>${fhrp.map((f) => `<tr>
+                <td><strong>${escapeHtml(f.device_name)}</strong></td><td class="bp-dossier-mono">${escapeHtml(f.interface)}</td>
+                <td>${escapeHtml(f.protocol)} #${escapeHtml(f.group)}</td><td class="bp-dossier-mono">${escapeHtml(f.vip || '—')}</td>
+                <td>prio ${f.priority}${f.preempt ? ' · preempt' : ''}</td>
+            </tr>`).join('')}</tbody></table>`);
+        }
+        if (spof.length) {
+            parts.push(`<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierRedUplinks'))}</h4><table class="data-table bp-dossier-table"><thead><tr>
+                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierRedUplinkCnt'))}</th><th>Port-Channel</th><th>${escapeHtml(tr('bpDossierColFlags'))}</th>
+            </tr></thead><tbody>${spof.map((s) => {
+                const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || `<span class="bp-dossier-badge is-ok">OK</span>`;
+                return `<tr><td><strong>${escapeHtml(s.device_name)}</strong></td><td>${s.logical_uplinks}</td><td class="bp-dossier-mono">${escapeHtml((s.trunk_portchannels || []).map((p) => 'Po' + p).join(', ') || '—')}</td><td>${anoms}</td></tr>`;
+            }).join('')}</tbody></table>`);
+        }
+        return parts.join('');
+    }
+
+    function renderEdge() {
+        const edge = dossierData.edge_security || {};
+        const acls = (edge.acls || []).filter((a) => matchesSearch([a.device_name, a.interface, a.acl_in, a.acl_out, a.ip].join(' ')));
+        const sws = (edge.switches || []).filter((s) => matchesSearch([s.device_name, s.device_ip, ...(s.anomalies || [])].join(' ')));
+        if (!acls.length && !sws.length) return emptyHtml();
+
+        const parts = [];
+        if (sws.length) {
+            parts.push(`<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierEdgeHygiene'))}</h4><table class="data-table bp-dossier-table"><thead><tr>
+                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierColPorts'))}</th><th>VLAN 1</th><th>No PortFast</th><th>No BPDU Guard</th><th>${escapeHtml(tr('bpDossierColFlags'))}</th>
+            </tr></thead><tbody>${sws.map((s) => {
+                const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || `<span class="bp-dossier-badge is-ok">OK</span>`;
+                return `<tr class="bp-dossier-row" data-item-kind="edge-sw" data-dev-ip="${escapeHtml(s.device_ip)}">
+                    <td><strong>${escapeHtml(s.device_name)}</strong></td><td>${s.active_access_ports}</td>
+                    <td>${(s.default_vlan1_ports || []).length}</td><td>${(s.missing_portfast_ports || []).length}</td><td>${(s.missing_bpduguard_ports || []).length}</td><td>${anoms}</td>
+                </tr>`;
+            }).join('')}</tbody></table>`);
+        }
+        if (acls.length) {
+            parts.push(`<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierEdgeAcls'))}</h4><table class="data-table bp-dossier-table"><thead><tr>
+                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierColIface'))}</th><th>IP</th><th>ACL IN</th><th>ACL OUT</th>
+            </tr></thead><tbody>${acls.map((a) => `<tr>
+                <td><strong>${escapeHtml(a.device_name)}</strong></td><td class="bp-dossier-mono">${escapeHtml(a.interface)}</td>
+                <td class="bp-dossier-mono">${escapeHtml(a.ip || '—')}</td>
+                <td class="bp-dossier-mono">${escapeHtml(a.acl_in || '—')}</td><td class="bp-dossier-mono">${escapeHtml(a.acl_out || '—')}</td>
+            </tr>`).join('')}</tbody></table>`);
+        }
+        return parts.join('');
+    }
+
+    async function loadSnapshots() {
+        if (!dossierOrg) return;
+        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(dossierOrg)}/dossier/snapshots`);
+        if (res && res.ok) {
+            const body = await res.json();
+            dossierSnapshots = body.snapshots || [];
+            if (dossierSection === 'diff') renderSection();
+        }
+    }
+
+    async function saveDossierSnapshot() {
+        if (!dossierOrg) return;
+        const lblEl = /** @type {HTMLInputElement|null} */ ($('bpDossierSnapLabel'));
+        const label = lblEl ? lblEl.value.trim() : '';
+        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(dossierOrg)}/dossier/snapshots`, {
+            method: 'POST',
+            body: JSON.stringify({ label }),
+        });
+        if (!res || !res.ok) {
+            showToast(tr('uiError'), 'error');
+            return;
+        }
+        if (lblEl) lblEl.value = '';
+        await loadSnapshots();
+        showToast(tr('bpDossierSnapSaved'), 'success');
+    }
+
+    async function runDossierDiff() {
+        if (!dossierOrg) return;
+        const baseSel = /** @type {HTMLSelectElement|null} */ ($('bpDossierDiffBase'));
+        const tgtSel = /** @type {HTMLSelectElement|null} */ ($('bpDossierDiffTarget'));
+        const base = baseSel ? baseSel.value : '';
+        const target = tgtSel ? tgtSel.value : 'current';
+        if (!base) return;
+        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(dossierOrg)}/dossier/diff?base=${encodeURIComponent(base)}&compare_to=${encodeURIComponent(target)}`);
+        if (!res || !res.ok) {
+            showToast(tr('uiError'), 'error');
+            return;
+        }
+        dossierDiff = await res.json();
+        renderSection();
+    }
+
+    function renderDiff() {
+        const snaps = dossierSnapshots || [];
+        const opts = snaps.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.created_at)}${s.label ? ' — ' + escapeHtml(s.label) : ''}</option>`).join('');
+        const targetOpts = `<option value="current">${escapeHtml(tr('bpDossierDiffCurrent'))}</option>${opts}`;
+        let deltaHtml = `<p class="bp-meta">${escapeHtml(snaps.length ? tr('bpDossierDiffPickPrompt') : tr('bpDossierDiffNoSnaps'))}</p>`;
+        if (dossierDiff && dossierDiff.sections) {
+            const fDelta = dossierDiff.findings || { new: [], resolved: [] };
+            const secRows = Object.entries(dossierDiff.sections).map(([sec, d]) => {
+                const a = (d.added || []).length;
+                const r = (d.removed || []).length;
+                const c = (d.changed || []).length;
+                return `<tr><td><strong>${escapeHtml(sec)}</strong></td><td><span class="bp-dossier-badge is-ok">+${a}</span></td><td><span class="bp-dossier-badge is-err">-${r}</span></td><td><span class="bp-dossier-badge is-warn">~${c}</span></td></tr>`;
+            }).join('');
+            const newF = (fDelta.new || []).map((f) => `<li><span class="bp-dossier-badge is-err">${escapeHtml(anomalyLabel(f.code))}</span> ${escapeHtml(f.detail)}</li>`).join('');
+            const resF = (fDelta.resolved || []).map((f) => `<li><span class="bp-dossier-badge is-ok">${escapeHtml(anomalyLabel(f.code))}</span> ${escapeHtml(f.detail)}</li>`).join('');
+            deltaHtml = `
+                <table class="data-table bp-dossier-table"><thead><tr>
+                    <th>${escapeHtml(tr('bpDossierDiffSec'))}</th><th>${escapeHtml(tr('bpDossierDiffAdded'))}</th><th>${escapeHtml(tr('bpDossierDiffRemoved'))}</th><th>${escapeHtml(tr('bpDossierDiffChanged'))}</th>
+                </tr></thead><tbody>${secRows}</tbody></table>
+                ${newF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffNewFindings'))}</h4><ul>${newF}</ul>` : ''}
+                ${resF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffResolvedFindings'))}</h4><ul>${resF}</ul>` : ''}
+            `;
+        }
+        return `
+            <div class="bp-dossier-diff-bar">
+                <input type="text" id="bpDossierSnapLabel" maxlength="120" placeholder="${escapeHtml(tr('bpDossierSnapLabelPh'))}" aria-label="${escapeHtml(tr('bpDossierSnapLabelPh'))}">
+                <button type="button" class="btn btn-primary btn-small" data-dossier-action="save-snap">${escapeHtml(tr('bpDossierBtnSaveSnap'))}</button>
+                <select id="bpDossierDiffBase" aria-label="${escapeHtml(tr('bpDossierDiffBaseAria'))}">${opts || `<option value="">—</option>`}</select>
+                <select id="bpDossierDiffTarget" aria-label="${escapeHtml(tr('bpDossierDiffTargetAria'))}">${targetOpts}</select>
+                <button type="button" class="btn btn-secondary btn-small" data-dossier-action="run-diff" ${snaps.length ? '' : 'disabled'}>${escapeHtml(tr('bpDossierBtnCompare'))}</button>
+            </div>
+            ${deltaHtml}
+        `;
+    }
+
     function openDrawer(title, html) {
         const drawer = $('bpDossierDrawer');
         const ttl = $('bpDossierDrawerTitle');
@@ -472,6 +733,10 @@
             if (typeof switchTab === 'function') switchTab('tab-policy-test');
         } else if (act === 'open-ipi') {
             if (typeof switchTab === 'function') switchTab('tab-ip-investigation');
+        } else if (act === 'save-snap') {
+            saveDossierSnapshot();
+        } else if (act === 'run-diff') {
+            runDossierDiff();
         }
     }
 
@@ -541,7 +806,58 @@
                     <p>PortFast default: ${item.portfast_default ? 'ON' : 'OFF'} | BPDU Guard default: ${item.bpduguard_default ? 'ON' : 'OFF'}</p>
                 `);
             }
+        } else if (kind === 'vpn') {
+            const devIp = row.getAttribute('data-dev-ip') || '';
+            const vname = row.getAttribute('data-vpn-name') || '';
+            const item = (dossierData?.vpn || []).find((x) => x.device_ip === devIp && x.name === vname);
+            if (item) {
+                const listItems = (item.selectors && item.selectors.length ? item.selectors : item.pools || [])
+                    .map((s) => `<li>${escapeHtml(s)}</li>`).join('') || '<li>—</li>';
+                openDrawer(`${item.device_name} — ${item.name}`, `
+                    <p>${provBadge(item.provenance)} <span class="bp-meta">${escapeHtml(item.kind)} | ${escapeHtml(item.status)}</span></p>
+                    <p class="bp-dossier-mono">${escapeHtml(tr('bpDossierColPeer'))}: ${escapeHtml(item.remote_gw || '—')}</p>
+                    <h4>${escapeHtml(tr('bpDossierColSelectors'))}</h4><ul>${listItems}</ul>
+                `);
+            }
+        } else if (kind === 'service') {
+            const devIp = row.getAttribute('data-dev-ip') || '';
+            const item = (dossierData?.infra_services || []).find((x) => x.device_ip === devIp);
+            if (item) {
+                const helpers = (item.dhcp_helpers || []).map((h) => `<li>${escapeHtml(h.iface)}: ${escapeHtml(h.servers.join(', '))}</li>`).join('') || '<li>—</li>';
+                openDrawer(`${item.device_name} (${item.device_ip})`, `
+                    <p>${provBadge(item.provenance)}</p>
+                    <p class="bp-dossier-mono">NTP: ${escapeHtml((item.ntp || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">DNS: ${escapeHtml((item.dns || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">Syslog: ${escapeHtml((item.syslog || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">AAA: ${escapeHtml((item.aaa || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">SNMP: ${escapeHtml((item.snmp || []).join(', ') || '—')}</p>
+                    <h4>DHCP Relay</h4><ul>${helpers}</ul>
+                    ${(item.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ')}
+                `);
+            }
+        } else if (kind === 'edge-sw') {
+            const devIp = row.getAttribute('data-dev-ip') || '';
+            const item = (dossierData?.edge_security?.switches || []).find((x) => x.device_ip === devIp);
+            if (item) {
+                openDrawer(`${item.device_name} — ${tr('bpDossierEdgeHygiene')}`, `
+                    <p>${provBadge(item.provenance)}</p>
+                    <p class="bp-dossier-mono">VLAN 1: ${escapeHtml((item.default_vlan1_ports || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">No PortFast: ${escapeHtml((item.missing_portfast_ports || []).join(', ') || '—')}</p>
+                    <p class="bp-dossier-mono">No BPDU Guard: ${escapeHtml((item.missing_bpduguard_ports || []).join(', ') || '—')}</p>
+                `);
+            }
         }
+    });
+
+    document.getElementById('bpDossierFindings')?.addEventListener('click', (e) => {
+        const chip = e.target instanceof Element ? e.target.closest('[data-finding-sec]') : null;
+        if (!chip) return;
+        const sec = chip.getAttribute('data-finding-sec') || 'vlans';
+        const target = chip.getAttribute('data-finding-target') || '';
+        const inp = /** @type {HTMLInputElement|null} */ ($('bpDossierSearch'));
+        dossierSearch = target;
+        if (inp) inp.value = target;
+        setSection(sec);
     });
 
     document.getElementById('bpDossierDrawerBody')?.addEventListener('click', (e) => {
@@ -553,6 +869,8 @@
         const org = e instanceof CustomEvent && e.detail ? e.detail.org : '';
         dossierOrg = org || '';
         dossierData = null;
+        dossierSnapshots = null;
+        dossierDiff = null;
         closeDrawer();
         if (dossierSubtab === 'dossier' && dossierOrg) loadDossier(true);
     });

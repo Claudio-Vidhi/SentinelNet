@@ -10,7 +10,10 @@ never opens SSH/REST connections and never writes to the database.
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import datetime, timezone
 import ipaddress
+import json
 import os
 import re
 import threading
@@ -18,6 +21,9 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ai import config_analyzer
+from core import backup_store, data_config
+from fw_analyzers.fortios import _forti_get, _forti_set1, _forti_tree
+from redundancy import service as redundancy_service
 from services import blueprint_store, inventory_manager, route_table, vlan_routing
 from services.ip_investigation import CLEARTEXT_PORTS, OT_PORTS, RISKY_PORTS, scrub
 from services.policy_test.fortios import parse_fortios_config
@@ -824,6 +830,522 @@ def _fortios_vlans_agg(dev_ip: str, dev_name: str, analysis: dict, vlans_agg: Di
             })
 
 
+_IPV4_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
+_SEV_RANK = {"error": 0, "warning": 1, "info": 2}
+_SNAP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+MAX_SNAPSHOTS_PER_ORG = 20
+
+
+def _dedup_keep_order(items: List[str]) -> List[str]:
+    seen: Set[str] = set()
+    out: List[str] = []
+    for x in items:
+        s = (x or "").strip()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def _parse_infra_ios(content: str) -> Dict[str, Any]:
+    ntp: List[str] = []
+    dns: List[str] = []
+    syslog: List[str] = []
+    aaa: List[str] = []
+    snmp: List[str] = []
+    dhcp_helpers: List[Dict[str, Any]] = []
+    cur_iface = ""
+    cur_helpers: List[str] = []
+    in_aaa_srv = False
+
+    def _flush_iface() -> None:
+        if cur_iface and cur_helpers:
+            dhcp_helpers.append({"iface": cur_iface, "servers": _dedup_keep_order(cur_helpers)})
+
+    for raw in config_analyzer.running_config(content or ""):
+        s = raw.strip()
+        low = s.lower()
+        if not raw[:1].isspace() and s:
+            _flush_iface()
+            cur_iface = ""
+            cur_helpers = []
+            in_aaa_srv = low.startswith(("radius server ", "tacacs server "))
+
+        if low.startswith("interface "):
+            cur_iface = s.split(None, 1)[1].strip()
+            continue
+        if cur_iface and raw[:1].isspace():
+            if low.startswith("ip helper-address "):
+                cur_helpers.append(s.split()[2] if len(s.split()) > 2 else "")
+            continue
+        if in_aaa_srv and raw[:1].isspace():
+            if low.startswith("address ipv4 "):
+                aaa.append(s.split()[2] if len(s.split()) > 2 else "")
+            continue
+
+        if low.startswith("ntp server "):
+            toks = s.split()
+            srv = toks[3] if len(toks) > 3 and toks[2].lower() == "vrf" else (toks[2] if len(toks) > 2 else "")
+            if srv:
+                ntp.append(srv)
+        elif low.startswith("ip name-server "):
+            dns.extend(t for t in s.split()[2:] if t.lower() != "vrf")
+        elif low.startswith("logging host "):
+            toks = s.split()
+            srv = toks[3] if len(toks) > 3 and toks[2].lower() == "vrf" else (toks[2] if len(toks) > 2 else "")
+            if srv:
+                syslog.append(srv)
+        elif low.startswith("logging "):
+            toks = s.split()
+            if len(toks) >= 2 and _IPV4_RE.fullmatch(toks[1]):
+                syslog.append(toks[1])
+        elif low.startswith(("radius-server host ", "tacacs-server host ")):
+            toks = s.split()
+            if len(toks) >= 3:
+                aaa.append(toks[2])
+        elif low.startswith("snmp-server host "):
+            toks = s.split()
+            if len(toks) >= 3:
+                snmp.append(toks[2])
+
+    _flush_iface()
+    return {
+        "ntp": _dedup_keep_order(ntp),
+        "dns": _dedup_keep_order(dns),
+        "syslog": _dedup_keep_order(syslog),
+        "dhcp_helpers": dhcp_helpers,
+        "aaa": _dedup_keep_order(aaa),
+        "snmp": _dedup_keep_order(snmp),
+    }
+
+
+def _parse_infra_fortios(content: str) -> Dict[str, Any]:
+    ntp: List[str] = []
+    dns: List[str] = []
+    syslog: List[str] = []
+    aaa: List[str] = []
+    snmp: List[str] = []
+    dhcp_helpers: List[Dict[str, Any]] = []
+
+    scopes = [content]
+    vdom_texts = _split_fortios_vdom_texts(content)
+    if len(vdom_texts) > 1 or any(ln.strip().lower() == "config vdom" for ln in (content or "").splitlines()):
+        scopes = [txt for _vd, txt in vdom_texts]
+
+    for txt in scopes:
+        root = _forti_tree(txt)
+        ntp_node = _forti_get(root, "system ntp")
+        if ntp_node:
+            ns = ntp_node.get("children", {}).get("ntpserver") or {}
+            for entry in ns.get("children", {}).values():
+                srv = _forti_set1(entry, "server")
+                if srv:
+                    ntp.append(srv)
+        dns_node = _forti_get(root, "system dns")
+        if dns_node:
+            for k in ("primary", "secondary"):
+                val = _forti_set1(dns_node, k)
+                if val and val != "0.0.0.0":
+                    dns.append(val)
+        for sec in ("log syslogd setting", "log syslogd2 setting", "log syslogd3 setting", "log fortianalyzer setting"):
+            lnode = _forti_get(root, sec)
+            if lnode and _forti_set1(lnode, "status", "disable").lower() == "enable":
+                srv = _forti_set1(lnode, "server")
+                if srv:
+                    syslog.append(srv)
+        intf_node = _forti_get(root, "system interface")
+        if intf_node:
+            for iname, entry in intf_node.get("children", {}).items():
+                if _forti_set1(entry, "dhcp-relay-service", "disable").lower() == "enable":
+                    relays = entry.get("sets", {}).get("dhcp-relay-ip") or []
+                    if relays:
+                        dhcp_helpers.append({"iface": iname, "servers": _dedup_keep_order(relays)})
+        for sec in ("user radius", "user tacacs+", "user ldap"):
+            anode = _forti_get(root, sec)
+            if anode:
+                for entry in anode.get("children", {}).values():
+                    srv = _forti_set1(entry, "server")
+                    if srv:
+                        aaa.append(srv)
+        snmp_node = _forti_get(root, "system snmp community")
+        if snmp_node:
+            for entry in snmp_node.get("children", {}).values():
+                hosts = entry.get("children", {}).get("hosts") or {}
+                for h in hosts.get("children", {}).values():
+                    ip = _forti_set1(h, "ip")
+                    if ip:
+                        snmp.append(ip.split("/", 1)[0])
+
+    return {
+        "ntp": _dedup_keep_order(ntp),
+        "dns": _dedup_keep_order(dns),
+        "syslog": _dedup_keep_order(syslog),
+        "dhcp_helpers": dhcp_helpers,
+        "aaa": _dedup_keep_order(aaa),
+        "snmp": _dedup_keep_order(snmp),
+    }
+
+
+def _parse_infra_panos(content: str) -> Dict[str, Any]:
+    ntp = re.findall(r"ntp-server-address\s+(\S+)", content or "")
+    dns = re.findall(r"dns-setting\s+servers\s+(?:primary|secondary)\s+(\S+)", content or "")
+    syslog = re.findall(r"log-settings\s+syslog\s+\S+\s+server\s+\S+\s+server\s+(\S+)", content or "")
+    aaa = re.findall(r"server-profile\s+(?:radius|tacplus|ldap)\s+\S+\s+server\s+\S+\s+(?:ip-address|server)\s+(\S+)", content or "")
+    snmp = re.findall(r"log-settings\s+snmp\s+\S+\s+version\s+\S+\s+server\s+\S+\s+manager\s+(\S+)", content or "")
+    return {
+        "ntp": _dedup_keep_order(ntp),
+        "dns": _dedup_keep_order(dns),
+        "syslog": _dedup_keep_order(syslog),
+        "dhcp_helpers": [],
+        "aaa": _dedup_keep_order(aaa),
+        "snmp": _dedup_keep_order(snmp),
+    }
+
+
+def parse_infra_services(content: str, cfg_type: str) -> Dict[str, Any]:
+    """Extract NTP, DNS, Syslog, DHCP helper, AAA, and SNMP servers from backup text."""
+    if cfg_type == "fortios":
+        return _parse_infra_fortios(content)
+    if cfg_type == "panos":
+        return _parse_infra_panos(content)
+    return _parse_infra_ios(content)
+
+
+def _extract_ios_vpn(dev_ip: str, dev_name: str, analysis: dict) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for item in analysis.get("vpn") or []:
+        if not isinstance(item, dict):
+            continue
+        raw = item.get("raw") or ""
+        m_dst = re.search(r"^\s*tunnel\s+destination\s+(\S+)", raw, re.MULTILINE | re.IGNORECASE)
+        out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "kind": "ios_tunnel",
+            "name": item.get("name") or "Tunnel",
+            "remote_gw": m_dst.group(1) if m_dst else "",
+            "selectors": [],
+            "pools": [],
+            "status": "not_checked_live",
+            "observed_at": None,
+            "provenance": NOT_CHECKED_LIVE,
+        })
+    return out
+
+
+def _extract_fortios_vpn(
+    dev_ip: str,
+    dev_name: str,
+    analysis: dict,
+    obs_entry: Optional[dict],
+    obs_at: Optional[str],
+    ssl_present: bool,
+    ssl_pools: List[str],
+) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    vpn_info = analysis.get("vpn") if isinstance(analysis.get("vpn"), dict) else {}
+    peers = vpn_info.get("peers") or []
+    live_tunnels = {
+        t.get("name"): t
+        for t in ((obs_entry or {}).get("tunnels") or {}).get("tunnels") or []
+        if isinstance(t, dict) and t.get("name")
+    }
+    seen: Set[str] = set()
+    for p in peers:
+        name = p.get("name") or ""
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        live = live_tunnels.get(name)
+        if live:
+            status = "up" if live.get("up") else "down"
+            prov = SNAPSHOT
+            selectors = list(live.get("dst") or [])
+            t_obs = obs_at
+        else:
+            status = "not_checked_live"
+            prov = NOT_CHECKED_LIVE
+            selectors = []
+            t_obs = None
+        out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "kind": "ipsec",
+            "name": name,
+            "remote_gw": p.get("remote_gw") or (live.get("remote_gw") if live else "") or "",
+            "selectors": selectors,
+            "pools": [],
+            "status": status,
+            "observed_at": t_obs,
+            "provenance": prov,
+        })
+
+    if ssl_present or ssl_pools:
+        out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "kind": "ssl_vpn",
+            "name": "ssl.root",
+            "remote_gw": "",
+            "selectors": [],
+            "pools": ssl_pools,
+            "status": "configured",
+            "observed_at": None,
+            "provenance": CONFIGURED_ONLY,
+        })
+    return out
+
+
+def _apply_infra_consistency(infra_list: List[Dict[str, Any]]) -> None:
+    if not infra_list:
+        return
+    for row in infra_list:
+        if row["active_svi_count"] >= 2 and 0 < len(row["dhcp_helpers"]) < row["active_svi_count"]:
+            row["anomalies"].append("svi_missing_dhcp_helper")
+
+    if len(infra_list) < 2:
+        return
+    for key_name, miss_code, diff_code in (
+        ("ntp", "missing_ntp", "inconsistent_ntp"),
+        ("syslog", "missing_syslog", "inconsistent_syslog"),
+        ("dns", "", "inconsistent_dns"),
+    ):
+        non_empty = [tuple(sorted(r[key_name])) for r in infra_list if r[key_name]]
+        if not non_empty:
+            continue
+        majority = Counter(non_empty).most_common(1)[0][0]
+        for row in infra_list:
+            cur = tuple(sorted(row[key_name]))
+            if not cur:
+                if miss_code:
+                    row["anomalies"].append(miss_code)
+            elif cur != majority:
+                row["anomalies"].append(diff_code)
+
+
+def parse_fhrp_config(dev_ip: str, dev_name: str, content: str) -> List[Dict[str, Any]]:
+    """Parse Cisco IOS HSRP (standby) and VRRP (vrrp) configuration per interface."""
+    entries: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    cur_iface = ""
+
+    def _entry(proto: str, grp: str) -> Dict[str, Any]:
+        return entries.setdefault((cur_iface, proto, grp), {
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "interface": cur_iface,
+            "protocol": proto,
+            "group": grp,
+            "vip": "",
+            "priority": 100,
+            "preempt": False,
+            "provenance": CONFIGURED_ONLY,
+        })
+
+    for raw in config_analyzer.running_config(content or ""):
+        s = raw.strip()
+        low = s.lower()
+        if not raw[:1].isspace() and s:
+            cur_iface = s.split(None, 1)[1].strip() if low.startswith("interface ") else ""
+            continue
+        if not cur_iface or not raw[:1].isspace():
+            continue
+
+        m_vip = re.match(r"^(standby|vrrp)\s+(\d+)\s+ip\s+(\S+)", low)
+        if m_vip:
+            _entry(m_vip.group(1).upper(), m_vip.group(2))["vip"] = m_vip.group(3)
+            continue
+        m_prio = re.match(r"^(standby|vrrp)\s+(\d+)\s+priority\s+(\d+)", low)
+        if m_prio:
+            _entry(m_prio.group(1).upper(), m_prio.group(2))["priority"] = int(m_prio.group(3))
+            continue
+        m_pre = re.match(r"^(standby|vrrp)\s+(\d+)\s+preempt\b", low)
+        if m_pre:
+            _entry(m_pre.group(1).upper(), m_pre.group(2))["preempt"] = True
+
+    return sorted(entries.values(), key=lambda x: (x["device_name"], x["interface"], x["protocol"], int(x["group"]) if x["group"].isdigit() else 0))
+
+
+def _ios_redundancy_and_edge(
+    dev_ip: str,
+    dev_name: str,
+    raw_content: str,
+    analysis: dict,
+    portchannels_dev: List[Dict[str, Any]],
+    fhrp_out: List[Dict[str, Any]],
+    spof_out: List[Dict[str, Any]],
+    edge_acls_out: List[Dict[str, Any]],
+    edge_switches_out: List[Dict[str, Any]],
+) -> None:
+    fhrp_out.extend(parse_fhrp_config(dev_ip, dev_name, raw_content))
+    stp_cfg = parse_stp_config(raw_content)
+    stp_ports = {g["iface"]: g for g in stp_cfg.get("guard_ports") or []}
+
+    active_trunk_pos: Set[str] = set()
+    active_single_trunks: List[str] = []
+    po_member_counts = {str(p["group"]): len(p.get("members") or []) for p in portchannels_dev}
+
+    active_access: List[str] = []
+    vlan1_ports: List[str] = []
+    no_pf_ports: List[str] = []
+    no_bg_ports: List[str] = []
+
+    for iface in analysis.get("interfaces") or []:
+        iname = iface.get("name") or ""
+        mode = iface.get("mode") or ""
+        shut = bool(iface.get("shutdown"))
+        cg = str(iface.get("channel_group") or "").strip()
+
+        if iface.get("acl_in") or iface.get("acl_out"):
+            edge_acls_out.append({
+                "device_ip": dev_ip,
+                "device_name": dev_name,
+                "interface": iname,
+                "mode": mode or "unknown",
+                "ip": iface.get("ip") or "",
+                "acl_in": iface.get("acl_in") or "",
+                "acl_out": iface.get("acl_out") or "",
+                "shutdown": shut,
+                "provenance": CONFIGURED_ONLY,
+            })
+
+        if mode == "trunk" and not shut:
+            if iname.lower().startswith("port-channel"):
+                m_po = re.search(r"(\d+)$", iname)
+                if m_po:
+                    active_trunk_pos.add(m_po.group(1))
+            elif cg:
+                active_trunk_pos.add(cg)
+            else:
+                active_single_trunks.append(iname)
+
+        if mode == "access" and not shut:
+            active_access.append(iname)
+            acc_v = str(iface.get("access_vlan") or "").strip()
+            if not acc_v or acc_v == "1":
+                vlan1_ports.append(iname)
+            g = stp_ports.get(iname) or {}
+            if not (stp_cfg.get("portfast_default") or g.get("portfast")):
+                no_pf_ports.append(iname)
+            if not (stp_cfg.get("bpduguard_default") or g.get("bpduguard")):
+                no_bg_ports.append(iname)
+
+    logical_uplinks = len(active_trunk_pos) + len(active_single_trunks)
+    if logical_uplinks > 0:
+        single_member_po = (len(active_trunk_pos) == 1 and len(active_single_trunks) == 0
+                            and po_member_counts.get(next(iter(active_trunk_pos)), 0) <= 1)
+        anoms = ["single_uplink_spof"] if (logical_uplinks == 1 or single_member_po) else []
+        spof_out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "logical_uplinks": logical_uplinks,
+            "trunk_portchannels": sorted(active_trunk_pos),
+            "single_trunks": active_single_trunks,
+            "anomalies": anoms,
+            "provenance": CONFIGURED_ONLY,
+        })
+
+    if active_access:
+        sw_anoms: List[str] = []
+        if vlan1_ports:
+            sw_anoms.append("access_ports_on_vlan1")
+        if no_bg_ports:
+            sw_anoms.append("access_ports_no_bpduguard")
+        edge_switches_out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "active_access_ports": len(active_access),
+            "default_vlan1_ports": vlan1_ports,
+            "missing_portfast_ports": no_pf_ports,
+            "missing_bpduguard_ports": no_bg_ports,
+            "anomalies": sw_anoms,
+            "provenance": CONFIGURED_ONLY,
+        })
+
+
+def _build_findings(
+    vlans_out: List[Dict[str, Any]],
+    trunks_out: List[Dict[str, Any]],
+    portchannels_out: List[Dict[str, Any]],
+    stp_out: List[Dict[str, Any]],
+    zones_matrix_out: List[Dict[str, Any]],
+    exposed_out: List[Dict[str, Any]],
+    vpn_out: List[Dict[str, Any]],
+    infra_out: List[Dict[str, Any]],
+    red_groups: List[Dict[str, Any]],
+    spof_out: List[Dict[str, Any]],
+    edge_switches_out: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    findings: List[Dict[str, Any]] = []
+
+    def _add(severity: str, code: str, section: str, target: str, dev_name: str, dev_ip: str, detail: str, prov: str) -> None:
+        findings.append({
+            "severity": severity,
+            "code": code,
+            "section": section,
+            "target": target,
+            "device_name": dev_name,
+            "device_ip": dev_ip,
+            "detail": detail,
+            "provenance": prov,
+        })
+
+    for v in vlans_out:
+        vid = v["vlan_id"]
+        if "vlan_name_mismatch" in v["anomalies"]:
+            _add("warning", "vlan_name_mismatch", "vlans", vid, ", ".join(v["devices"]), "", f"VLAN {vid}", v["provenance"])
+        if "vlan_not_in_blueprint" in v["anomalies"]:
+            _add("info", "vlan_not_in_blueprint", "vlans", vid, ", ".join(v["devices"]), "", f"VLAN {vid}", v["provenance"])
+
+    for t in trunks_out:
+        if "access_vlan_missing_on_trunks" in t["anomalies"]:
+            _add("warning", "access_vlan_missing_on_trunks", "trunks", t["interface"], t["device_name"], t["device_ip"], f"{t['device_name']} {t['interface']}", t["provenance"])
+
+    for po in portchannels_out:
+        for code in po["anomalies"]:
+            sev = "error" if code == "portchannel_down" else "warning"
+            _add(sev, code, "portchannels", po["port_channel"], po["device_name"], po["device_ip"], f"{po['device_name']} {po['port_channel']}", po["provenance"])
+
+    for s in stp_out:
+        for code in s["anomalies"]:
+            _add("warning", code, "stp", s["device_name"], s["device_name"], s["device_ip"], f"{s['device_name']} ({s['mode']})", s["provenance"])
+
+    for zm in zones_matrix_out:
+        for c in zm["cells"]:
+            if c["posture"] == "ANY_ANY":
+                _add("error", "zone_any_any", "zones", f"{c['src']} {c['dst']}", zm["device_name"], zm["device_ip"], f"{zm['device_name']} ({zm['vdom']}): {c['src']} -> {c['dst']}", zm["provenance"])
+            elif any(tag.startswith(("OT:", "RISKY:", "CLEARTEXT:")) for tag in c["risk_tags"]):
+                _add("warning", "zone_risky_ports", "zones", f"{c['src']} {c['dst']}", zm["device_name"], zm["device_ip"], f"{zm['device_name']} ({zm['vdom']}): {c['src']} -> {c['dst']}", zm["provenance"])
+
+    for e in exposed_out:
+        if e["status"] == "PUBLISHED_ACTIVE" and any(t.startswith(("OT:", "RISKY:", "CLEARTEXT:", "ANY_ANY")) for t in e["risk_tags"]):
+            _add("error", "exposed_risky_vip", "exposed", e["vip_name"], e["device_name"], e["device_ip"], f"{e['vip_name']} ({e['extip']} -> {e['mappedip']})", e["provenance"])
+        elif e["status"] == "ORPHAN_VIP":
+            _add("info", "orphan_vip", "exposed", e["vip_name"], e["device_name"], e["device_ip"], f"{e['vip_name']} ({e['extip']})", e["provenance"])
+
+    for vpn in vpn_out:
+        if vpn["status"] == "down":
+            _add("error", "vpn_tunnel_down", "vpn", vpn["name"], vpn["device_name"], vpn["device_ip"], f"{vpn['device_name']}: {vpn['name']}", vpn["provenance"])
+
+    for row in infra_out:
+        for code in row["anomalies"]:
+            _add("warning", code, "services", row["device_name"], row["device_name"], row["device_ip"], row["device_name"], row["provenance"])
+
+    for g in red_groups:
+        if (g.get("health") or "").lower() in ("degraded", "critical", "down"):
+            _add("error", "ha_degraded", "redundancy", g.get("name") or "", g.get("name") or "", g.get("logical_device_ip") or "", f"{g.get('name')} ({g.get('health')})", SNAPSHOT)
+
+    for sp in spof_out:
+        if "single_uplink_spof" in sp["anomalies"]:
+            _add("warning", "single_uplink_spof", "redundancy", sp["device_name"], sp["device_name"], sp["device_ip"], f"{sp['device_name']} (1 uplink)", sp["provenance"])
+
+    for es in edge_switches_out:
+        for code in es["anomalies"]:
+            _add("warning", code, "edge", es["device_name"], es["device_name"], es["device_ip"], es["device_name"], es["provenance"])
+
+    findings.sort(key=lambda x: (_SEV_RANK.get(x["severity"], 9), x["section"], x["detail"]))
+    return findings
+
+
 def build_dossier(org: str) -> Dict[str, Any]:
     """Build deterministic Tenant Network Dossier for ``org`` from backups and
     stored Blueprint observations. Pure read-only: zero live connections."""
@@ -840,7 +1362,12 @@ def build_dossier(org: str) -> Dict[str, Any]:
 
     obs_at = obs["at"] if obs else None
     obs_data = obs["data"] if obs else {}
-    cache_key = _build_cache_key(key, devices, bp_rev, obs_at)
+    try:
+        red_groups = redundancy_service.list_groups(group_scope=[key]) or []
+    except Exception:
+        red_groups = []
+    red_sig = tuple((g.get("id"), g.get("health"), len(g.get("members") or [])) for g in red_groups)
+    cache_key = _build_cache_key(key, devices, bp_rev, obs_at) + (red_sig,)
     with _CACHE_LOCK:
         cached = _DOSSIER_CACHE.get(key)
         if cached and cached[0] == cache_key:
@@ -857,6 +1384,12 @@ def build_dossier(org: str) -> Dict[str, Any]:
     routes_out: List[Dict[str, Any]] = []
     zones_matrix_out: List[Dict[str, Any]] = []
     exposed_out: List[Dict[str, Any]] = []
+    vpn_out: List[Dict[str, Any]] = []
+    infra_out: List[Dict[str, Any]] = []
+    fhrp_out: List[Dict[str, Any]] = []
+    spof_out: List[Dict[str, Any]] = []
+    edge_acls_out: List[Dict[str, Any]] = []
+    edge_switches_out: List[Dict[str, Any]] = []
 
     for dev in sorted(devices, key=lambda d: (d.get("Hostname") or d.get("Name") or d.get("IP") or "").lower()):
         dev_ip = dev["IP"]
@@ -902,10 +1435,17 @@ def build_dossier(org: str) -> Dict[str, Any]:
         fortios_dyn_protos: List[str] = []
 
         if cfg_type == "ios":
+            po_before = len(portchannels_out)
             _ios_device_l2(
                 dev_ip, dev_name, raw_content, analysis,
                 vlans_agg, trunks_out, portchannels_out, stp_out, has_ops,
             )
+            _ios_redundancy_and_edge(
+                dev_ip, dev_name, raw_content, analysis,
+                portchannels_out[po_before:],
+                fhrp_out, spof_out, edge_acls_out, edge_switches_out,
+            )
+            vpn_out.extend(_extract_ios_vpn(dev_ip, dev_name, analysis))
             cov_status = "parsed" if has_ops else "partial"
             if cov_status == "partial":
                 partial_cnt += 1
@@ -913,6 +1453,8 @@ def build_dossier(org: str) -> Dict[str, Any]:
                 parsed_cnt += 1
         elif cfg_type == "fortios":
             _fortios_vlans_agg(dev_ip, dev_name, analysis, vlans_agg)
+            ssl_pools_seen: List[str] = []
+            ssl_present = False
             for vdom_name, vtext in _split_fortios_vdom_texts(raw_content):
                 fenv = parse_fortios_config(vtext)
                 fortios_dyn_protos.extend(fenv.route_table.protocols or [])
@@ -920,6 +1462,14 @@ def build_dossier(org: str) -> Dict[str, Any]:
                     _build_zone_matrix_for_env(dev_ip, dev_name, "fortios", vdom_name, fenv)
                 )
                 exposed_out.extend(_extract_exposed_servers(dev_ip, dev_name, vdom_name, fenv))
+                if fenv.ssl_vpn_present or fenv.ssl_vpn_pools:
+                    ssl_present = True
+                    for p in fenv.ssl_vpn_pools:
+                        if p not in ssl_pools_seen:
+                            ssl_pools_seen.append(p)
+            vpn_out.extend(_extract_fortios_vpn(
+                dev_ip, dev_name, analysis, obs_data.get(dev_ip), obs_at, ssl_present, ssl_pools_seen,
+            ))
             parsed_cnt += 1
             cov_status = "parsed"
         else:
@@ -937,9 +1487,29 @@ def build_dossier(org: str) -> Dict[str, Any]:
             "status": cov_status, "backup_mtime": bmtime, "has_ops_snapshot": has_ops,
         })
 
+        infra = parse_infra_services(raw_content, cfg_type)
+        active_svi_count = sum(
+            1 for v in (analysis.get("vlans") or [])
+            if isinstance(v, dict) and v.get("svi") and v["svi"].get("ip") and not v["svi"].get("shutdown")
+        )
+        infra_out.append({
+            "device_ip": dev_ip,
+            "device_name": dev_name,
+            "vendor": vendor or cfg_type,
+            "ntp": infra["ntp"],
+            "dns": infra["dns"],
+            "syslog": infra["syslog"],
+            "dhcp_helpers": infra["dhcp_helpers"],
+            "aaa": infra["aaa"],
+            "snmp": infra["snmp"],
+            "active_svi_count": active_svi_count,
+            "anomalies": [],
+            "provenance": CONFIGURED_ONLY,
+        })
+
         # Routes: backup static + blueprint_observe snapshot overlay
         rt_backup = route_table.routes_from_backup(dev) or {}
-        live_obs = obs_data.get(dev_ip, {}).get("routes") if dev_ip in obs_data else None
+        live_obs = (obs_data.get(dev_ip) or {}).get("routes") if dev_ip in obs_data else None
         if live_obs and live_obs.get("rows") and not live_obs.get("error"):
             r_rows = live_obs["rows"]
             r_prov = SNAPSHOT
@@ -1005,6 +1575,13 @@ def build_dossier(org: str) -> Dict[str, Any]:
             "provenance": CONFIGURED_ONLY,
         })
 
+    _apply_infra_consistency(infra_out)
+    findings_out = _build_findings(
+        vlans_out, trunks_out, portchannels_out, stp_out,
+        zones_matrix_out, exposed_out, vpn_out, infra_out,
+        red_groups, spof_out, edge_switches_out,
+    )
+
     result = {
         "org": org,
         "generated_at": int(time.time()),
@@ -1026,7 +1603,13 @@ def build_dossier(org: str) -> Dict[str, Any]:
             "route_entries": sum(len(r["routes"]) for r in routes_out),
             "firewalls": len(zones_matrix_out),
             "exposed_servers": len(exposed_out),
+            "vpn": len(vpn_out),
+            "infra_services": len(infra_out),
+            "redundancy": len(red_groups) + len(fhrp_out) + len(spof_out),
+            "edge_security": len(edge_acls_out) + len(edge_switches_out),
+            "findings": len(findings_out),
         },
+        "findings": findings_out,
         "vlans": vlans_out,
         "trunks": trunks_out,
         "portchannels": portchannels_out,
@@ -1034,8 +1617,185 @@ def build_dossier(org: str) -> Dict[str, Any]:
         "routes": routes_out,
         "zones_matrix": zones_matrix_out,
         "exposed_servers": exposed_out,
+        "vpn": vpn_out,
+        "infra_services": infra_out,
+        "redundancy": {
+            "groups": red_groups,
+            "fhrp": fhrp_out,
+            "spof_switches": spof_out,
+        },
+        "edge_security": {
+            "acls": edge_acls_out,
+            "switches": edge_switches_out,
+        },
     }
 
     with _CACHE_LOCK:
         _DOSSIER_CACHE[key] = (cache_key, result)
     return result
+
+
+# ---- Snapshots & Diff (Before vs After maintenance) ------------------------
+
+def _snap_dir(org: str) -> str:
+    safe_org = backup_store.sanitize_filename(vlan_routing.tenant_key(org)) or "default"
+    return os.path.join(data_config.get_path("dossier_snapshots"), safe_org)
+
+
+def _snap_path(org: str, snap_id: str) -> str:
+    if not _SNAP_ID_RE.fullmatch(snap_id or ""):
+        raise LookupError(f"Invalid snapshot id: {snap_id}")
+    return os.path.join(_snap_dir(org), f"{snap_id}.json")
+
+
+def save_snapshot(org: str, label: str = "", by: str = "") -> Dict[str, Any]:
+    """Persist a point-in-time Dossier snapshot on disk under DATA_DIR."""
+    dossier = build_dossier(org)
+    now = datetime.now(timezone.utc)
+    snap_id = now.strftime("%Y%m%dT%H%M%SZ") + f"_{int(time.time() * 1000) % 100000:05d}"
+    sdir = _snap_dir(org)
+    os.makedirs(sdir, exist_ok=True)
+    record = {
+        "id": snap_id,
+        "org": org,
+        "created_at": now.isoformat(timespec="seconds"),
+        "label": (label or "").strip()[:120],
+        "by": by or "",
+        "dossier": dossier,
+    }
+    data_config.atomic_write(os.path.join(sdir, f"{snap_id}.json"), record)
+
+    # Prune oldest beyond MAX_SNAPSHOTS_PER_ORG
+    files = sorted(f for f in os.listdir(sdir) if f.endswith(".json"))
+    for old in files[:-MAX_SNAPSHOTS_PER_ORG]:
+        try:
+            os.remove(os.path.join(sdir, old))
+        except OSError:
+            pass
+
+    return {
+        "id": snap_id,
+        "created_at": record["created_at"],
+        "label": record["label"],
+        "by": record["by"],
+        "summary_counts": dossier["summary_counts"],
+    }
+
+
+def list_snapshots(org: str) -> List[Dict[str, Any]]:
+    """Return metadata for saved snapshots of ``org``, newest first."""
+    sdir = _snap_dir(org)
+    if not os.path.isdir(sdir):
+        return []
+    out: List[Dict[str, Any]] = []
+    for fname in sorted((f for f in os.listdir(sdir) if f.endswith(".json")), reverse=True):
+        try:
+            with open(os.path.join(sdir, fname), encoding="utf-8") as fh:
+                rec = json.load(fh)
+            out.append({
+                "id": rec.get("id") or fname[:-5],
+                "created_at": rec.get("created_at") or "",
+                "label": rec.get("label") or "",
+                "by": rec.get("by") or "",
+                "summary_counts": (rec.get("dossier") or {}).get("summary_counts") or {},
+            })
+        except Exception:
+            continue
+    return out
+
+
+def _load_snapshot_dossier(org: str, snap_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    if snap_id == "current":
+        d = build_dossier(org)
+        return {"id": "current", "created_at": "", "label": "current"}, d
+    path = _snap_path(org, snap_id)
+    if not os.path.isfile(path):
+        raise LookupError(f"Snapshot '{snap_id}' not found.")
+    with open(path, encoding="utf-8") as fh:
+        rec = json.load(fh)
+    return {"id": rec["id"], "created_at": rec.get("created_at", ""), "label": rec.get("label", "")}, rec["dossier"]
+
+
+def _diff_keyed(base_items: list, target_items: list, key_fn, val_fn) -> Dict[str, list]:
+    bmap = {key_fn(x): x for x in base_items}
+    tmap = {key_fn(x): x for x in target_items}
+    added = [tmap[k] for k in sorted(tmap.keys() - bmap.keys())]
+    removed = [bmap[k] for k in sorted(bmap.keys() - tmap.keys())]
+    changed = []
+    for k in sorted(bmap.keys() & tmap.keys()):
+        bv, tv = val_fn(bmap[k]), val_fn(tmap[k])
+        if bv != tv:
+            changed.append({"key": k, "before": bmap[k], "after": tmap[k]})
+    return {"added": added, "removed": removed, "changed": changed}
+
+
+def diff_dossier(org: str, base_id: str, target_id: str = "current") -> Dict[str, Any]:
+    """Compare two Dossier snapshots (or one snapshot against live current backups)."""
+    base_meta, base = _load_snapshot_dossier(org, base_id)
+    tgt_meta, tgt = _load_snapshot_dossier(org, target_id)
+
+    b_routes = [
+        {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
+        for d in base.get("routes") or [] for r in d.get("routes") or []
+    ]
+    t_routes = [
+        {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
+        for d in tgt.get("routes") or [] for r in d.get("routes") or []
+    ]
+    b_cells = [
+        {**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
+        for z in base.get("zones_matrix") or [] for c in z.get("cells") or []
+    ]
+    t_cells = [
+        {**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
+        for z in tgt.get("zones_matrix") or [] for c in z.get("cells") or []
+    ]
+
+    b_find = {(f["code"], f["section"], f["target"], f["device_ip"]): f for f in base.get("findings") or []}
+    t_find = {(f["code"], f["section"], f["target"], f["device_ip"]): f for f in tgt.get("findings") or []}
+
+    sections = {
+        "vlans": _diff_keyed(
+            base.get("vlans") or [], tgt.get("vlans") or [],
+            lambda v: str(v["vlan_id"]),
+            lambda v: (v.get("names_by_device"), v.get("gateways"), v.get("anomalies")),
+        ),
+        "trunks": _diff_keyed(
+            base.get("trunks") or [], tgt.get("trunks") or [],
+            lambda t: f"{t['device_ip']}::{t['interface']}",
+            lambda t: (t.get("allowed_vlans"), t.get("native_vlan"), t.get("shutdown"), t.get("anomalies")),
+        ),
+        "routes": _diff_keyed(
+            b_routes, t_routes,
+            lambda r: f"{r['device_ip']}::{r.get('vrf', '')}::{r['network']}::{r.get('gateway', '')}",
+            lambda r: (r.get("interface"), r.get("type"), r.get("distance")),
+        ),
+        "zones": _diff_keyed(
+            b_cells, t_cells,
+            lambda c: f"{c['device_ip']}::{c['vdom']}::{c['src']}->{c['dst']}",
+            lambda c: (c.get("posture"), c.get("permit_count"), c.get("deny_count"), c.get("risk_tags")),
+        ),
+        "exposed": _diff_keyed(
+            base.get("exposed_servers") or [], tgt.get("exposed_servers") or [],
+            lambda e: f"{e['device_ip']}::{e['vdom']}::{e['vip_name']}",
+            lambda e: (e.get("status"), e.get("extip"), e.get("mappedip"), e.get("services")),
+        ),
+        "vpn": _diff_keyed(
+            base.get("vpn") or [], tgt.get("vpn") or [],
+            lambda v: f"{v['device_ip']}::{v['kind']}::{v['name']}",
+            lambda v: (v.get("status"), v.get("remote_gw"), v.get("selectors")),
+        ),
+    }
+
+    findings_delta = {
+        "new": [t_find[k] for k in sorted(t_find.keys() - b_find.keys())],
+        "resolved": [b_find[k] for k in sorted(b_find.keys() - t_find.keys())],
+    }
+
+    return {
+        "org": org,
+        "base": base_meta,
+        "target": tgt_meta,
+        "sections": sections,
+        "findings": findings_delta,
+    }

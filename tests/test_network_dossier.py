@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 import app_server
 from ai import config_analyzer
-from core import core_engine
+from core import core_engine, data_config
 from routers.deps import CSRF_HEADER
 from security import security_manager, user_manager
 from services import blueprint_store, inventory_manager, network_dossier, probe_manager
@@ -47,10 +47,22 @@ interface Port-channel1
 !
 interface Vlan10
  ip address 10.10.10.1 255.255.255.0
+ ip helper-address 10.10.10.5
+ ip access-group ACL_VLAN10_IN in
+ standby 10 ip 10.10.10.254
+ standby 10 priority 120
+ standby 10 preempt
 !
 interface Vlan20
  ip address 10.10.20.1 255.255.255.0
+ vrrp 20 ip 10.10.20.254
 !
+interface Tunnel0
+ tunnel destination 203.0.113.2
+!
+ntp server 10.10.10.2
+logging host 10.10.10.3
+ip name-server 10.10.10.4
 ip route 0.0.0.0 0.0.0.0 10.10.10.254
 !
 --- SHOW ETHERCHANNEL SUMMARY ---
@@ -80,6 +92,9 @@ interface GigabitEthernet0/1
  switchport mode access
  spanning-tree portfast
  spanning-tree bpduguard enable
+!
+interface GigabitEthernet0/2
+ switchport mode access
 !
 interface GigabitEthernet0/24
  switchport trunk allowed vlan 10
@@ -168,6 +183,25 @@ end
 config router ospf
     set router-id 192.0.2.1
 end
+config system ntp
+    config ntpserver
+        edit 1
+            set server "10.10.10.2"
+        next
+    end
+end
+config log syslogd setting
+    set status enable
+    set server "10.10.10.3"
+end
+config vpn ipsec phase1-interface
+    edit "to-branch"
+        set remote-gw 203.0.113.9
+    next
+end
+config vpn ssl settings
+    set tunnel-ip-pools "srv_web_in"
+end
 """
 
 PANOS_BACKUP = """set mgt-config users admin
@@ -181,6 +215,8 @@ set rulebase security rules allow-all destination any
 set rulebase security rules allow-all service any
 set rulebase security rules allow-all application any
 set rulebase security rules allow-all action allow
+set deviceconfig system ntp-servers primary-ntp-server ntp-server-address 10.10.10.2
+set deviceconfig system dns-setting servers primary 10.10.10.4
 """
 
 
@@ -214,6 +250,31 @@ class TestParsers(unittest.TestCase):
         self.assertEqual(snap["root_bridge_for"], ["VLAN0010", "VLAN0020"])
         self.assertEqual(snap["totals"]["forwarding"], 6)
 
+    def test_parse_infra_services(self):
+        ios_infra = network_dossier.parse_infra_services(CISCO_CORE_BACKUP, "ios")
+        self.assertEqual(ios_infra["ntp"], ["10.10.10.2"])
+        self.assertEqual(ios_infra["syslog"], ["10.10.10.3"])
+        self.assertEqual(ios_infra["dns"], ["10.10.10.4"])
+        self.assertEqual(ios_infra["dhcp_helpers"], [{"iface": "Vlan10", "servers": ["10.10.10.5"]}])
+
+        fgt_infra = network_dossier.parse_infra_services(FORTIOS_BACKUP, "fortios")
+        self.assertEqual(fgt_infra["ntp"], ["10.10.10.2"])
+        self.assertEqual(fgt_infra["syslog"], ["10.10.10.3"])
+
+        pan_infra = network_dossier.parse_infra_services(PANOS_BACKUP, "panos")
+        self.assertEqual(pan_infra["ntp"], ["10.10.10.2"])
+        self.assertEqual(pan_infra["dns"], ["10.10.10.4"])
+
+    def test_parse_fhrp_config(self):
+        fhrp = network_dossier.parse_fhrp_config("192.0.2.10", "sw-core-01", CISCO_CORE_BACKUP)
+        self.assertEqual(len(fhrp), 2)
+        hsrp = next(x for x in fhrp if x["protocol"] == "STANDBY")
+        self.assertEqual(hsrp["vip"], "10.10.10.254")
+        self.assertEqual(hsrp["priority"], 120)
+        self.assertTrue(hsrp["preempt"])
+        vrrp = next(x for x in fhrp if x["protocol"] == "VRRP")
+        self.assertEqual(vrrp["vip"], "10.10.20.254")
+
 
 class TestBuildDossierAndApi(unittest.TestCase):
     def setUp(self):
@@ -228,6 +289,8 @@ class TestBuildDossierAndApi(unittest.TestCase):
             patch.object(probe_manager, "PROBES_JSON", os.path.join(self.tmp, "probes.json")),
             patch.object(user_manager, "USERS_JSON", os.path.join(self.tmp, "users.json")),
             patch.object(core_engine, "BACKUP_FOLDER", self.backup_dir),
+            patch.object(data_config, "DATA_DIR", self.tmp),
+            patch.dict(os.environ, {"SENTINELNET_DATA_DIR": self.tmp}),
         )
         for p in patches:
             p.start()
@@ -264,6 +327,7 @@ class TestBuildDossierAndApi(unittest.TestCase):
 
         user_manager.create_user("adm", PW, role="admin")
         user_manager.create_user("admbeta", PW, role="admin", groups=["beta"])
+        user_manager.create_user("view", PW, role="viewer")
 
     def test_build_dossier_all_sections_and_provenance(self):
         d = network_dossier.build_dossier("acme")
@@ -326,6 +390,55 @@ class TestBuildDossierAndApi(unittest.TestCase):
         wan_lan = next(c for c in fgt_zm["cells"] if c["src"] == "WAN" and c["dst"] == "LAN")
         self.assertNotIn("SuperSecret123", wan_lan["rules"][0]["raw_excerpt"])
 
+        # VPN & WAN: FortiOS IPsec + SSL-VPN + IOS Tunnel0
+        vpn_names = {(v["device_name"], v["kind"], v["name"]) for v in d["vpn"]}
+        self.assertIn(("fw-hq-01", "ipsec", "to-branch"), vpn_names)
+        self.assertIn(("fw-hq-01", "ssl_vpn", "ssl.root"), vpn_names)
+        self.assertIn(("sw-core-01", "ios_tunnel", "Tunnel0"), vpn_names)
+
+        # Infra services consistency: sw-core-01 misses DHCP relay on Vlan20; sw-acc-01 misses NTP & Syslog
+        inf_core = next(s for s in d["infra_services"] if s["device_name"] == "sw-core-01")
+        self.assertIn("svi_missing_dhcp_helper", inf_core["anomalies"])
+        inf_acc = next(s for s in d["infra_services"] if s["device_name"] == "sw-acc-01")
+        self.assertIn("missing_ntp", inf_acc["anomalies"])
+        self.assertIn("missing_syslog", inf_acc["anomalies"])
+
+        # Findings rollup sorted by severity
+        codes = [f["code"] for f in d["findings"]]
+        self.assertIn("zone_any_any", codes)
+        self.assertIn("svi_missing_dhcp_helper", codes)
+        self.assertIn("missing_ntp", codes)
+        self.assertIn("single_uplink_spof", codes)
+        self.assertIn("access_ports_on_vlan1", codes)
+        self.assertIn("access_ports_no_bpduguard", codes)
+        self.assertEqual(d["findings"][0]["severity"], "error")
+
+        # Redundancy & SPOF (#5)
+        self.assertEqual(len(d["redundancy"]["fhrp"]), 2)
+        spof_acc = next(s for s in d["redundancy"]["spof_switches"] if s["device_name"] == "sw-acc-01")
+        self.assertIn("single_uplink_spof", spof_acc["anomalies"])
+
+        # Edge security & SVI ACLs (#7)
+        self.assertEqual(len(d["edge_security"]["acls"]), 1)
+        self.assertEqual(d["edge_security"]["acls"][0]["acl_in"], "ACL_VLAN10_IN")
+        edge_acc = next(s for s in d["edge_security"]["switches"] if s["device_name"] == "sw-acc-01")
+        self.assertEqual(edge_acc["default_vlan1_ports"], ["GigabitEthernet0/2"])
+        self.assertEqual(edge_acc["missing_bpduguard_ports"], ["GigabitEthernet0/2"])
+
+        # Snapshots & Diff (#8)
+        s1 = network_dossier.save_snapshot("acme", label="pre-change", by="adm")
+        self.assertEqual(len(network_dossier.list_snapshots("acme")), 1)
+        # Mutate sw-acc-01 backup to add VLAN 40 and verify diff vs current
+        acc_path = os.path.join(self.backup_dir, "acme", "sw-acc-01-192.0.2.11.txt")
+        with open(acc_path, "a", encoding="utf-8") as fh:
+            fh.write("\nvlan 40\n name NEW_VLAN\n!\n")
+        os.utime(acc_path, (os.path.getatime(acc_path), os.path.getmtime(acc_path) + 5))
+        network_dossier._DOSSIER_CACHE.clear()
+        config_analyzer._analyze_device_at.cache_clear()
+        diff = network_dossier.diff_dossier("acme", s1["id"], "current")
+        added_vlans = [v["vlan_id"] for v in diff["sections"]["vlans"]["added"]]
+        self.assertIn("40", added_vlans)
+
     def test_api_route_auth_and_tenant_scope(self):
         c_adm = TestClient(app_server.app, raise_server_exceptions=False)
         self.assertEqual(c_adm.get("/api/blueprint/acme/dossier").status_code, 401)
@@ -336,6 +449,22 @@ class TestBuildDossierAndApi(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()["org"], "acme")
         self.assertEqual(c_adm.get("/api/blueprint/nobody/dossier").status_code, 404)
+
+        # Snapshot + Diff API
+        rs = c_adm.post("/api/blueprint/acme/dossier/snapshots", json={"label": "baseline"})
+        self.assertEqual(rs.status_code, 200, rs.text)
+        snap_id = rs.json()["id"]
+        rl = c_adm.get("/api/blueprint/acme/dossier/snapshots")
+        self.assertEqual(rl.status_code, 200)
+        self.assertTrue(any(s["id"] == snap_id for s in rl.json()["snapshots"]))
+        rd = c_adm.get(f"/api/blueprint/acme/dossier/diff?base={snap_id}&compare_to=current")
+        self.assertEqual(rd.status_code, 200, rd.text)
+        self.assertEqual(c_adm.get("/api/blueprint/acme/dossier/diff?base=missing_id").status_code, 404)
+
+        c_view = TestClient(app_server.app, raise_server_exceptions=False)
+        c_view.post("/api/auth/login", json={"username": "view", "password": PW})
+        c_view.headers.update({CSRF_HEADER: "1"})
+        self.assertEqual(c_view.post("/api/blueprint/acme/dossier/snapshots", json={"label": "x"}).status_code, 403)
 
         c_beta = TestClient(app_server.app, raise_server_exceptions=False)
         c_beta.post("/api/auth/login", json={"username": "admbeta", "password": PW})

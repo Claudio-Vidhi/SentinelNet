@@ -51,6 +51,10 @@ class AssistantDraftSchema(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class DossierSnapshotSchema(BaseModel):
+    label: str = Field(default="", max_length=120)
+
+
 def _org(org: str, user) -> None:
     assert_group_allowed(user, org)
     if org not in inventory_manager.get_all_groups():
@@ -95,6 +99,27 @@ def checks_ep(org: str, current_user=Depends(get_current_user)):
 def dossier_ep(org: str, current_user=Depends(get_current_user)):
     _org(org, current_user)
     return network_dossier.build_dossier(org)
+
+
+@router.get("/api/blueprint/{org}/dossier/snapshots", dependencies=_TAB)
+def dossier_snapshots_ep(org: str, current_user=Depends(get_current_user)):
+    _org(org, current_user)
+    return {"snapshots": network_dossier.list_snapshots(org)}
+
+
+@router.post("/api/blueprint/{org}/dossier/snapshots", dependencies=_TAB)
+def dossier_snapshot_save_ep(org: str, payload: DossierSnapshotSchema, current_user=Depends(require_admin)):
+    _org(org, current_user)
+    who = current_user.get("sub") or ""
+    snap = network_dossier.save_snapshot(org, payload.label, who)
+    log_audit(f"Blueprint Dossier '{org}': snapshot '{snap['id']}' salvato dall'utente '{who}'.")
+    return snap
+
+
+@router.get("/api/blueprint/{org}/dossier/diff", dependencies=_TAB)
+def dossier_diff_ep(org: str, base: str, compare_to: str = "current", current_user=Depends(get_current_user)):
+    _org(org, current_user)
+    return _call(network_dossier.diff_dossier, org, base, compare_to)
 
 
 @router.post("/api/blueprint/{org}/observe", dependencies=_TAB)
