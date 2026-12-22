@@ -363,6 +363,9 @@
             syncInventorySelection();
             return;
         }
+        // Written once at the end: innerHTML += per row re-parses every previous
+        // row, and a thousand devices froze the page.
+        const rows = [];
         globalDevices.forEach(d => {
             if (selectedGroup !== 'all' && d.Group !== selectedGroup) return;
             const bucket = inventoryStatusBucket(d);
@@ -421,7 +424,7 @@
             const iconBtn = (action, icon, title, extra = '') =>
                 `<button type="button" class="inv-icon-btn${extra}" data-action="${action}" data-ip="${ipAttr}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><i class="fa-solid ${icon}"></i></button>`;
 
-            devBody.innerHTML += `<tr class="${selected ? 'is-selected' : ''}" data-tenant="${escapeHtml(d.Group || '')}">
+            rows.push(`<tr class="${selected ? 'is-selected' : ''}" data-tenant="${escapeHtml(d.Group || '')}">
                 ${isViewer ? '' : `<td class="inv-check"><input type="checkbox" data-action="select-device" data-ip="${ipAttr}" data-key="${escapeHtml(selKey(d))}" ${selected ? 'checked' : ''}
                     aria-label="${escapeHtml(tr('ariaSelectDevice', { ip: d.IP }))}"></td>`}
                 <td data-sort-value="${bucket}">
@@ -465,8 +468,9 @@
                         iconBtn('delete-device', 'fa-trash-can', tr('uiDelete'), ' danger'),
                     ]).join('')}
                 </div></td>
-            </tr>`;
+            </tr>`);
         });
+        devBody.innerHTML = rows.join('');
 
         // Stato vuoto: guida l'utente invece di mostrare una tabella nuda
         if (!devBody.children.length) {

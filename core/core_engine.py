@@ -2213,17 +2213,11 @@ def get_portchannel_report(group_filter=None) -> list:
     # The inventory is part of the key, not just the backups: the report joins
     # the two, and a device added or removed changes the answer with every
     # backup file untouched. Reading it costs ~1ms against the ~1s it guards.
-    inventory = tuple(sorted((d.get("IP", ""), d.get("Group", "")) for d in get_all_devices()))
-    sig = (_netmap_signature(), inventory)
-    if _pcreport_cache["sig"] != sig:
-        _pcreport_cache["sig"] = sig
-        _pcreport_cache["by_filter"] = {}
-    key = group_filter or "all"
-    cached = _pcreport_cache["by_filter"].get(key)
-    if cached is None:
-        cached = _get_portchannel_report(group_filter)
-        if _pcreport_cache["sig"] == sig:
-            _pcreport_cache["by_filter"][key] = cached
+    def signature():
+        return (_netmap_signature(),
+                tuple(sorted((d.get("IP", ""), d.get("Group", "")) for d in get_all_devices())))
+    cached = _cached_by_signature(_pcreport_cache, signature, group_filter or "all",
+                                  lambda: _get_portchannel_report(group_filter))
     return copy.deepcopy(cached)
 
 
@@ -2326,6 +2320,31 @@ _netmap_cache: dict = {"sig": None, "by_filter": {}, "sig_ts": 0.0, "last_sig": 
 # Same signature, different payload: the port-channel report parses the very
 # same backup files.
 _pcreport_cache: dict = {"sig": None, "by_filter": {}}
+# One request computes, the others wait for its result: without it every request
+# that arrives while the cache is cold repeats the same seconds of parsing, and
+# they slow each other down. Taken only on a miss.
+_netmap_lock = threading.RLock()
+
+
+def _cached_by_signature(cache: dict, signature, key: str, compute):
+    """cache["by_filter"][key], computed once per signature."""
+    if cache["sig"] == signature():
+        hit = cache["by_filter"].get(key)
+        if hit is not None:
+            return hit
+    with _netmap_lock:
+        sig = signature()  # again: the wait may have outlived the first one
+        if cache["sig"] != sig:
+            cache["sig"] = sig
+            cache["by_filter"] = {}
+        # Kept aside: an invalidation during compute() replaces the dict, and
+        # the result computed before it must not land in the new one.
+        by_filter = cache["by_filter"]
+        hit = by_filter.get(key)
+        if hit is None:
+            hit = by_filter[key] = compute()
+        return hit
+
 
 def _netmap_signature():
     now = time.time()
@@ -2424,16 +2443,8 @@ def generate_network_map(group_filter=None) -> dict:
     """Cached wrapper: see _generate_network_map for the real logic.
     Callers (routers/catalog.py, topology.py, mac.py) only read the
     result without mutating it, so it is safe to share the cache object."""
-    sig = _netmap_signature()
-    if _netmap_cache["sig"] != sig:
-        _netmap_cache["sig"] = sig
-        _netmap_cache["by_filter"] = {}
-    key = group_filter or "all"
-    cached = _netmap_cache["by_filter"].get(key)
-    if cached is None:
-        cached = _generate_network_map(group_filter)
-        if _netmap_cache["sig"] == sig:
-            _netmap_cache["by_filter"][key] = cached
+    cached = _cached_by_signature(_netmap_cache, _netmap_signature, group_filter or "all",
+                                  lambda: _generate_network_map(group_filter))
     return _enrich_map_with_redundancy(cached)
 
 

@@ -155,6 +155,29 @@ class TestLayeredMapView(unittest.TestCase):
                               capture_output=True, text=True, cwd=_REPO_ROOT)
         self.assertEqual(0, proc.returncode, proc.stderr or proc.stdout)
 
+    @unittest.skipUnless(shutil.which("node"), "node non disponibile")
+    def test_moving_many_nodes_does_not_redraw_once_per_node(self):
+        # vis.js redraws synchronously per moveNode(): a thousand devices
+        # froze the page. The replacement only asks for the next frame.
+        start = self.src.index("net.moveNode = (id, x, y) => {")
+        fn = self.src[start:self.src.index("};", start) + 2]
+        script = ("const seen = []; const net = { body: { nodes: { a: {} },"
+                  " emitter: { emit: e => seen.push(e) } } };" + fn +
+                  "net.moveNode('a', '3', 4); net.moveNode('gone', 1, 1);"
+                  "console.log(JSON.stringify([net.body.nodes, seen]));")
+        out = subprocess.run([shutil.which("node"), "-e", script],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual('[{"a":{"x":3,"y":4}},["_requestRedraw"]]', out.strip())
+
+    def test_device_table_is_written_once(self):
+        # innerHTML += per row re-parses the whole table at every device.
+        with open(os.path.join(_REPO_ROOT, "static", "js", "devices.js"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        body = src[src.index("function renderDeviceTable("):]
+        body = body[:body.index("getElementById('deviceTableBody')?.addEventListener")]
+        self.assertNotIn("innerHTML +=", body.replace("// Written once at the end: innerHTML +=", ""))
+
     def test_portchannel_report_waits_for_a_tenant(self):
         # Il report Port-Channel apriva il tab elencando TUTTI i tenant:
         # nessuna sede preselezionata, nessuna chiamata al backend.

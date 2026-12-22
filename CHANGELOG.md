@@ -10,6 +10,16 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.6] - 2026-12-22
+
+### Fixed
+
+- With about a thousand devices the page froze: the device table was rebuilt
+  from scratch at every row, and the Schema and Hierarchy maps were redrawn
+  once per device while being laid out. Both are now written once.
+- Several users opening the map together each computed it again and slowed one
+  another down. One request computes it and the others wait for the result.
+
 ## [0.73.5] - 2026-12-22
 
 ### Fixed

@@ -1751,6 +1751,17 @@
         const graphData = { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) };
         if (networkInstance) networkInstance.destroy();
         networkInstance = new vis.Network(container, graphData, options);
+        // vis.js redraws the whole map once per moveNode(): laying out a thousand
+        // devices queued a thousand full redraws and froze the page. Physics is
+        // off in every view, so moving is just x/y plus one redraw next frame.
+        const net = networkInstance;
+        net.moveNode = (id, x, y) => {
+            const node = net.body.nodes[id];
+            if (!node) return;
+            node.x = Number(x);
+            node.y = Number(y);
+            net.body.emitter.emit('_requestRedraw');
+        };
         // Overlay disegnato in coordinate rete (ctx già trasformato da vis.js):
         // usato dalla vista minimalista per i fasci Port-Channel/vPC in stile Visio.
         if (typeof afterDraw === 'function') {
