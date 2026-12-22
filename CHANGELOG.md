@@ -31,8 +31,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - The same two devices also shared status, version, model and serial number, and
   an action from an inventory row could reach the wrong one: bulk commands and
   the CLI terminal could open the other organization's device, with its
-  credentials, a device behind a bastion was contacted directly, and the backup download could return the other's file. Ping,
-  triage, terminal, bulk commands, backups, project vault and configuration
+  credentials, a device behind a bastion was contacted directly, and the backup
+  download could return the other's file. Ping, triage, terminal, bulk commands, backups, project vault and configuration
   analysis now act on the device of that row. Results saved before this version
   cannot be told apart, so those devices show as not scanned until the next ping
   or triage.
@@ -59,6 +59,15 @@ happened — `git log --grep="chore(release)"` is the record for those.
   device delete, triage start, schedule on/off, organization SNMP, MAC
   overrides, interface suppression, active AI profile, active FortiGate, sign
   out everywhere.
+- Map: Nexus neighbors are shown and each end of a cable names its own port.
+  Industrial endpoints without a system name are shown, and different devices
+  with the same factory name or behind the same port stay separate.
+- Flow and rule analysis: each service of a rule keeps its own ports (HTTPS +
+  DNS also permitted UDP 443). Discard routes, VRF lookup, recursive routes,
+  traffic to the device itself, undefined ACLs, nested groups and the PAN-OS and
+  Junos default rules are evaluated correctly.
+- `show` outputs with layouts that were skipped are now read, such as MAC tables
+  with several or wrapped ports.
 
 ## [0.73.3] - 2026-12-11
 
