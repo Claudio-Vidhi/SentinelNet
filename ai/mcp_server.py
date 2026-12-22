@@ -890,7 +890,10 @@ TOOLS = {
         "Operations: create_location {ref:'+1', name, role: hq|branch|datacenter|"
         "warehouse|other, subnets:[CIDR], gateway}, update_location {id, fields}, "
         "add_subnet {id, subnet}, set_gateway {id, ip}, delete_location {id}, "
-        "add_link {a, b, kind: vpn|wan|mpls|lan, note}, remove_link {id}. Ids come "
+        "add_link {a, b, kind: vpn|wan|mpls|lan, note, check_ip}, "
+        "update_link {id, fields: {note, check_ip}}, remove_link {id}. check_ip is "
+        "pinged to know the state of the line: an address that answers only "
+        "through it. Ids come "
         "from blueprint_get; a '+ref' names a location created earlier in the same "
         "list. Needs an admin account, or a read-only sign-in where 'propose "
         "Blueprint drafts' was allowed.",

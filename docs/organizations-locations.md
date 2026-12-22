@@ -79,8 +79,10 @@ pages of the 2D map; nothing else depends on them. Code:
 A discovered device (CDP/LLDP only) is shown on the page of the inventoried
 device it is cabled to.
 
-Links between locations come from the Network Blueprint. Only a VPN whose
-gateways were read has a state: MPLS and WAN are drawn as "not measured".
+Links between locations come from the Network Blueprint. A location is
+reachable, unreachable or not measured by the ping of its gateway, a line by
+the ping of its "IP to check" or, for a VPN, by the tunnels last read on the
+gateways: see [network-blueprint.md](network-blueprint.md#state-on-the-map).
 
 API (map tab permission): `GET /api/map/structure`; `POST /api/areas`,
 `/api/areas/update`, `/api/areas/delete`, `/api/areas/copy` need an admin in

@@ -270,8 +270,8 @@
                 actions = `<span class="bp-draft-tag">${escapeHtml(tr('bpInDraft'))}</span> ${draftBtns}`;
             }
             return `<tr><td>${escapeHtml(locName(k.a))}</td><td>${escapeHtml(locName(k.b))}</td>
-                <td>${escapeHtml(trEnum('bpKind_', k.kind))}</td><td style="white-space:nowrap;">${actions}</td></tr>`;
-        }).join('') || `<tr><td colspan="4" class="inv-muted">${escapeHtml(tr('bpNoLinks'))}</td></tr>`;
+                <td>${escapeHtml(trEnum('bpKind_', k.kind))}</td><td class="bp-mono">${escapeHtml(k.check_ip || '—')}</td><td style="white-space:nowrap;">${actions}</td></tr>`;
+        }).join('') || `<tr><td colspan="5" class="inv-muted">${escapeHtml(tr('bpNoLinks'))}</td></tr>`;
     }
 
     function worstBy(kind) {
@@ -439,7 +439,15 @@
             case 'add_subnet': return tr('bpOpAddSubnet', { name: n(op.id), subnet: escapeHtml(op.subnet) });
             case 'set_gateway': return tr('bpOpGateway', { name: n(op.id), ip: escapeHtml(op.ip) });
             case 'delete_location': return tr('bpOpDelete', { name: n(op.id) });
-            case 'add_link': return tr('bpOpLink', { a: n(op.a), b: n(op.b), kind: escapeHtml(trEnum('bpKind_', op.kind)) });
+            case 'add_link': return tr('bpOpLink', { a: n(op.a), b: n(op.b), kind: escapeHtml(trEnum('bpKind_', op.kind)) })
+                + (op.check_ip ? ` — ${escapeHtml(tr('lblBpLinkCheckIp'))}: ${escapeHtml(op.check_ip)}` : '');
+            case 'update_link': {
+                const k = bpState.links[op.id] || model().links[op.id];
+                const f = op.fields || {};
+                return tr('bpOpLinkUpdate', { link: k ? `${n(k.a)} ↔ ${n(k.b)} (${escapeHtml(trEnum('bpKind_', k.kind))})` : escapeHtml(op.id),
+                    fields: ['check_ip', 'note'].filter((x) => x in f)
+                        .map((x) => `${escapeHtml(tr(x === 'note' ? 'lblBpLinkNote' : 'lblBpLinkCheckIp'))}: ${escapeHtml(f[x] || '—')}`).join('; ') });
+            }
             case 'remove_link': return tr('bpOpUnlink', { id: escapeHtml(op.id) });
         }
         return escapeHtml(op.op);
@@ -659,10 +667,11 @@
         $('bpLinkB').value = (op && op.b) || (opts[1] || opts[0] || [''])[0];
         $('bpLinkKind').value = (op && op.kind) || 'vpn';
         $('bpLinkNote').value = (op && op.note) || '';
+        $('bpLinkCheckIp').value = (op && op.check_ip) || '';
         $('bpLinkError').textContent = '';
         bpLinkSave = async () => {
             const next = { op: 'add_link', a: $('bpLinkA').value, b: $('bpLinkB').value,
-                kind: $('bpLinkKind').value, note: $('bpLinkNote').value.trim() };
+                kind: $('bpLinkKind').value, note: $('bpLinkNote').value.trim(), check_ip: $('bpLinkCheckIp').value.trim() };
             if (next.a === next.b) { $('bpLinkError').textContent = tr('bpLinkSame'); return; }
             if (await onSave(next)) closeModal('bpLinkModal');
         };
@@ -676,7 +685,15 @@
     }
 
     function editLocation(id) { openLocationModal(id, null, (next) => addOps([next])); }
-    function editLink(id) { openLinkModal(bpState.links[id], (next) => addOps([{ op: 'remove_link', id }, next])); }
+    function editLink(id) {
+        const cur = model().links[id];
+        openLinkModal(cur, (next) => {
+            // Other ends or another kind make it another link.
+            if (next.kind !== cur.kind || [next.a, next.b].sort().join() !== [cur.a, cur.b].sort().join()) return addOps([{ op: 'remove_link', id }, next]);
+            const fields = Object.fromEntries(['note', 'check_ip'].filter((f) => next[f] !== (cur[f] || '')).map((f) => [f, next[f]]));
+            return Object.keys(fields).length ? addOps([{ op: 'update_link', id, fields }]) : true;
+        });
+    }
 
     function editDraftOpAt(i) {
         const ops = draftOps().slice();

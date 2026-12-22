@@ -892,7 +892,7 @@
           <div class="table-wrap">
             <table>
               <thead><tr>
-                <th data-i18n="thBpLinkA">Sede A</th><th data-i18n="thBpLinkB">Sede B</th><th data-i18n="thBpKind">Tipo</th><th data-i18n="thBpActions">Azioni</th>
+                <th data-i18n="thBpLinkA">Sede A</th><th data-i18n="thBpLinkB">Sede B</th><th data-i18n="thBpKind">Tipo</th><th data-i18n="lblBpLinkCheckIp">IP da controllare</th><th data-i18n="thBpActions">Azioni</th>
               </tr></thead>
               <tbody id="bpLinksBody"></tbody>
             </table>
@@ -6291,6 +6291,11 @@
         </select>
       </div>
       <div class="form-group"><label for="bpLinkNote" data-i18n="lblBpLinkNote">Nota</label><input id="bpLinkNote" type="text" style="padding-left:12px;"></div>
+      <div class="form-group">
+        <label for="bpLinkCheckIp" data-i18n="lblBpLinkCheckIp">IP da controllare</label>
+        <input id="bpLinkCheckIp" type="text" autocomplete="off" aria-describedby="bpLinkCheckIpHint" style="padding-left:12px;">
+        <p id="bpLinkCheckIpHint" class="form-hint" data-i18n="bpLinkCheckIpHint">Facoltativo.</p>
+      </div>
       <p id="bpLinkError" class="form-hint" role="alert" style="color:var(--danger);"></p>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" data-close-modal="bpLinkModal" data-i18n="uiCancel">Annulla</button>

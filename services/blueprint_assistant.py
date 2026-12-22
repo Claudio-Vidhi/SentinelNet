@@ -21,7 +21,8 @@ _OPS = """Operations (JSON objects):
 - {"op": "add_subnet", "id": id, "subnet": CIDR}
 - {"op": "set_gateway", "id": id, "ip": IPv4 of a device of that location}
 - {"op": "delete_location", "id": id}
-- {"op": "add_link", "a": id or ref, "b": id or ref, "kind": "vpn|wan|mpls|lan", "note": str}
+- {"op": "add_link", "a": id or ref, "b": id or ref, "kind": "vpn|wan|mpls|lan", "note": str, "check_ip"?: IP that answers only through this line}
+- {"op": "update_link", "id": a link id of the model, "fields": {"note"?, "check_ip"?}}
 - {"op": "remove_link", "id": a link id of the model}
 "id" is a location id of the current model or a "+ref" created earlier in the same answer."""
 

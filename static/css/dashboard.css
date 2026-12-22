@@ -4001,6 +4001,8 @@ span.map-nav-twist { cursor: default; }
 .mp-group { font: 600 14px var(--font-legend); fill: var(--text-muted); }
 .mp-sub { font: 12px var(--font-data); fill: var(--text-muted); }
 .mp-sub.mp-down, .mp-sub.is-down { fill: var(--lamp-fault-ink); }
+.mp-sub.is-up { fill: var(--lamp-up-ink); }
+.mp-lamp { font-size: 14px; }
 .mp-wire { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
 /* The kind of a link is its line, not a colour: colour is state here. */
 .mp-wire.mp-mpls { stroke: var(--text-soft); stroke-width: 3; }

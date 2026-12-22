@@ -152,6 +152,7 @@ class TestAreas(_IsolatedLocationsApi):
         self.assertEqual(400, self.client.post("/api/areas/copy", json={"source": self.mi, "targets": [self.rm]}, headers=su).status_code)
         got = self.client.get("/api/map/structure", headers=op).json()
         self.assertEqual({self.mi, self.to}, {l["id"] for l in got["locations"]})
+        self.assertEqual({"id", "org", "name", "role", "state", "at"}, set(got["locations"][0]))
         self.assertEqual([aid], [a["id"] for a in got["areas"]])
         self.assertEqual(403, self.client.get("/api/map/structure?group=beta", headers=op).status_code)
         # The map keys its nodes by IP: a device no other tenant repeats.
@@ -173,3 +174,8 @@ def test_only_a_measured_vpn_has_a_state():
         {"name": "to-c", "up": False, "remote_gw": "", "dst": ["10.3.0.0/16"]}]}}
     states = blueprint_checks.link_states(view, tunnels, [{"IP": "192.0.2.1", "Vendor": "fortinet"}])
     assert states == {"ab": "up", "ac": "down", "bc": "unknown", "m": "unknown"}
+    # The ping of the IP to check: for an MPLS, and over an older tunnel reading.
+    view["links"]["m"]["check_ip"], view["links"]["ab"]["check_ip"] = "192.0.2.8", "192.0.2.9"
+    lines = {"192.0.2.8": {"up": True}, "192.0.2.9": {"up": False}}
+    states = blueprint_checks.link_states(view, tunnels, [{"IP": "192.0.2.1", "Vendor": "fortinet"}], lines)
+    assert states == {"ab": "down", "ac": "down", "bc": "unknown", "m": "up"}

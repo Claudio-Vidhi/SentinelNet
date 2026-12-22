@@ -416,6 +416,10 @@ function mpSearchHtml(q) {
 
 // --- Overview -----------------------------------------------------------
 
+// State of a location, from the ping of its gateway; null on the other pages.
+const mpGateway = page => page.startsWith('l:') && mpStruct.locations.find(l => 'l:' + l.id === page && l.state) || null;
+const MP_LAMP = { up: '●', down: '✕', unknown: '○' };
+
 function mpRenderOverview() {
     const box = mpEl('mapOverview'), n = mpTree[mpPage];
     const width = Math.max(300, box.clientWidth - 32);
@@ -433,21 +437,23 @@ function mpRenderOverview() {
 function mpBlock(page, x, y, extra) {
     const s = mpStat(page), name = mpTitle(page), out = s.n > 0 && s.down === s.n;
     const down = !s.down ? '' : out ? tr('mpIsolated') : tr('mpDownShort', { n: s.down });
-    const h = MP_BLOCK_H + (extra ? 18 : 0);
-    return `<g tabindex="0" role="button" data-mp-go="${escapeHtml(page)}" aria-label="${escapeHtml([name, mpCount('mpDevices', s.n), s.down ? mpCount('mpDown', s.down) : '', extra || ''].filter(Boolean).join(', '))}">
-        <title>${escapeHtml(name + (extra ? '\n' + extra : ''))}</title>
+    const h = MP_BLOCK_H + (extra ? 18 : 0), site = mpGateway(page), state = site ? mpEnum('mpReach_', site.state) : '';
+    return `<g tabindex="0" role="button" data-mp-go="${escapeHtml(page)}" aria-label="${escapeHtml([name, state, mpCount('mpDevices', s.n), s.down ? mpCount('mpDown', s.down) : '', extra || ''].filter(Boolean).join(', '))}">
+        <title>${escapeHtml(name + (state ? ': ' + state + mpWhen(site.at) : '') + (extra ? '\n' + extra : ''))}</title>
         <rect class="mp-box${out ? ' is-out' : ''}" x="${x}" y="${y}" width="${MP_BLOCK_W}" height="${h}" rx="6"/>
-        <text class="mp-name" x="${x + 12}" y="${y + 26}">${escapeHtml(mpShort(name, 21))}</text>
+        <text class="mp-name" x="${x + 12}" y="${y + 26}">${escapeHtml(mpShort(name, site ? 19 : 21))}</text>
+        ${site ? `<text class="mp-sub mp-lamp is-${site.state}" data-text="${escapeHtml(state)}" x="${x + MP_BLOCK_W - 12}" y="${y + 25}" text-anchor="end">${MP_LAMP[site.state]}</text>` : ''}
         <text class="mp-sub" x="${x + 12}" y="${y + 49}">${escapeHtml(tr('mpDevShort', { n: s.n }))}</text>
         ${down ? `<text class="mp-sub mp-down" x="${x + MP_BLOCK_W - 12}" y="${y + 49}" text-anchor="end">${escapeHtml(down)}</text>` : ''}
         ${extra ? `<text class="mp-sub" x="${x + 12}" y="${y + 68}">${escapeHtml(mpShort(extra, 20))}</text>` : ''}</g>`;
 }
 
+const mpWhen = at => at ? ' (' + new Date(at).toLocaleString(currentLang) + ')' : '';
 const mpLinkText = l => l.kind === 'cable' ? mpCount('mpCables', l.n) : mpEnum('bpKind_', l.kind) + (l.state === 'down' ? ' ' + tr('mpLinkDown') : '');
 function mpLinkTitle(l, other) {
     if (l.kind === 'cable') return mpLinkText(l) + ' · ' + other;
     const state = tr(l.state === 'down' ? 'mpStateDown' : l.state === 'up' ? 'mpStateUp' : 'mpStateUnknown');
-    return `${mpEnum('bpKind_', l.kind)} · ${other}: ${state}${l.at ? ' (' + new Date(l.at).toLocaleString(currentLang) + ')' : ''}`;
+    return `${mpEnum('bpKind_', l.kind)} · ${other}: ${state}${mpWhen(l.at)}`;
 }
 
 // Links between two locations: declared in the Blueprint, plus the cables
@@ -514,7 +520,7 @@ function mpDrawOrg(width) {
                 drawn.push({ a: l.a === p ? l.b : l.a, b: p, kind: l.kind, down: l.state === 'down', text: mpLinkText(l),
                              pts: [[from.x, from.y], [from.x, from.bus], [margin / 2, from.bus], [margin / 2, by - 26], [cx, by - 26], [cx, by]] });
                 wires += `<path class="mp-wire ${cls}" d="M${cx} ${by - 26}V${by}"/>`;
-                body += `<text class="mp-sub ${cls}" x="${cx + 5}" y="${by - 9}"><title>${escapeHtml(mpLinkTitle(l, hub))}</title>${escapeHtml(mpLinkText(l))}</text>`;
+                body += `<text class="mp-sub ${cls}" x="${cx + 5}" y="${by - 9}"><title>${escapeHtml(mpLinkTitle(l, hub))}</title>${escapeHtml(l.state ? mpEnum('bpKind_', l.kind) + ' ' + MP_LAMP[l.state] : mpLinkText(l))}</text>`;
             });
             if (up.length) {
                 wires += `<path class="mp-wire" d="M${margin / 2} ${by - 26}H${x + MP_BLOCK_W / 2 + (up.length - 1) * 27}"/>`;
@@ -525,7 +531,7 @@ function mpDrawOrg(width) {
         y += Math.ceil(list.length / cols) * (MP_BLOCK_H + tall + stub + 24) + 12;
     });
     if (trunk && last) wires = `<path class="mp-wire" d="M${margin / 2} ${top}V${last}"/>` + wires;
-    const blind = links.some(l => l.state === 'unknown');
+    const blind = links.some(l => l.state === 'unknown') || n.kids.some(p => (mpGateway(p) || {}).state === 'unknown');
     return { w, h: y, svg: wires + body, links: drawn,
              hint: n.kind !== 'org' ? '' : !links.length && n.kids.length > 1 ? tr('mpHintNoLinks') : blind ? tr('mpHintBlind') : '' };
 }
@@ -661,8 +667,9 @@ function mpDrawLocation(width) {
 
 const mapOverviewOn = () => mpEl('mapShell').classList.contains('is-overview');
 const mpSvg = () => /** @type {SVGSVGElement|null} */ (document.querySelector('#mapOverview > svg'));
-// The text drawn, without the <title> inside it.
-const mpDrawnText = t => t.lastChild ? t.lastChild.textContent : '';
+// The text drawn, without the <title> inside it; a lamp in words.
+const mpDrawnText = t => t.getAttribute('data-text') || mpGlyphs(t);
+const mpGlyphs = t => t.lastChild ? t.lastChild.textContent : '';
 
 // The overview replayed on a canvas, as it looks on screen: colours and fonts
 // come from the page's own style. Null when nothing is drawn.
@@ -684,7 +691,7 @@ function mapOverviewCanvas() {
         if (e.tagName === 'text') {
             ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
             ctx.textAlign = st.textAnchor === 'end' ? 'right' : 'left';
-            ctx.fillText(mpDrawnText(e), num('x'), num('y'));
+            ctx.fillText(mpGlyphs(e), num('x'), num('y'));
             return;
         }
         const shape = new Path2D(e.tagName === 'path' ? e.getAttribute('d') : undefined);

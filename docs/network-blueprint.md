@@ -109,6 +109,27 @@ flag IT/OT boundary risks:
 | `ot_multi_mac_port` | Multiple MACs observed on a static OT access port |
 | `ot_wan_exposure` | OT asset exposed to WAN / untrusted zones |
 
+## State on the map
+
+The map of the locations reads two states, both from the ping monitor (Settings;
+the pings start from the SentinelNet server):
+
+- **Location**: the ping of its gateway, when the gateway is a device of the
+  organization's inventory. Nothing to configure.
+- **Line**: the ping of the link's «IP da controllare», an optional field: the
+  address at the other end of the line. For a VPN without it, or without an
+  answer to it, the state is that of the tunnels last read on the gateways.
+
+The address proves the line only if it is reachable **exclusively through it**:
+where a backup VPN leads to the same address, the ping answers with the line
+down. Use the far end of the point-to-point subnet, not a LAN address. An
+address can be on one link of an organization only.
+
+A state is «non misurato», never «giù», when: the monitor is off, or off for the
+tenant; there is no address or no gateway; an end of the line, or the gateway,
+is behind a bastion or an agent probe; two tenants use the same address. A
+checked address is not a device: it is not counted and raises no notification.
+
 ## Aggiorna dai gateway
 
 Live collection, per gateway: the full route table and, for FortiGates, the

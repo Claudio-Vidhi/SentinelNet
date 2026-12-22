@@ -10,6 +10,20 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-22
+
+### Added
+
+- Map: every location shows whether it is reachable, unreachable or not
+  measured, from the ping monitor on its gateway.
+- Network Blueprint: a link has an optional "IP to check", the address at the
+  other end of the line. The ping monitor checks it and the map shows the
+  state of MPLS, WAN and LAN lines too. Without it, with the monitor off,
+  behind a bastion or with an address two tenants use, the line stays "not
+  measured". Existing databases get the new column at the first start.
+- Network Blueprint: an existing link can be changed (operation
+  `update_link`, also for the assistant and MCP) without removing it.
+
 ## [0.75.0] - 2026-12-22
 
 ### Added

@@ -58,6 +58,19 @@ assert.deepEqual(app.stat('l:hq'), { n: 24, down: 1, unknown: 0 }, 'discovered d
 const org = app.overview();
 assert.match(org, /data-mp-go="l:hq"/);
 assert.match(org, /mp-wire is-down/, 'a VPN read as down is drawn as down');
+// The state of a location: the ping of its gateway, in a lamp with its words.
+assert.ok(!org.includes('mp-lamp'), 'a server that says nothing draws nothing');
+struct.locations[0].state = 'up'; struct.locations[1].state = 'unknown';
+struct.links.push({ id: 'm', a: 'hq', b: 's1', kind: 'mpls', state: 'up', at: null });
+app.place(struct, data, 'acme');
+const lamps = app.overview();
+assert.match(lamps, /mp-lamp is-up" data-text="mpReach_up"/);
+assert.match(lamps, /mp-lamp is-unknown" data-text="mpReach_unknown"/);
+assert.match(lamps, /bpKind_vpn ✕</);
+assert.match(lamps, /bpKind_mpls ●</);
+assert.match(lamps, /mpHintBlind/, 'something is not measured: the page says how to');
+struct.links.pop();
+app.place(struct, data, 'acme');
 
 // Location page: one block per area, plus the devices with no area.
 app.go('l:hq');

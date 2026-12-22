@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from routers.deps import (get_current_user, require_admin, require_operator, require_tab,
                           user_group_scope, assert_group_allowed)
 from security.security_manager import log_audit
-from services import area_manager, blueprint, location_manager
+from services import area_manager, blueprint, inventory_manager, location_manager
 
 router = APIRouter(tags=["Areas"])
 _TAB = [Depends(require_tab("tab-map-interactive"))]
@@ -76,15 +76,18 @@ def _call(fn, *args, **kw):
 @router.get("/api/map/structure", dependencies=_TAB)
 def map_structure(group: str = "all", current_user = Depends(get_current_user)):
     """Locations, areas and site links behind the map's pages. A link says
-    only its kind and state: gateways and routes stay in the Blueprint."""
+    only its kind and state, a location only its state: gateways, checked
+    addresses and routes stay in the Blueprint."""
     if group != "all":
         assert_group_allowed(current_user, group)
     scope = user_group_scope(current_user) if group == "all" else {group}
     locs = [l for l in location_manager.list_locations() if scope is None or l["org"] in scope]
-    links = []
+    links, sites, devices = [], {}, inventory_manager.get_all_devices()
     for org in sorted({l["org"] for l in locs}):
-        links += blueprint.link_states(org)
-    return {"locations": [{k: l[k] for k in ("id", "org", "name", "role")} for l in locs],
+        got = blueprint.map_states(org, devices)
+        links += got["links"]
+        sites.update(got["locations"])
+    return {"locations": [dict({k: l[k] for k in ("id", "org", "name", "role")}, **sites[l["id"]]) for l in locs],
             "areas": area_manager.list_areas({l["id"] for l in locs}), "links": links}
 
 
