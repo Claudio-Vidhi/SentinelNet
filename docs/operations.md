@@ -229,16 +229,28 @@ Device SSH sessions pin the host key on first use into `ssh_known_hosts`
 (§1) and refuse any different key afterwards — the same protection the
 bastion hops and the WS terminal already had. After a device is reimaged,
 restored from backup or replaced, its key legitimately changes and every
-backup/triage/collection run toward it fails with
-`Credenziali… chiave host SSH diversa` until a human decides.
+backup/triage/collection run toward it fails with `chiave SSH diversa` until a
+human decides. No credential is sent in the meantime.
 
-Fix, once the change is expected: stop SentinelNet, open
-`data/ssh_known_hosts`, delete the line starting with the device address
-(`[host]:port` form for non-standard ports), restart. The next connection
-re-pins the new key and audits it.
+Fix, once the change is expected: run the triage from the device's inventory
+row, compare the fingerprint, confirm. A replaced device also has a new serial
+number, which is confirmed the same way. Both confirmations are audited.
 
-Do **not** script this deletion: the refusal is also what a
+Do **not** script the confirmation: the refusal is also what a
 man-in-the-middle looks like, and the decision must stay human.
+
+### "Another organization's device is answering"
+
+Two organizations have a device on the same IP and the active VPN leads to the
+other one. Switch VPN and run it again. For such an IP each organization's key
+is kept in its own `ssh_known_hosts.org-<hash>` file and is confirmed once, from
+the inventory row, with the right VPN up. If a key was confirmed for the wrong
+organization, run the triage on **that** row with its own VPN up and confirm
+the right key.
+
+SNMP polling and FortiGate API calls outside the triage do not check who
+answers. Sites behind a bastion or an agent probe do not depend on the VPN of
+the central server: prefer them for customers with overlapping addresses.
 
 ---
 

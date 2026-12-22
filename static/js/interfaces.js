@@ -590,7 +590,7 @@
             // Remove declared suppression
             const remBtn = /** @type {HTMLElement|null} */ (target?.closest('[data-action="remove-declared-supp"]'));
             if (remBtn && remBtn.dataset.tenant && remBtn.dataset.ip) {
-                await apiFetch('/api/observability/interfaces/expected', {
+                const res = await apiFetch('/api/observability/interfaces/expected', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -600,6 +600,7 @@
                         suppressed: false
                     })
                 });
+                if (!res || !res.ok) await toastApiError(res);
                 await loadInterfacesTab();
                 return;
             }

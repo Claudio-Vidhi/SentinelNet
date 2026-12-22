@@ -556,7 +556,7 @@
 
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Audit in corso...`;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${escapeHtml(tr('auditRunning'))}`;
         }
 
         const saveRun = document.getElementById('auditSaveRun') ? document.getElementById('auditSaveRun').checked : false;

@@ -318,13 +318,13 @@ function dsFonts() {
     return dsFontsPromise;
 }
 
-async function openDeviceSummary(ip) {
+async function openDeviceSummary(ip, tenant) {
     try {
-        const res = await apiFetch('/api/config-analyzer/' + encodeURIComponent(ip));
+        const res = await apiFetch('/api/config-analyzer/' + encodeURIComponent(ip) + tenantQuery(tenant));
         if (!res || !res.ok) throw new Error(String(res ? res.status : 'network'));
         const dev = await res.json();
         // The backup does not say which hardware it came from; the inventory does.
-        dev.model = (globalDevices || []).find(d => d.IP === ip)?.Model || '';
+        dev.model = (globalDevices || []).find(d => d.IP === ip && (!tenant || d.Group === tenant))?.Model || '';
         const html = deviceSummaryHtml(dev, currentLang, await dsFonts());
         dsCurrent = { html, filename: 'summary-' + (dev.hostname || ip) };
         const frame = document.getElementById('devSummaryFrame');

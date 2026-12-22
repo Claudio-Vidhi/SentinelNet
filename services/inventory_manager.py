@@ -744,9 +744,9 @@ def normalize_vendor(raw_vendor: "str | None") -> str:
     v = (raw_vendor or "").lower().strip()
     return VENDOR_ALIASES.get(v, v)
 
-def get_all_vendors() -> dict:
-    """Returns {display_name: {driver: str|None}}"""
-    defaults = {
+def default_vendors() -> dict:
+    """Vendors the application ships with: {name: {driver}}."""
+    return {
         "cisco":            {"driver": "cisco_ios"},
         "cisco_ie":         {"driver": "cisco_ie"},
         "cisco_nxos":       {"driver": "cisco_nxos"},
@@ -766,6 +766,10 @@ def get_all_vendors() -> dict:
         "linux":            {"driver": "linux"},
         "windows":          {"driver": "windows"},
     }
+
+def get_all_vendors() -> dict:
+    """Returns {display_name: {driver: str|None}}"""
+    defaults = default_vendors()
     vendors_file = get_vendors_file()
     if not os.path.exists(vendors_file):
         safe_json_write(vendors_file, defaults)
@@ -1203,8 +1207,10 @@ def get_detected_versions():
         try:
             with open(VERSION_DATA_FILE, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            for info in data.values():
-                if isinstance(info, dict):
+            for entry in data.values():
+                if not isinstance(entry, dict):
+                    continue
+                for info in (entry, *(entry.get("by_tenant") or {}).values()):
                     if info.get('version'):
                         info['version'] = _clean_version(info['version'])
                     if not info.get('model'):
@@ -1218,13 +1224,52 @@ def get_detected_versions():
             return {}
     return {}
 
-def update_version_inventory(ip, vendor, version, status="online", model=None,
-                             serial=None):
+def detected_for(versions: dict, ip, tenant: Optional[str] = None) -> dict:
+    """The scan result of one device, out of get_detected_versions().
+
+    The file is keyed by IP, and two tenants may own the same one: each entry
+    holds the last result written for that IP plus one per tenant under
+    ``by_tenant``. Without a tenant (a neighbour, not a managed device) the
+    answer is the last result."""
+    entry = versions.get(ip)
+    if not isinstance(entry, dict):
+        return {}
+    by_tenant = entry.get("by_tenant")
+    if tenant and by_tenant:
+        return by_tenant.get(tenant) or {}
+    # Written before results were kept per tenant: nobody can say whose it is
+    # when the IP is shared, and "not scanned" is better than another device's
+    # firmware. The next ping or triage settles it.
+    if tenant and (get_device_by_ip(ip) or {}).get("collision"):
+        return {}
+    return {k: v for k, v in entry.items() if k != "by_tenant"}
+
+def scan_keys(devices) -> dict:
+    """(tenant, IP) -> key the UI uses for that device's scan result: the IP,
+    or "tenant|IP" for an IP that repeats among ``devices``."""
+    count: Dict[str, int] = {}
+    for d in devices:
+        count[d["IP"]] = count.get(d["IP"], 0) + 1
+    return {device_pair(d): d["IP"] if count[d["IP"]] == 1 else f"{d.get('Group') or ''}|{d['IP']}"
+            for d in devices}
+
+def move_detected(ip: str, old_tenant: str, new_tenant: str) -> None:
+    """Keep a device's scan result when it changes tenant."""
     with _io_lock:
         data = get_detected_versions()
-        entry = data.get(ip, {})
-        if not isinstance(entry, dict):
-            entry = {}
+        by_tenant = (data.get(ip) or {}).get("by_tenant") or {}
+        if old_tenant != new_tenant and old_tenant in by_tenant:
+            by_tenant[new_tenant] = by_tenant.pop(old_tenant)
+            safe_json_write(VERSION_DATA_FILE, data)
+
+def update_version_inventory(ip, vendor, version, status="online", model=None,
+                             serial=None, tenant=None):
+    with _io_lock:
+        data = get_detected_versions()
+        if not tenant:
+            tenant = (get_device_by_ip(ip) or {}).get("tenant")
+        by_tenant = (data.get(ip) or {}).get("by_tenant") or {}
+        entry = dict(detected_for(data, ip, tenant))
         # Quando la lettura e' avvenuta, non solo cosa ha detto: un CVE
         # calcolato su una versione letta tre settimane fa e uno calcolato su
         # una lettura di stamattina non si leggono uguali (correlazione CVE,
@@ -1240,7 +1285,11 @@ def update_version_inventory(ip, vendor, version, status="online", model=None,
         # the chassis is the same device, an unreachable one just says nothing.
         if serial:
             entry["serial"] = serial
-        data[ip] = entry
+        data[ip] = dict(entry)
+        if tenant:
+            by_tenant[tenant] = entry
+        if by_tenant:
+            data[ip]["by_tenant"] = by_tenant
         safe_json_write(VERSION_DATA_FILE, data)
 
 def update_device_hostname(ip: str, hostname: str, group: Optional[str] = None):
@@ -1263,15 +1312,19 @@ def update_device_hostname(ip: str, hostname: str, group: Optional[str] = None):
         if changed:
             write_devices(devices)
 
-def bulk_assign_profile(ips: list, profile: str):
+def bulk_assign_profile(ips: list, profile: str, tenant_of: Optional[Dict[str, str]] = None):
     """Assegna il valore Profile (es. 'identity:<id>' o 'default') a più
     dispositivi in un'unica scrittura di hosts.csv. Ritorna
-    (assigned, not_found): liste di IP."""
+    (assigned, not_found): liste di IP.
+
+    ``tenant_of`` (ip -> tenant) says whose device each IP means: two tenants
+    may share one."""
     wanted = set(ips)
     assigned, not_found = [], []
     with _io_lock:
         devices = get_all_devices()
-        by_ip = {d['IP']: d for d in devices}
+        by_ip = {d['IP']: d for d in devices
+                 if tenant_of is None or tenant_of.get(d['IP']) == d.get('Group')}
         for ip in wanted:
             d = by_ip.get(ip)
             if d is None:

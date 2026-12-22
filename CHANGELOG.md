@@ -10,6 +10,50 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Changed
+
+- The vendor registry moved from Organizations to Settings, as "Vendors and
+  drivers". A new vendor now picks the supported vendor it behaves like, and
+  editing the registry takes an administrator who sees every organization.
+
+### Fixed
+
+- Two organizations with a device on the same IP: deleting, renaming or moving
+  one could change or delete the other's, even for a user limited to one
+  organization. Assigning credentials in bulk had the same defect. A limited
+  user can also add an IP that another organization already has.
+- The same two devices also shared status, version, model and serial number, and
+  an action from an inventory row could reach the wrong one: bulk commands and
+  the CLI terminal could open the other organization's device, with its
+  credentials, a device behind a bastion was contacted directly, and the backup download could return the other's file. Ping,
+  triage, terminal, bulk commands, backups, project vault and configuration
+  analysis now act on the device of that row. Results saved before this version
+  cannot be told apart, so those devices show as not scanned until the next ping
+  or triage.
+- The same IP can lead to a different customer depending on the VPN that is up,
+  and with credentials valid on both a triage saved one customer's configuration
+  as the other's. Each organization's device now has its own SSH host key,
+  checked before any login: another organization's device is refused, a new or
+  changed key needs a confirmation from the inventory row. A serial number that
+  differs from the recorded one stops the backup until confirmed. A replaced
+  device no longer needs its line removed from `ssh_known_hosts` by hand: the
+  triage from its row asks to confirm the new key. For such an IP
+  a ping counts only if the key matches, and the ping monitor reports "not
+  measurable".
+- Creating an organization with the name of an existing one reset that
+  organization's display name and description. It is now refused.
+- Vendor registry: it accepted drivers that do not exist, its own example
+  included, and "Delete" on a predefined vendor did nothing.
+- Site agent: one device without usable credentials stopped the MAC collection
+  of the whole site, and a device without a driver was read as a Cisco.
+- ARP collection uses the right command for a vendor written as an alias, such
+  as `nexus`.
+- Switch provisioning showed "[undefined]" when the server refused the request;
+  it now shows the reason. Other actions that failed in silence report it too:
+  device delete, triage start, schedule on/off, organization SNMP, MAC
+  overrides, interface suppression, active AI profile, active FortiGate, sign
+  out everywhere.
+
 ## [0.73.3] - 2026-12-11
 
 ### Changed

@@ -87,7 +87,7 @@ def set_admin_state(device: dict, interface: str, up: bool) -> dict:
     down, up_cmds = _build(netmiko_type, interface)
     cmds = up_cmds if up else down
 
-    with ConnectHandler(**params) as conn:
+    with ConnectHandler(tenant=device.get("Group"), **params) as conn:
         try:
             conn.enable()
         except Exception:                      # noqa: BLE001 - non tutti hanno enable
@@ -114,7 +114,7 @@ def bounce(device: dict, interface: str, wait_s: float = 2.0) -> dict:
     down, up = _build(netmiko_type, interface)
 
     out: dict = {"interface": interface, "commands": {"down": down, "up": up}}
-    with ConnectHandler(**params) as conn:
+    with ConnectHandler(tenant=device.get("Group"), **params) as conn:
         try:
             conn.enable()
         except Exception:                      # noqa: BLE001 - non tutti hanno enable

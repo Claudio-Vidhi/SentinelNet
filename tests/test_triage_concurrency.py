@@ -21,7 +21,7 @@ class LoginsQueueInsteadOfBursting(unittest.TestCase):
     def test_no_more_than_the_slot_count_run_at_once(self):
         running, peak, lock = 0, 0, threading.Lock()
 
-        def fake_session(device):
+        def fake_session(device, accept_serial=""):
             nonlocal running, peak
             with lock:
                 running += 1

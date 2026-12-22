@@ -59,10 +59,13 @@ class DeviceSchema(BaseModel):
 
 class DeviceDelete(BaseModel):
     ip: str
+    # Identity is (tenant, IP); needed only when the caller sees the IP twice.
+    tenant: Optional[str] = None
 
 class DeviceRenameSchema(BaseModel):
     ip: str
     hostname: str
+    tenant: Optional[str] = None
 
 class CSVImportRequest(BaseModel):
     csv_data: str
@@ -74,10 +77,12 @@ class DeviceReassignSchema(BaseModel):
     ip: str
     new_group: str
     new_location: str
+    tenant: Optional[str] = None
 
 class DeviceProbeSchema(BaseModel):
     ip: str
     new_probe: str
+    tenant: Optional[str] = None
 
 class PromoteDeviceSchema(BaseModel):
     node_id: str
@@ -109,9 +114,21 @@ def get_devices_and_versions(current_user = Depends(get_current_user)):
     groups = inventory_manager.get_all_groups()
     if scope is not None:
         devices = [d for d in devices if d.get('Group') in scope]
-        allowed_ips = {d['IP'] for d in devices}
-        versions = {ip: v for ip, v in versions.items() if ip in allowed_ips}
         groups = {g: v for g, v in groups.items() if g in scope}
+    # What the browser gets: a plain result per IP, and one per device under
+    # "tenant|IP" where the visible inventory repeats the IP.
+    keys = inventory_manager.scan_keys(devices)
+    scans = {} if scope is not None else {
+        ip: inventory_manager.detected_for(versions, ip) for ip in versions}
+    for d in devices:
+        scan = inventory_manager.detected_for(versions, d["IP"], d.get("Group"))
+        key = keys[inventory_manager.device_pair(d)]
+        if scan:
+            scans[key] = scan
+        elif key != d["IP"]:
+            scans[key] = {"version": "Non Scansionato", "status": "unknown"}
+        else:
+            scans.pop(key, None)
     from security.snmp_defaults import tenants_with_default
     _snmp_default_tenants = tenants_with_default()
     # One store read for the whole fleet: the per-IP lookup re-reads every
@@ -156,13 +173,13 @@ def get_devices_and_versions(current_user = Depends(get_current_user)):
             (d.get("Group") or "") in _snmp_default_tenants
         dev_copy["snmp_enabled"] = (own or inherited) and not disabled
         dev_copy["snmp_inherited"] = inherited
-        v_info = versions.get(d["IP"], {})
+        v_info = scans.get(keys[inventory_manager.device_pair(d)], {})
         dev_copy["Version"] = d.get("Version") or v_info.get("version") or "Non Rilevata"
         dev_copy["Model"] = d.get("Model") or v_info.get("model") or "Non Rilevato"
         devices_enriched.append(dev_copy)
     return {
         "devices": devices_enriched,
-        "detected_versions": versions,
+        "detected_versions": scans,
         "groups": groups
     }
 
@@ -270,7 +287,7 @@ def assemble_device_export_rows(
     headers = [_EXPORT_COLUMNS[c][0] for c in selected]
     all_rows = []
     for d in devices:
-        scan = versions.get(d["IP"], {})
+        scan = inventory_manager.detected_for(versions, d["IP"], d.get("Group"))
         badge = badges.get(d["IP"])
         if want_redundancy is not None:
             if ((badge or {}).get("type") or "standalone") not in want_redundancy:
@@ -357,10 +374,6 @@ def add_device(device: DeviceSchema, current_user = Depends(require_operator)):
     # "auto" is a request to /api/verify-device, never a stored vendor.
     if device.vendor == 'auto':
         raise HTTPException(status_code=400, detail="Vendor da rilevare: usa Verifica connessione o sceglilo.")
-    # Impedisce di modificare un dispositivo esistente in una sede non consentita
-    existing = next((d for d in inventory_manager.get_all_devices() if d['IP'] == device.ip), None)
-    if existing:
-        assert_group_allowed(current_user, existing.get('Group', ''))
 
     probe_val = (device.probe or 'central').strip()
     all_probes = {s['id'] for s in probe_manager.list_probes()}
@@ -395,9 +408,10 @@ def verify_device(device: DeviceSchema, current_user = Depends(require_operator)
     """Login and hostname read with what the provisioning form holds, before
     anything is saved. Same probe as the subnet scan's verify step."""
     assert_group_allowed(current_user, device.group)
-    existing = next((d for d in inventory_manager.get_all_devices() if d['IP'] == device.ip), None)
-    if existing:
-        assert_group_allowed(current_user, existing.get('Group', ''))
+    # Only this tenant's own row: the stored password of another tenant's device
+    # on the same IP must not be the one tried here.
+    existing = next((d for d in inventory_manager.get_all_devices()
+                     if inventory_manager.device_pair(d) == (device.group, device.ip)), None)
     # The probe dials from this server: a device behind a site probe is not
     # reachable from here, and a failure would blame the credentials.
     if (device.probe or 'central').strip() != 'central':
@@ -412,7 +426,7 @@ def verify_device(device: DeviceSchema, current_user = Depends(require_operator)
     # add_or_update_device.
     keep = existing or {}
     target = {
-        'IP': device.ip, 'Vendor': device.vendor, 'Profile': device.profile,
+        'IP': device.ip, 'Group': device.group, 'Vendor': device.vendor, 'Profile': device.profile,
         'Username': device.username or keep.get('Username', ''),
         'Password': crypto_vault.encrypt_password(device.password)
                     if device.password or not existing else keep.get('Password', ''),
@@ -433,11 +447,23 @@ def verify_device(device: DeviceSchema, current_user = Depends(require_operator)
             "error": None if ok else res.get('message')}
 
 
+def _resolve_row(devices: list, current_user, ip: str, tenant: Optional[str]) -> dict:
+    """The row of `devices` the caller means. The permission check and the
+    write must land on the same (tenant, IP): checking one and then writing by
+    IP alone reached the other tenant's device."""
+    device = assert_device_allowed(current_user, ip, tenant)
+    if not device:
+        raise HTTPException(status_code=404, detail="Dispositivo non trovato in inventario.")
+    pair = inventory_manager.device_pair(device)
+    return next(d for d in devices if inventory_manager.device_pair(d) == pair)
+
+
 @router.post("/api/delete-device", dependencies=[Depends(require_tab("tab-devices"))])
 def delete_device(payload: DeviceDelete, current_user = Depends(require_operator)):
-    assert_device_allowed(current_user, payload.ip)
-    inventory_manager.delete_device(payload.ip)
-    log_audit(f"Dispositivo '{payload.ip}' eliminato dall'inventario dall'utente '{current_user.get('sub')}'.")
+    device = _resolve_row(inventory_manager.get_all_devices(), current_user, payload.ip, payload.tenant)
+    group = device.get("Group", "")
+    inventory_manager.delete_device(payload.ip, group)
+    log_audit(f"Dispositivo '{payload.ip}' (gruppo '{group}') eliminato dall'inventario dall'utente '{current_user.get('sub')}'.")
     return {"status": "success"}
 
 
@@ -502,11 +528,9 @@ def delete_devices(payload: DeviceBulkSchema, current_user = Depends(require_ope
 def rename_device(payload: DeviceRenameSchema, current_user = Depends(require_operator)):
     """Rinomina un dispositivo gestito impostandone manualmente l'hostname (il
     nome mostrato in inventario e sulla mappa). admin/operator, con scoping."""
-    assert_device_allowed(current_user, payload.ip)
-    if not next((d for d in inventory_manager.get_all_devices() if d['IP'] == payload.ip), None):
-        raise HTTPException(status_code=404, detail="Dispositivo non trovato in inventario.")
+    device = _resolve_row(inventory_manager.get_all_devices(), current_user, payload.ip, payload.tenant)
     hostname = payload.hostname.strip()
-    inventory_manager.update_device_hostname(payload.ip, hostname)
+    inventory_manager.update_device_hostname(payload.ip, hostname, device.get("Group", ""))
     log_audit(f"Dispositivo '{payload.ip}' rinominato in '{hostname or '(vuoto)'}' dall'utente '{current_user.get('sub')}'.")
     return {"status": "success"}
 
@@ -551,7 +575,8 @@ def promote_device(payload: PromoteDeviceSchema, current_user = Depends(require_
     loc_obj = location_manager.get_location(payload.location)
     if not loc_obj or loc_obj.get("org") != payload.group:
         raise HTTPException(status_code=400, detail=f"Sede '{payload.location}' inesistente o non appartenente al gruppo '{payload.group}'.")
-    existing = next((d for d in inventory_manager.get_all_devices() if d['IP'] == payload.ip), None)
+    existing = next((d for d in inventory_manager.get_all_devices()
+                     if inventory_manager.device_pair(d) == (payload.group, payload.ip)), None)
     if existing:
         raise HTTPException(status_code=400, detail=f"Dispositivo {payload.ip} già in inventario.")
     try:
@@ -581,10 +606,10 @@ def promote_device(payload: PromoteDeviceSchema, current_user = Depends(require_
         inventory_manager.set_device_meta(payload.ip, **meta)
     if payload.version:
         inventory_manager.update_version_inventory(
-            payload.ip, payload.vendor, payload.version, "discovered"
+            payload.ip, payload.vendor, payload.version, "discovered", tenant=payload.group
         )
     if payload.hostname:
-        inventory_manager.update_device_hostname(payload.ip, payload.hostname)
+        inventory_manager.update_device_hostname(payload.ip, payload.hostname, payload.group)
     log_audit(
         f"Dispositivo scoperto '{payload.node_id}' promosso a gestito "
         f"(IP {payload.ip}, vendor {payload.vendor}, sede {payload.group}) "
@@ -598,9 +623,8 @@ def reassign_device(payload: DeviceReassignSchema, current_user = Depends(requir
     devices = inventory_manager.get_all_devices()
     groups  = inventory_manager.get_all_groups()
 
-    target = next((d for d in devices if d['IP'] == payload.ip), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Dispositivo non trovato in inventario.")
+    # Scoping: la sede di origine e quella di destinazione devono essere consentite
+    target = _resolve_row(devices, current_user, payload.ip, payload.tenant)
     if payload.new_group not in groups:
         raise HTTPException(
             status_code=400,
@@ -613,8 +637,6 @@ def reassign_device(payload: DeviceReassignSchema, current_user = Depends(requir
     if not loc_obj or loc_obj.get("org") != payload.new_group:
         raise HTTPException(status_code=400, detail=f"Sede '{payload.new_location}' inesistente o non appartenente al gruppo '{payload.new_group}'.")
 
-    # Scoping: la sede di origine e quella di destinazione devono essere consentite
-    assert_group_allowed(current_user, target.get('Group', ''))
     assert_group_allowed(current_user, payload.new_group)
 
     old_group = target.get('Group', '')
@@ -624,6 +646,7 @@ def reassign_device(payload: DeviceReassignSchema, current_user = Depends(requir
         inventory_manager.write_devices(devices)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
+    inventory_manager.move_detected(payload.ip, old_group, payload.new_group)
 
     log_audit(
         f"Dispositivo '{payload.ip}' spostato dal gruppo '{old_group}' "
@@ -646,12 +669,9 @@ def reassign_device_probe(payload: DeviceProbeSchema, current_user = Depends(req
         raise HTTPException(status_code=400,
                             detail=f"Sonda '{payload.new_probe}' non esiste.")
     devices = inventory_manager.get_all_devices()
-    target = next((d for d in devices if d['IP'] == payload.ip), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Dispositivo non trovato in inventario.")
     # Il tenant resta il confine di scoping: chi non puo' gestire il tenant del
     # dispositivo non ne cambia nemmeno la sede.
-    assert_group_allowed(current_user, target.get('Group', ''))
+    target = _resolve_row(devices, current_user, payload.ip, payload.tenant)
 
     old_probe = target.get('Probe', 'central')
     target['Probe'] = payload.new_probe

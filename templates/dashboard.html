@@ -824,29 +824,6 @@
           </table>
         </div>
       </div>
-
-      <!-- Gestione Vendor -->
-      <section class="panel panel-flush">
-        <div class="panel-head">
-          <div>
-            <h3 data-i18n="titleVendorRegistry">Gestione Vendor</h3>
-            <p class="panel-head-desc" data-i18n="descVendorRegistry">Registro dei vendor supportati e dei relativi driver di connessione SSH.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-small requires-write" data-open-modal="addVendorModal" style="width:auto;"><i class="fa-solid fa-plus"></i> <span data-i18n="btnOpenAddVendor">Aggiungi vendor</span></button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th data-i18n="thVendorName">Nome</th>
-                <th data-i18n="thVendorDriver">Driver Netmiko</th>
-                <th data-i18n="thVendorActions">Azioni</th>
-              </tr>
-            </thead>
-            <tbody id="vendorTableBody"></tbody>
-          </table>
-        </div>
-      </section>
     </div>
 
     <div id="tab-blueprint" class="tab-content" role="tabpanel" tabindex="0">
@@ -3220,6 +3197,7 @@
           <button type="button" data-settings-jump="setSecTenantTelemetry"><span data-i18n="setNavTenantTelemetry">Telemetria per tenant</span></button>
           <span class="settings-nav-group" data-i18n="setNavSystem">Sistema</span>
           <button type="button" data-settings-jump="setSecApp"><span data-i18n="setNavApp">Applicazione</span></button>
+          <button type="button" data-settings-jump="setSecVendors"><span data-i18n="setNavVendors">Vendor e driver</span></button>
           <button type="button" data-settings-jump="aiSettingsPanel"><span data-i18n="setNavAi">Profili AI</span></button>
           <button type="button" data-settings-jump="cloudBackupPanel"><span data-i18n="setNavBackup">Copia offsite</span></button>
           <button type="button" data-settings-jump="setSecRestart"><span data-i18n="setNavRestart">Riavvio</span></button>
@@ -3506,6 +3484,30 @@
         </div>
         <div id="appAdvBody">
           <div class="set-loading"><i class="fa-solid fa-circle-notch fa-spin"></i></div>
+        </div>
+      </section>
+
+      <!-- Vendor registry: which driver speaks to a vendor name. Was in the
+           Organizations tab, with which it shares nothing. -->
+      <section class="panel requires-admin set-section panel-flush" id="setSecVendors">
+        <div class="panel-head">
+          <div>
+            <h3><span data-i18n="titleVendorRegistry">Vendor e driver</span></h3>
+            <p class="panel-head-desc" data-i18n="descVendorRegistry">Quale driver usa SentinelNet per parlare con ogni vendor. Serve aggiungerne uno solo se un apparato ha un marchio non in elenco ma una CLI uguale a una supportata.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-small" data-open-modal="addVendorModal" style="width:auto;"><i class="fa-solid fa-plus"></i> <span data-i18n="btnOpenAddVendor">Aggiungi vendor</span></button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="thVendorName">Nome</th>
+                <th data-i18n="thVendorDriver">Driver</th>
+                <th data-i18n="thVendorActions">Azioni</th>
+              </tr>
+            </thead>
+            <tbody id="vendorTableBody"></tbody>
+          </table>
         </div>
       </section>
 
@@ -6420,7 +6422,7 @@
     </div>
   </div>
 
-  <!-- Tenants tab: register a vendor driver. -->
+  <!-- Settings: register a vendor driver. -->
   <div class="modal-overlay" id="addVendorModal">
     <div class="modal" style="width: 480px; max-width: 95%;">
       <div class="modal-header">
@@ -6428,10 +6430,11 @@
         <button type="button" class="modal-close" data-close-modal="addVendorModal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="form-group">
-        <label for="newVendorName" data-i18n="lblVendorName">Nome Vendor</label><input id="newVendorName" type="text" placeholder="es. mikrotik" data-i18n-placeholder="placeholderVendorName" style="padding-left:12px;">
+        <label for="newVendorName" data-i18n="lblVendorName">Nome Vendor</label><input id="newVendorName" type="text" placeholder="es. acme" data-i18n-placeholder="placeholderVendorName" style="padding-left:12px;">
       </div>
       <div class="form-group">
-        <label for="newVendorDriver" data-i18n="lblVendorDriver">Driver Netmiko (opzionale)</label><input id="newVendorDriver" type="text" placeholder="es. mikrotik_routeros" data-i18n-placeholder="placeholderVendorDriver" style="padding-left:12px;">
+        <label for="newVendorDriver" data-i18n="lblVendorDriver">Si comporta come</label><select id="newVendorDriver"></select>
+        <p class="set-desc" data-i18n="descVendorDriver">Usa gli stessi comandi CLI del vendor scelto. Le funzioni legate a un vendor preciso, come le API FortiGate, restano solo su quello originale.</p>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" data-close-modal="addVendorModal" data-i18n="uiCancel">Annulla</button>

@@ -473,7 +473,7 @@ def collect_via_restconf(host, username, password, port=443, timeout=15):
 
 
 def collect_via_cli(host, username, password, secret="", device_type="cisco_ios",
-                    timeout=20, command=None, fmt=None):
+                    timeout=20, command=None, fmt=None, tenant=None):
     """CLI via Netmiko. Defaults to 'show mac address-table'; for non-ordinary
     cases an ad-hoc command can be passed (e.g. 'show bridge-domain') with the
     related parsing format (fmt in CLI_FORMATS)."""
@@ -492,7 +492,7 @@ def collect_via_cli(host, username, password, secret="", device_type="cisco_ios"
               'password': password, 'secret': secret or '', 'timeout': timeout,
               'auth_timeout': 10, 'banner_timeout': 10}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=tenant, **params) as conn:
             try:
                 conn.enable()
             except Exception:
@@ -654,7 +654,7 @@ def collect_if_macs_via_restconf(host, username, password, port=443, timeout=15)
 
 
 def collect_if_macs_via_cli(host, username, password, secret="", device_type="cisco_ios",
-                            timeout=20):
+                            timeout=20, tenant=None):
     """Own-interface MACs via Netmiko CLI ('show interfaces')."""
     try:
         from core.net_ssh import ConnectHandler
@@ -664,7 +664,7 @@ def collect_if_macs_via_cli(host, username, password, secret="", device_type="ci
               'password': password, 'secret': secret or '', 'timeout': timeout,
               'auth_timeout': 10, 'banner_timeout': 10}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=tenant, **params) as conn:
             try:
                 conn.enable()
             except Exception:
@@ -698,7 +698,7 @@ def _resolve_transport_plan(transports, netconf_port, restconf_port, device_type
 
 def collect_interface_macs(host, username, password, secret="", device_type="cisco_ios",
                            netconf_port=830, restconf_port=443, transport=None,
-                           transports=None) -> dict:
+                           transports=None, tenant=None) -> dict:
     """High-level collection of the switch's own interface MACs, with fallback
     NETCONF -> RESTCONF -> CLI (same structure as collect_mac_table).
     Returns {rows, method, error}; 'rows' is list[{interface, mac}] (raw MACs)."""
@@ -717,7 +717,7 @@ def collect_interface_macs(host, username, password, secret="", device_type="cis
         if rows is not None:
             method = "restconf"
     if rows is None and cli_enabled and want in (None, "cli"):
-        rows = collect_if_macs_via_cli(host, username, password, secret, device_type)
+        rows = collect_if_macs_via_cli(host, username, password, secret, device_type, tenant=tenant)
         if rows is not None:
             method = "cli"
     if rows is None:
@@ -730,7 +730,7 @@ def collect_interface_macs(host, username, password, secret="", device_type="cis
 def collect_mac_table(host, username, password, secret="", device_type="cisco_ios",
                       uplink_ports=None, netconf_port=830, restconf_port=443,
                       transport=None, cli_command=None, cli_format=None,
-                      transports=None) -> dict:
+                      transports=None, tenant=None) -> dict:
     """High-level collection with fallback NETCONF -> RESTCONF -> CLI.
 
     NETCONF and RESTCONF use the standardized models (OpenConfig FDB) in
@@ -759,7 +759,7 @@ def collect_mac_table(host, username, password, secret="", device_type="cisco_io
     if rows is None and cli_enabled and want in (None, "cli"):
         try:
             rows = collect_via_cli(host, username, password, secret, device_type,
-                                   command=cli_command, fmt=cli_format)
+                                   command=cli_command, fmt=cli_format, tenant=tenant)
         except Exception as e:
             return {"rows": [], "method": None,
                     "error": "MAC-table non ottenibile (CLI): %s" % e}
@@ -862,6 +862,15 @@ def collect_one(device: dict, transport=None) -> dict:
         # arp_collector.collect_from_device, l'errore si propaga.
         log.warning("MAC collection on %s: %s", ip, e)
         return {"device": device, "error": str(e), "if_macs": []}
+    # NETCONF and RESTCONF do not check who answers: on an IP that other tenants
+    # use too, make sure it is this device before sending its password.
+    try:
+        kind, cli_port = core_engine.get_cli_transport(device)
+        if kind == "ssh":
+            from core import net_ssh
+            net_ssh.host_key_scope(ip, cli_port, device.get("Group"))
+    except Exception as e:
+        return {"device": device, "error": str(e), "if_macs": []}
     # Ad-hoc command configured for this device (non-ordinary cases).
     ov = mac_history.get_override(ip) or {}
     dev_transports = inventory_manager.parse_transports(device)
@@ -869,7 +878,7 @@ def collect_one(device: dict, transport=None) -> dict:
         ip, username, password, secret, device_type=netmiko_type,
         uplink_ports=uplink_ports_from_backup(ip), transport=transport,
         cli_command=ov.get("command"), cli_format=ov.get("fmt"),
-        transports=dev_transports,
+        transports=dev_transports, tenant=device.get("Group"),
     )
     res["device"] = device
     # Also collect the MACs of the switch's own interfaces (infrastructure):
@@ -879,7 +888,7 @@ def collect_one(device: dict, transport=None) -> dict:
         try:
             ifres = collect_interface_macs(
                 ip, username, password, secret, device_type=netmiko_type,
-                transport=transport, transports=dev_transports,
+                transport=transport, transports=dev_transports, tenant=device.get("Group"),
             )
             res["if_macs"] = ifres.get("rows") or []
         except Exception:

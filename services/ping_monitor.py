@@ -87,16 +87,21 @@ def _run_cycle() -> None:
     # Map IP -> Probe so a bastion-probe device can be excluded from ICMP without
     # losing its identity (a plain set of IPs would drop the Probe column).
     ip_probe = {}
+    direct_tenants: dict = {}   # ip -> tenants whose device is reached from here
     ip_ports = {}   # ip -> declared service ports (union if the IP repeats across tenants)
     for d in devices:
         if inventory_manager.is_manual(d):
             continue  # never reachable by design: a ping would only paint it red
         tenant = d.get("Group") or d.get("tenant") or ""
+        if probe_manager.has_direct_path(d.get("Probe") or "central"):
+            direct_tenants.setdefault((d.get("IP") or "").strip(), set()).add(tenant)
         if not is_telemetry_enabled(tenant, "ping"):
             continue
         ip = (d.get("IP") or "").strip()
         if ip:
-            ip_probe[ip] = d.get("Probe") or "central"
+            # Shared by two tenants: measurable if either is reached from here.
+            if ip not in ip_probe or not probe_manager.has_direct_path(ip_probe[ip]):
+                ip_probe[ip] = d.get("Probe") or "central"
             ip_ports.setdefault(ip, set()).update(inventory_manager.service_ports(d))
     if not ip_probe:
         with _lock:
@@ -107,8 +112,11 @@ def _run_cycle() -> None:
     # A jump site is reachable over SSH only: ICMP cannot cross the bastion
     # tunnel, so these devices are never pinged and are reported "unknown"
     # rather than a false "down".
+    # Same for an IP that two tenants reach directly: which of the two answers
+    # depends on the VPN that is up, and a ping cannot tell.
     pingable_ips = sorted(ip for ip, probe in ip_probe.items()
-                          if probe_manager.has_direct_path(probe))
+                          if probe_manager.has_direct_path(probe)
+                          and len(direct_tenants.get(ip, ())) < 2)
     unknown_ips = sorted(ip for ip in ip_probe if ip not in pingable_ips)
 
     results = {}

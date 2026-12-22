@@ -71,14 +71,13 @@ def config_analyzer_all(group: str = "all", current_user = Depends(get_current_u
     return config_analyzer.analyze_all(group_filter=group, allowed_groups=scope)
 
 @router.get("/api/config-analyzer/{ip}", dependencies=[Depends(require_tab("tab-config", "tab-endpoint", "tab-map", "tab-map-interactive"))])
-def config_analyzer_device(ip: str, current_user = Depends(get_current_user)):
+def config_analyzer_device(ip: str, tenant: str = "", current_user = Depends(get_current_user)):
     scope = user_group_scope(current_user)
-    device = next((d for d in inventory_manager.get_all_devices() if d.get('IP') == ip), None)
+    device = assert_device_allowed(current_user, ip, tenant or None)
     # An IP absent from inventory is out of scope, not unscoped: analyze_device()
     # reads the freshest backup off disk regardless of inventory, and backups
     # outlive the device row. Same answer download_backup already gives.
-    if scope is not None and (device is None
-                              or device.get('Group', '') not in scope):
+    if scope is not None and device is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Dispositivo non consentito per il tuo profilo.")
@@ -86,7 +85,7 @@ def config_analyzer_device(ip: str, current_user = Depends(get_current_user)):
     # backup si cerca per solo IP in tutto l'albero e due clienti con lo
     # stesso indirizzo si leggerebbero la configurazione a vicenda.
     result = config_analyzer.analyze_device(
-        ip, device.get('Group') if device else None)
+        ip, device.get('Group') if device else (tenant or None))
     if result is None:
         raise HTTPException(status_code=404, detail=f"Nessun backup trovato per {ip}.")
     return result

@@ -5,6 +5,7 @@
 parametri e risposte identici al monolite."""
 
 import json
+import re
 import time
 from typing import Optional
 
@@ -36,7 +37,7 @@ class GroupRenameSchema(BaseModel):
 
 class VendorSchema(BaseModel):
     name: str
-    driver: Optional[str] = None
+    driver: str
 
 class VendorDeleteSchema(BaseModel):
     name: str
@@ -77,9 +78,13 @@ def list_groups(current_user = Depends(get_current_user)):
 # Open to scoped users on purpose: creating a tenant touches no other tenant's data (rename/delete are guarded).
 @router.post("/api/groups", dependencies=[Depends(require_tab("tab-groups", "tab-provisioning"))])
 def create_group(group: GroupSchema, current_user = Depends(require_operator)):
-    name = group.name
+    name = group.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Il nome del gruppo è obbligatorio.")
+    # Creating over an existing key reset its display name and description, and
+    # the key may be another tenant's: this route is open to scoped users.
+    if inventory_manager.resolve_group(name) is not None:
+        raise HTTPException(status_code=409, detail=f"Esiste già un gruppo '{name}'.")
     groups = inventory_manager.get_all_groups()
     groups[name] = {"description": group.description}
     inventory_manager.save_groups(groups)
@@ -141,24 +146,51 @@ def remove_group(payload: GroupDeleteSchema, current_user = Depends(require_unsc
 
 @router.get("/api/vendors")
 def list_vendors(current_user = Depends(get_current_user)):
-    return inventory_manager.get_all_vendors()
+    # Marked for the UI: `builtin` ships with the application, `overridden` is
+    # a builtin whose stored driver differs.
+    defaults = inventory_manager.default_vendors()
+    return {name: {**meta, "builtin": name in defaults,
+                   "overridden": name in defaults and meta != defaults[name]}
+            for name, meta in inventory_manager.get_all_vendors().items()}
 
-@router.post("/api/vendors", dependencies=[Depends(require_tab("tab-groups"))])
-def create_vendor(v: VendorSchema, current_user = Depends(require_operator)):
+# The registry is global, so it takes an admin who sees every tenant.
+@router.post("/api/vendors", dependencies=[Depends(require_tab("tab-settings"))])
+def create_vendor(v: VendorSchema, current_user = Depends(require_unscoped_admin)):
+    from drivers.registry import DRIVER_REGISTRY
+    name = v.name.lower().strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", name):
+        raise HTTPException(status_code=400, detail="Nome vendor non valido: usare lettere, cifre, '-' e '_'.")
+    # An alias is translated before every lookup: an entry under it is never read.
+    known = inventory_manager.normalize_vendor(name)
+    if name == "auto" or known in inventory_manager.default_vendors():
+        raise HTTPException(status_code=400, detail=f"'{name}' è già riconosciuto dall'applicazione.")
+    if v.driver not in DRIVER_REGISTRY:
+        raise HTTPException(status_code=400, detail=f"Driver '{v.driver}' inesistente.")
     vendors = inventory_manager.get_all_vendors()
-    vendors[v.name.lower().strip()] = {"driver": v.driver}
+    vendors[name] = {"driver": v.driver}
     inventory_manager.save_vendors(vendors)
-    log_audit(f"Vendor '{v.name}' aggiunto/aggiornato da '{current_user.get('sub')}'.")
+    log_audit(f"Vendor '{name}' (driver '{v.driver}') aggiunto/aggiornato da '{current_user.get('sub')}'.")
     return {"status": "success"}
 
-@router.post("/api/vendors/delete", dependencies=[Depends(require_tab("tab-groups"))])
-def delete_vendor(v: VendorDeleteSchema, current_user = Depends(require_operator)):
+@router.post("/api/vendors/delete", dependencies=[Depends(require_tab("tab-settings"))])
+def delete_vendor(v: VendorDeleteSchema, current_user = Depends(require_unscoped_admin)):
+    # Removes a custom vendor, or puts an overridden builtin back to its driver.
+    name = v.name.lower().strip()
     vendors = inventory_manager.get_all_vendors()
-    if v.name.lower() in ("cisco", "hpe"):
+    if name not in vendors:
+        raise HTTPException(status_code=404, detail="Vendor non trovato.")
+    default = inventory_manager.default_vendors().get(name)
+    if vendors[name] == default:
         raise HTTPException(status_code=400, detail="Vendor di sistema non eliminabile.")
-    vendors.pop(v.name.lower().strip(), None)
+    if default is None:
+        devices = inventory_manager.get_all_devices() + inventory_manager.get_decommissioned_devices()
+        used = sum(1 for d in devices if (d.get("Vendor") or "").lower().strip() == name)
+        if used:
+            raise HTTPException(status_code=409, detail=(
+                f"Vendor usato da {used} apparati: cambia il loro vendor prima di eliminarlo."))
+    vendors.pop(name)
     inventory_manager.save_vendors(vendors)
-    log_audit(f"Vendor '{v.name}' eliminato da '{current_user.get('sub')}'.")
+    log_audit(f"Vendor '{name}' {'eliminato' if default is None else 'ripristinato'} da '{current_user.get('sub')}'.")
     return {"status": "success"}
 
 def _name_twins(nodes: list) -> dict:
@@ -448,9 +480,8 @@ def assemble_classification_rows(
 
     for node in nodes:
         node_ip = str(node.get("display_ip") or node.get("reported_ip") or "")
-        scan = (versions.get(node["id"])
-                or (versions.get(node_ip) if node_ip else None)
-                or {})
+        scan = (inventory_manager.detected_for(versions, node["id"], node.get("group"))
+                or inventory_manager.detected_for(versions, node_ip, node.get("group")))
         entry = (ap_store.lookup_in(ap_entries, node.get("label") or node.get("id") or "", node.get("group"), ip=node_ip)
                  or ap_store.lookup_in(ap_entries, node.get("label") or node.get("id") or "", node.get("group")))
         row_node = dict(node)

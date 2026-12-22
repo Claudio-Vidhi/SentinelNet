@@ -115,7 +115,7 @@ class TestRouterParity(unittest.TestCase):
         self.assertEqual(missing, [], f"endpoint spariti dal refactor: {missing}")
 
     # Percorsi NUOVI legittimi (funzionalità aggiunte dopo lo snapshot golden).
-    ALLOWED_NEW_PREFIXES = ("/api/observability", "/api/settings/app", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/flow-siem", "/api/arp", "/api/ai", "/api/provisioner", "/api/mcp", "/api/probes", "/api/mac/settings/sequential", "/api/command-jobs", "/api/agent", "/api/fortigate/{ip}/firewall", "/api/fortigate/targets", "/api/identities", "/api/config-analyzer/convert", "/api/config-analyzer/summary/pdf", "/api/redundancy", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/diagnose", "/api/fortigate/{ip}/system", "/api/fortigate/{ip}/vpn", "/api/fortigate/{ip}/sdwan", "/api/endpoints", "/api/settings/snmp-defaults", "/api/settings/ping-monitor", "/api/ping-monitor", "/api/settings/ui-variant", "/api/mac/port-control", "/api/wlc", "/api/scan-verify", "/api/verify-device", "/api/version", "/api/reassign-device-probe", "/api/policy-test", "/api/export/devices/columns", "/api/export/devices/preview", "/api/import-csv/preview", "/api/drift", "/api/locations", "/api/blueprint",
+    ALLOWED_NEW_PREFIXES = ("/api/triage/{ip}/confirm-host-key", "/api/observability", "/api/settings/app", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/flow-siem", "/api/arp", "/api/ai", "/api/provisioner", "/api/mcp", "/api/probes", "/api/mac/settings/sequential", "/api/command-jobs", "/api/agent", "/api/fortigate/{ip}/firewall", "/api/fortigate/targets", "/api/identities", "/api/config-analyzer/convert", "/api/config-analyzer/summary/pdf", "/api/redundancy", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/diagnose", "/api/fortigate/{ip}/system", "/api/fortigate/{ip}/vpn", "/api/fortigate/{ip}/sdwan", "/api/endpoints", "/api/settings/snmp-defaults", "/api/settings/ping-monitor", "/api/ping-monitor", "/api/settings/ui-variant", "/api/mac/port-control", "/api/wlc", "/api/scan-verify", "/api/verify-device", "/api/version", "/api/reassign-device-probe", "/api/policy-test", "/api/export/devices/columns", "/api/export/devices/preview", "/api/import-csv/preview", "/api/drift", "/api/locations", "/api/blueprint",
                           # Network status report for auditors (spec 2026-11-13).
                           "/api/reports",
                           # Classification export (serial + neighbour columns), shipped in 0.12.0.
@@ -201,6 +201,12 @@ class TestRouterParity(unittest.TestCase):
     # Operazioni la cui DESCRIZIONE è cambiata per estensioni volute, a
     # parametri e risposta invariati per i client esistenti.
     ALLOWED_CHANGED_OPERATIONS = (
+        # Optional 'tenant' query param: which device, when two tenants share
+        # the IP. Additive.
+        ("get", "/api/ping/{ip}"),
+        ("post", "/api/triage/{ip}"),
+        ("get", "/api/download-backup/{ip_or_filename}"),
+        ("get", "/api/config-analyzer/{ip}"),
         # S1: il logout revoca il token, non solo il cookie. Cambia SOLO la
         # descrizione (la docstring che lo dice), e va detta a chi chiama la
         # rotta da un client programmatico: il Bearer smette di valere.
@@ -292,7 +298,7 @@ class TestFullParity(unittest.TestCase):
     # NEW_PREFIXES filtra entrambi i lati del confronto, quindi copre anche
     # i percorsi RIMOSSI: /api/settings/fortigate-preview era il flag della
     # tab FortiGate in anteprima, sparito quando la tab è diventata normale.
-    NEW_PREFIXES = ("/api/mac/settings/sequential", "/api/config-analyzer/summary/pdf", "/api/mcp/authorize", "/api/mcp/token", "/api/mcp/session", "/api/mcp/grants", "/api/mcp/my-grants", "/api/redundancy", "/api/agent/syslog", "/api/observability/protocol-distribution", "/api/probes/{probe_id}/agent", "/api/probes/test-bastion", "/api/reassign-device-probe", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/settings/fortigate-preview", "/api/flow-siem", "/api/wlc/{ip}/diagnose-client", "/api/ws-token", "/api/wlc/{ip}/wlan-summary", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/observability/events", "/api/ai/conversations", "/api/diagnose", "/api/agent/arp", "/api/locations", "/api/blueprint",
+    NEW_PREFIXES = ("/api/triage/{ip}/confirm-host-key", "/api/mac/settings/sequential", "/api/config-analyzer/summary/pdf", "/api/mcp/authorize", "/api/mcp/token", "/api/mcp/session", "/api/mcp/grants", "/api/mcp/my-grants", "/api/redundancy", "/api/agent/syslog", "/api/observability/protocol-distribution", "/api/probes/{probe_id}/agent", "/api/probes/test-bastion", "/api/reassign-device-probe", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/settings/fortigate-preview", "/api/flow-siem", "/api/wlc/{ip}/diagnose-client", "/api/ws-token", "/api/wlc/{ip}/wlan-summary", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/observability/events", "/api/ai/conversations", "/api/diagnose", "/api/agent/arp", "/api/locations", "/api/blueprint",
                     "/api/routes", "/api/firewall-traffic",
                     # Network status report for auditors (spec 2026-11-13).
                     "/api/reports",
@@ -384,7 +390,7 @@ class TestFullParity(unittest.TestCase):
                     "/api/demo/")
     # Come NEW_PREFIXES, filtra entrambi i lati: copre anche FortigatePreviewSchema,
     # rimosso insieme al flag di preview /api/settings/fortigate-preview.
-    NEW_SCHEMAS = ("DeviceProbeSchema", "GroupWrite", "MemberWrite", "AgentSyslogBatchSchema", "AgentSyslogItemSchema", "AgentConfigUpdateSchema", "AgentInventorySaveSchema", "AlertSuppressSchema", "VisioExportSchema", "FlowControlSchema", "AgentMacSchema", "AgentItemSchema", "AgentMacItemSchema", "NetSecAuditSchema", "ReportPdfSchema", "CreateEngagementRequest", "UpdateEngagementMetadataRequest", "UpdateItemAssessmentRequest", "AddEvidenceRequest", "TemplateItemRequest", "AiConversationSchema", "AiConversationUpdateSchema", "ClientDiagnosisSchema", "AgentArpSchema", "AgentArpCollection", "AgentBackupSchema", "AgentStatusItemSchema", "AgentStatusSchema", "FortigatePreviewSchema",
+    NEW_SCHEMAS = ("HostKeyConfirmRequest", "DeviceProbeSchema", "GroupWrite", "MemberWrite", "AgentSyslogBatchSchema", "AgentSyslogItemSchema", "AgentConfigUpdateSchema", "AgentInventorySaveSchema", "AlertSuppressSchema", "VisioExportSchema", "FlowControlSchema", "AgentMacSchema", "AgentItemSchema", "AgentMacItemSchema", "NetSecAuditSchema", "ReportPdfSchema", "CreateEngagementRequest", "UpdateEngagementMetadataRequest", "UpdateItemAssessmentRequest", "AddEvidenceRequest", "TemplateItemRequest", "AiConversationSchema", "AiConversationUpdateSchema", "ClientDiagnosisSchema", "AgentArpSchema", "AgentArpCollection", "AgentBackupSchema", "AgentStatusItemSchema", "AgentStatusSchema", "FortigatePreviewSchema",
                     # Schemi delle notifiche email (regole admin e preferenze).
                     "UserPrefsSchema", "RuleSchema",
                     # Sidebar favorites (/api/profile/favorites).
@@ -497,6 +503,12 @@ class TestFullParity(unittest.TestCase):
                     # Network status report phase B (routes under /api/reports/network-status).
                     "StatusSnapshotSchema")
     ALLOWED_CHANGED_OPERATIONS = (
+        # Optional 'tenant' query param: which device, when two tenants share
+        # the IP. Additive.
+        ("get", "/api/ping/{ip}"),
+        ("post", "/api/triage/{ip}"),
+        ("get", "/api/download-backup/{ip_or_filename}"),
+        ("get", "/api/config-analyzer/{ip}"),
         # S1: il logout revoca il token, non solo il cookie. Cambia SOLO la
         # descrizione (la docstring che lo dice), e va detta a chi chiama la
         # rotta da un client programmatico: il Bearer smette di valere.
@@ -589,6 +601,11 @@ class TestFullParity(unittest.TestCase):
                                # client che lo omette crea l'utente come prima.
                                "UserCreateSchema",
                                "VendorSchema",
+                               # Optional 'tenant': which device, when two
+                               # tenants share the IP. Additive.
+                               "DeviceDelete", "DeviceRenameSchema",
+                               # Optional 'devices' ({ip, tenant}) next to 'ips'.
+                               "BulkCommandRequest",
                                # 'command' gained pattern (one line) and maxLength:
                                # a newline smuggled extra CLI lines past the
                                # blacklist (security review 2026-10-12, M1).

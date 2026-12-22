@@ -1649,6 +1649,8 @@ async function activateFgtMgrTarget(ip) {
         showToast(L.msgFgtTargetActivated || 'Target FortiGate attivo aggiornato.', 'success');
         await loadFgtTargets();
         renderFgtMgrTable();
+    } else {
+        await toastApiError(res);
     }
 }
 

@@ -168,6 +168,21 @@ class DeviceHostKeyError(Exception):
     """
 
 
+class DeviceIdentityError(DeviceHostKeyError):
+    """The device answering on this IP is not known to be the tenant's own.
+
+    Two customers may use the same private IP, and which one answers depends
+    on the VPN that is up. Raised BEFORE any credential is sent.
+    code: 'host_key_other' (another tenant's device), 'host_key_new' (first
+    contact) or 'host_key_changed'; the last two can be confirmed by the
+    operator with confirm_device_key().
+    """
+    def __init__(self, message: str, code: str, fingerprint: str = ""):
+        super().__init__(message)
+        self.code = code
+        self.fingerprint = fingerprint
+
+
 def is_auth_failure(error) -> bool:
     """A refused login (netmiko/paramiko), not a dead host or a timeout on
     the TCP connect. A TACACS/RADIUS server hit by a burst of parallel logins
@@ -239,6 +254,10 @@ def _pin_host_key(host: str, port: int, key, scope: "str | None" = None) -> None
     path = _known_hosts_path(scope)
     with _pin_lock:
         keys = paramiko.HostKeys(path)
+        # A replaced device may come with another key type: add() alone would
+        # leave the old key valid next to the new one.
+        if _host_key_id(host, port) in list(keys):
+            del keys[_host_key_id(host, port)]
         keys.add(_host_key_id(host, port), key.get_name(), key)
         tmp = f"{path}.tmp"
         keys.save(tmp)
@@ -405,6 +424,117 @@ def pin_confirmed(host: str, port: int, fp: str) -> bool:
     return True
 
 
+def _tenant_scope(tenant: str) -> str:
+    # Hashed: _known_hosts_path flattens punctuation, and two tenant names
+    # that differ only there must not share a file.
+    return "org-" + hashlib.sha256(tenant.encode()).hexdigest()[:16]
+
+
+def other_tenants(host: str, tenant: "str | None") -> list:
+    """The other tenants with a device on this IP."""
+    from services import inventory_manager
+    entry = inventory_manager.get_device_by_ip(host)
+    if not tenant or not entry or entry.get("tenant") == tenant:
+        return []  # one owner, and it is this tenant: no need to read the rows
+    return sorted({d.get("Group") or "" for d in inventory_manager.get_all_devices()
+                   if d.get("IP") == host} - {tenant, ""})
+
+
+def _scan_host_key(host: str, port: int, probe: "dict | None" = None):
+    """The key the host presents now. Key exchange only: nothing is logged in."""
+    def scan(extra):
+        sock: Any = (jump_channel(probe, host, port) if probe
+                     else socket.create_connection((host, port), timeout=CONNECT_TIMEOUT))
+        tr = None
+        try:
+            tr = paramiko.Transport(sock, **_disabled_kw(extra))
+            tr.banner_timeout = BANNER_TIMEOUT
+            tr.start_client(timeout=BANNER_TIMEOUT)
+            return tr.get_remote_server_key()
+        finally:
+            if tr is not None:
+                tr.close()
+            sock.close()
+    return ssh_legacy.with_fallback(scan, host)
+
+
+# (host, port, tenant) -> (key, when, known_hosts scope): the keys refused to a
+# device, waiting for the operator to confirm them. Same limits as _probed_keys.
+_refused_keys: "dict[tuple, tuple]" = {}
+
+
+def _changed_key(host: str, port: int, tenant: str, key, scope: "str | None") -> DeviceIdentityError:
+    _refused_keys[(host, port, tenant)] = (key, time.time(), scope)
+    fp = fingerprint(key)
+    return DeviceIdentityError(
+        f"Il dispositivo che risponde su {host} non e' quello registrato per '{tenant}' "
+        f"(chiave SSH diversa: {fp}). VPN sbagliata o dispositivo sostituito. "
+        "Nessuna credenziale inviata.", "host_key_changed", fp)
+
+
+def host_key_scope(host: str, port: int, tenant: "str | None" = None):
+    """(bastion or None, known_hosts scope) to use for this device.
+
+    On an IP that other tenants use too and that is dialled directly, checks
+    first whose device answers and raises DeviceIdentityError unless it is
+    this tenant's. Such an IP costs one more key exchange per session.
+    """
+    probe = bastion_probe_for(host, tenant=tenant)
+    if probe:
+        # Host keys of devices behind a bastion are pinned in that bastion's own
+        # file: private IPs are only unique within their site.
+        return probe, _host_key_id(probe.get("jump_host") or "", int(probe.get("jump_port") or 22))
+    others = other_tenants(host, tenant)
+    if not tenant or not others:
+        return None, None
+    scope = _tenant_scope(tenant)
+    key = _scan_host_key(host, port)
+    # Before our own pin: a key confirmed by mistake for two tenants proves nothing.
+    if any(_pinned_host_key(host, port, _tenant_scope(t)) == key for t in others):
+        raise DeviceIdentityError(
+            f"Su {host} sta rispondendo il dispositivo di un'altra organizzazione con lo "
+            f"stesso IP, non quello di '{tenant}'. Controlla la VPN attiva. "
+            "Nessuna credenziale inviata.", "host_key_other")
+    pinned = _pinned_host_key(host, port, scope)
+    if pinned == key:
+        return None, scope
+    fp = fingerprint(key)
+    if pinned is not None:
+        raise _changed_key(host, port, tenant, key, scope)
+    _refused_keys[(host, port, tenant)] = (key, time.time(), scope)
+    # Pinned while the IP had one owner: which one was never written down.
+    seen = " Questa chiave era gia' nota per l'IP prima che fosse condiviso." \
+        if _pinned_host_key(host, port) == key else ""
+    raise DeviceIdentityError(
+        f"L'IP {host} e' usato da piu' organizzazioni: prima di collegarsi va confermato che "
+        f"risponde il dispositivo di '{tenant}' (chiave SSH {fp}).{seen} Avvia il triage dalla sua "
+        "riga in inventario per confermarlo. Nessuna credenziale inviata.", "host_key_new", fp)
+
+
+def confirm_device_key(host: str, tenant: str, fp: str) -> bool:
+    """Pin for this tenant the key host_key_scope() refused, if fp is its
+    fingerprint. Never one it did not see."""
+    for (seen_host, port, owner), (key, when, scope) in list(_refused_keys.items()):
+        if (seen_host, owner) == (host, tenant) and fingerprint(key) == fp \
+                and time.time() - when <= PROBE_TTL:
+            _pin_host_key(host, port, key, scope)
+            _refused_keys.pop((host, port, tenant), None)
+            return True
+    return False
+
+
+def _remember_owner(host: str, port: int, tenant: "str | None") -> None:
+    """Copy the pin of a device alone on its IP to its tenant's file, so that
+    its owner is known the day another tenant gets the same IP."""
+    key = _pinned_host_key(host, port) if tenant else None
+    if not tenant or key is None or _pinned_host_key(host, port, _tenant_scope(tenant)) == key:
+        return
+    try:
+        _pin_host_key(host, port, key, _tenant_scope(tenant))
+    except Exception as e:
+        logger.warning("Proprietario della chiave di %s non registrato: %s", host, e)
+
+
 def _netmiko_connect(**params):
     """Call netmiko.ConnectHandler at runtime to support test patching.
 
@@ -431,11 +561,22 @@ def _device_ssh_params(params: dict, scope: "str | None" = None) -> dict:
     return params
 
 
-def _raise_if_host_key_error(exc: Exception, host: str, port: int) -> None:
+def _raise_if_host_key_error(exc: Exception, host: str, port: int,
+                             tenant: "str | None" = None, scope: "str | None" = None,
+                             probe: "dict | None" = None) -> None:
     """Translate a host-key mismatch (plain or vendor-wrapped) into the
-    typed error an operator can act on."""
+    typed error an operator can act on: confirming the new key from the
+    inventory row, when we know whose device it is."""
     if isinstance(exc, paramiko.BadHostKeyException) or \
             "host key" in str(exc).lower():
+        if tenant:
+            try:
+                key = _scan_host_key(host, port, probe)
+            except Exception as e:
+                logger.info("Nuova chiave di %s non leggibile: %s", host, e)
+            else:
+                if key != _pinned_host_key(host, port, scope):
+                    raise _changed_key(host, port, tenant, key, scope) from exc
         raise DeviceHostKeyError(
             f"Il dispositivo {_host_key_id(host, port)} presenta una chiave "
             f"host SSH diversa da quella registrata in ssh_known_hosts. Se il "
@@ -496,6 +637,9 @@ def ConnectHandler(probe_id: "str | None" = None, tenant: "str | None" = None, *
     inventory yet (day-0 provisioning): the default path is still the
     inventory lookup, and probe_id is only consulted when that finds nothing.
 
+    tenant says whose device it is: with an IP two tenants share, the lookup by
+    IP alone finds neither and dials direct, which may be the other's device.
+
     The whole dial is one ssh.connect span: handshake, authentication and
     netmiko's prompt discovery, which is where a slow device spends its time.
     A failure is recorded on the span with its exception type.
@@ -509,7 +653,13 @@ def ConnectHandler(probe_id: "str | None" = None, tenant: "str | None" = None, *
 
 def _connect(probe_id: "str | None", tenant: "str | None", **params):
     host = params.get("host") or params.get("ip")
-    probe = bastion_probe_for(host, tenant=tenant) if host else None
+    port = int(params.get("port") or 22)
+    if not host:
+        probe, scope = None, None
+    elif str(params.get("device_type") or "").endswith("_telnet"):
+        probe, scope = bastion_probe_for(host, tenant=tenant), None  # no host key to check
+    else:
+        probe, scope = host_key_scope(host, port, tenant)
     if probe is None and probe_id:
         from services import probe_manager
         candidate = probe_manager.get_probe(probe_id)
@@ -517,11 +667,7 @@ def _connect(probe_id: "str | None", tenant: "str | None", **params):
     if probe:
         trace.get_current_span().set_attribute("sentinelnet.bastion_probe",
                                                str(probe.get("id") or ""))
-    port = int(params.get("port") or 22)
-    # Host keys of devices behind a bastion are pinned in that bastion's own
-    # file: private IPs are only unique within their site.
-    scope = (_host_key_id(probe.get("jump_host") or "", int(probe.get("jump_port") or 22))
-             if probe else None)
+        scope = _host_key_id(probe.get("jump_host") or "", int(probe.get("jump_port") or 22))
     if host:
         params = _device_ssh_params(params, scope)
     caller_disabled = params.pop("disabled_algorithms", None)
@@ -532,10 +678,12 @@ def _connect(probe_id: "str | None", tenant: "str | None", **params):
         try:
             conn = ssh_legacy.with_fallback(direct, host or "")
         except Exception as e:
-            if host and _pinned_host_key(host, port) is not None:
-                _raise_if_host_key_error(e, host, port)
+            if host and _pinned_host_key(host, port, scope) is not None:
+                _raise_if_host_key_error(e, host, port, tenant, scope)
             raise
-        _persist_device_key(host, port, conn)
+        _persist_device_key(host, port, conn, scope)
+        if host and scope is None:
+            _remember_owner(host, port, tenant)
         return conn
 
     def tunnelled(extra):
@@ -559,7 +707,7 @@ def _connect(probe_id: "str | None", tenant: "str | None", **params):
         conn = ssh_legacy.with_fallback(tunnelled, host)
     except Exception as e:
         if _pinned_host_key(host, port, scope) is not None:
-            _raise_if_host_key_error(e, host, port)
+            _raise_if_host_key_error(e, host, port, tenant, scope, probe)
         raise
     _persist_device_key(host, port, conn, scope)
     return conn

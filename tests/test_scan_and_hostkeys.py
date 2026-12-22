@@ -23,7 +23,7 @@ class TestKnownHostsBootstrap(unittest.TestCase):
     def test_first_contact_with_missing_file(self):
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, "ssh_known_hosts")
-            with mock.patch.object(commands.data_config, "get_path", return_value=path):
+            with mock.patch("core.data_config.get_path", return_value=path):
                 client = paramiko.SSHClient()
                 commands._prepare_host_keys(client)
 
@@ -44,7 +44,7 @@ class TestKnownHostsBootstrap(unittest.TestCase):
         torna. Qui si guarda che la rotta lo chiami davvero."""
         import inspect
         source = inspect.getsource(commands)
-        self.assertIn("_prepare_host_keys(client)", source)
+        self.assertIn("_prepare_host_keys(client, key_scope)", source)
         # E che non sia tornato il ripiego che nascondeva l'errore.
         self.assertNotIn("except OSError:\n        pass  # primo avvio", source)
 

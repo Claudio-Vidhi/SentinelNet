@@ -136,19 +136,18 @@ class ManualConfigApi(unittest.TestCase):
         self._as("operator")
         self.assertEqual(self._import(ip="192.0.2.21").status_code, 200)
 
-    def test_scoped_user_cannot_overwrite_another_tenants_ip(self):
-        """update_version_inventory is keyed by IP only: a tenant-b operator must
-        not reach tenant-a's device through the same address."""
+    def test_import_leaves_another_tenants_device_on_the_same_ip_alone(self):
         from services import inventory_manager
         inventory_manager.add_or_update_device("192.0.2.22", "cisco", "", "admin", "x", "",
                                                "tenant-a", location=self.loc_a_id)
         inventory_manager.update_version_inventory("192.0.2.22", "cisco", "1.0", "online")
         self._as("operator", ["tenant-b"])
-        self.assertEqual(self._import(ip="192.0.2.22", group="tenant-b", location=self.loc_b_id).status_code, 403)
-        entry = inventory_manager.get_detected_versions()["192.0.2.22"]
+        self.assertEqual(self._import(ip="192.0.2.22", group="tenant-b", location=self.loc_b_id).status_code, 200)
+        entry = inventory_manager.detected_for(
+            inventory_manager.get_detected_versions(), "192.0.2.22", "tenant-a")
         self.assertEqual((entry["version"], entry["status"]), ("1.0", "online"))
-        self.assertFalse(any(d["IP"] == "192.0.2.22" and d["Group"] == "tenant-b"
-                             for d in inventory_manager.get_all_devices()))
+        self.assertEqual(sorted(d["Group"] for d in inventory_manager.get_all_devices()
+                                if d["IP"] == "192.0.2.22"), ["tenant-a", "tenant-b"])
 
     def test_preview_and_guide(self):
         self._as("operator")

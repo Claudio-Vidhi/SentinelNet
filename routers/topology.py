@@ -124,9 +124,8 @@ def enrich_map_nodes(data: dict) -> dict:
         if node.get("serial"):
             continue
         name = node.get("label") or node["id"]
-        scan = (versions.get(node["id"])
-                or (versions.get(node["display_ip"]) if node["display_ip"] else None)
-                or {})
+        scan = (inventory_manager.detected_for(versions, node["id"], node.get("group"))
+                or inventory_manager.detected_for(versions, node["display_ip"], node.get("group")))
         entry = (ap_store.lookup_in(entries, name, node.get("group"),
                                     ip=node["display_ip"] or None)
                  or ap_store.lookup_in(entries, name, node.get("group")))

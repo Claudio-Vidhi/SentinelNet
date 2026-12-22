@@ -455,8 +455,9 @@
         // known, so the operator sees where the risk is before any live query.
         const stored = sumRes && sumRes.ok ? tiStoredByIp(await sumRes.json()) : {};
 
+        const tiScan = d => data.detected_versions[`${d.Group}|${d.IP}`] || data.detected_versions[d.IP];
         let onlineDevices = data.devices.filter(d => {
-            const scan = data.detected_versions[d.IP];
+            const scan = tiScan(d);
             return scan && scan.status === 'online' && scan.version !== 'Non Scansionato' && scan.version !== 'Unknown';
         });
         if (selGroup !== 'all') onlineDevices = onlineDevices.filter(d => d.Group === selGroup);
@@ -475,7 +476,7 @@
             // for all of them, so the operator reads it (and pays for it) once.
             const byKey = new Map();
             onlineDevices.forEach(d => {
-                const scan = data.detected_versions[d.IP] || {};
+                const scan = tiScan(d) || {};
                 const model = d.Model || scan.model || 'Non Rilevato';
                 const version = scan.version || '';
                 const key = [(d.Vendor || '').toLowerCase(), model, version].join('|');

@@ -9,11 +9,12 @@ import socket
 import threading
 from typing import Optional, Any, Dict, List, Tuple
 from opentelemetry import trace
+from core import net_ssh
 from core.net_ssh import ConnectHandler
 from netmiko.base_connection import BaseConnection
 from netmiko.ssh_autodetect import SSHDetect
 from services.inventory_manager import (
-    update_version_inventory, get_all_devices, get_detected_versions,
+    update_version_inventory, get_all_devices, get_detected_versions, detected_for,
     update_device_hostname, get_all_vendors, get_category_assignments,
     parse_transports, meta_signature, is_manual,
 )
@@ -137,7 +138,54 @@ def is_reachable(ip: str, port: int = 22, timeout: int = 2) -> bool:
 
 FORTINET_VENDORS = ('fortinet', 'fortigate', 'fortiwifi', 'fortios')
 
-def _fortigate_backup_and_triage(device):
+def _wrong_device(device, message: str, code: str, **extra) -> dict:
+    """Triage result when the device answering is not, or may not be, the one
+    of this row. Nothing it said is stored; the row turns "not measurable"."""
+    ip, group = device['IP'], device.get('Group')
+    prev = detected_for(get_detected_versions(), ip, group)
+    update_version_inventory(ip, device['Vendor'].lower(), prev.get("version") or "Non Rilevata",
+                             "unknown", tenant=group)
+    log_audit(f"Triage bloccato per '{ip}' ({group}): {message}")
+    return {"status": "error", "message": message, "inventory_status": "unknown",
+            "code": code, **extra}
+
+
+def _host_key_refusal(device, exc) -> dict:
+    return _wrong_device(device, str(exc), getattr(exc, "code", "host_key_mismatch"),
+                         fingerprint=getattr(exc, "fingerprint", ""))
+
+
+def _serial_refusal(device, serial: str, config: str, accept_serial: str = ""):
+    """The error result when the serial just read is not this device's, else None.
+
+    Second check after the SSH host key, and the only one for Telnet and REST."""
+    ip, group = device['IP'], device.get('Group')
+    serial = (serial or "").strip()
+    if not serial:
+        return None
+    versions = get_detected_versions()
+    others = net_ssh.other_tenants(ip, group)
+    if any((detected_for(versions, ip, t).get("serial") or "") == serial for t in others):
+        return _wrong_device(
+            device, f"Su {ip} sta rispondendo il dispositivo di un'altra organizzazione con lo "
+                    f"stesso IP, non quello di '{group}'. Controlla la VPN attiva. "
+                    "Backup non salvato.", "serial_other")
+    known = (detected_for(versions, ip, group).get("serial") or "").strip()
+    if not known or known == serial or accept_serial == serial:
+        return None
+    # Same stack after a master change: the old unit is still listed.
+    if re.search(rf'(?<!\w){re.escape(known)}(?!\w)', config):
+        return None
+    # FortiGate HA answers with the serial of whichever unit is active.
+    if not others and re.search(r'^\s*set mode a-[ap]\b', config, re.MULTILINE):
+        return None
+    return _wrong_device(
+        device, f"Il dispositivo che risponde su {ip} ha seriale {serial}, ma quello registrato "
+                f"e' {known}. VPN sbagliata o dispositivo sostituito. Backup non salvato.",
+        "serial_changed", serial=serial)
+
+
+def _fortigate_backup_and_triage(device, accept_serial=""):
     """FortiGate triage: full config via REST (with SSH fallback handled by
     fortigate_service.get_full_config), saved in backup-config like the
     other vendors; firmware version from monitor/system/status."""
@@ -147,12 +195,27 @@ def _fortigate_backup_and_triage(device):
     ip     = device['IP']
     vendor = device['Vendor'].lower()
 
+    if net_ssh.other_tenants(ip, device.get('Group')):
+        try:
+            net_ssh.host_key_scope(ip, get_device_port(device), device.get('Group'))
+        except net_ssh.DeviceIdentityError as e:
+            return _host_key_refusal(device, e)
+        except Exception as e:
+            # SSH closed on this FortiGate: the serial check below decides.
+            logging.info("Chiave SSH di %s non leggibile: %s", ip, e)
+
     try:
         cfg = fortigate_service.get_full_config(device)
     except Exception as e:
+        # The SSH fallback wraps its errors in FortiGateError.
+        cause: Optional[BaseException] = e
+        while cause is not None:
+            if isinstance(cause, net_ssh.DeviceHostKeyError):
+                return _host_key_refusal(device, cause)
+            cause = cause.__context__
         logging.error(f"Errore su {ip}: {str(e)}")
         st = _failure_status(e)
-        update_version_inventory(ip, vendor, "Non Rilevata", st)
+        update_version_inventory(ip, vendor, "Non Rilevata", st, tenant=device.get('Group'))
         log_audit(f"Triage fallito per FortiGate '{ip}': {str(e)}.")
         return {"status": "error", "message": str(e), "inventory_status": st}
 
@@ -185,11 +248,14 @@ def _fortigate_backup_and_triage(device):
             version = extract_version(raw) or raw
     except Exception:
         pass
+    refusal = _serial_refusal(device, fg_serial, config_out, accept_serial)
+    if refusal:
+        return refusal
     update_version_inventory(ip, vendor, version, "online", model=fg_model,
-                             serial=fg_serial)
+                             serial=fg_serial, tenant=device.get('Group'))
 
     sys_name = extract_hostname_from_config(config_out) or f"{vendor}_{ip}"
-    update_device_hostname(ip, sys_name)
+    update_device_hostname(ip, sys_name, device.get('Group'))
 
     file_path = save_backup(device, sys_name, config_out)
     # The single point every collected config flows through: no second
@@ -452,7 +518,8 @@ def _manual_refusal(device):
                         "SentinelNet non apre sessioni verso di esso.")}
 
 
-def run_backup_and_triage(device):
+def run_backup_and_triage(device, accept_serial=""):
+    # accept_serial: the new serial the operator confirmed after a "serial_changed".
     # One trace per device for a scheduled triage, which has no request to
     # hang under: the ssh.connect and ssh.command spans nest here. Opened
     # after the slot is taken, so its duration is the device, not the queue.
@@ -460,7 +527,7 @@ def run_backup_and_triage(device):
         with trace.get_tracer("sentinelnet.triage").start_as_current_span(
                 "triage.device", attributes={"server.address": str(device.get("IP") or ""),
                                              "device.vendor": str(device.get("Vendor") or "")}) as span:
-            result = _run_backup_and_triage(device)
+            result = _run_backup_and_triage(device, accept_serial)
             # Failures come back as {"status": "error"}, not as exceptions:
             # without this an unreachable device shows as a green span.
             if (result or {}).get("status") != "success":
@@ -469,7 +536,7 @@ def run_backup_and_triage(device):
             return result
 
 
-def _run_backup_and_triage(device):
+def _run_backup_and_triage(device, accept_serial=""):
     refusal = _manual_refusal(device)
     if refusal:
         return refusal
@@ -491,14 +558,14 @@ def _run_backup_and_triage(device):
     # FortiGate: REST-primary (port 443) with internal SSH fallback in the service,
     # so no pre-check on port 22.
     if vendor in FORTINET_VENDORS:
-        return _fortigate_backup_and_triage(device)
+        return _fortigate_backup_and_triage(device, accept_serial)
 
     cli_kind, ssh_port = get_cli_transport(device)
     # A bastion-probe device has no direct route from the central by design: the
     # session is tunnelled through the bastion by core.net_ssh. Probing the
     # direct path here would always fail and persist a false "offline".
     if probe_manager.has_direct_path(device.get('Probe')) and not is_reachable(ip, ssh_port):
-        update_version_inventory(ip, vendor, "Non Rilevata", "offline")
+        update_version_inventory(ip, vendor, "Non Rilevata", "offline", tenant=device.get('Group'))
         log_audit(f"Triage fallito per dispositivo '{ip}': non raggiungibile sulla porta {ssh_port} ({cli_kind.upper()}).")
         return {"status": "error", "message": f"Device {ip} non raggiungibile sulla porta {ssh_port} ({cli_kind.upper()})"}
 
@@ -516,7 +583,7 @@ def _run_backup_and_triage(device):
         driver_cls, netmiko_type = resolve_driver(vendor)
     except ValueError as ve:
         log_audit(f"Vendor non supportato per '{ip}': {ve}")
-        update_version_inventory(ip, vendor, "Non Rilevata", "error")
+        update_version_inventory(ip, vendor, "Non Rilevata", "error", tenant=device.get('Group'))
         return {"status": "error", "message": str(ve)}
 
     device_params = {
@@ -532,7 +599,7 @@ def _run_backup_and_triage(device):
     }
 
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -550,9 +617,6 @@ def _run_backup_and_triage(device):
             model      = driver.get_model() if hasattr(driver, "get_model") else "Non Rilevato"
             serial     = driver.get_serial()
             backup_cmd = driver.get_backup_command()
-
-            update_version_inventory(ip, vendor, version, "online", model=model,
-                                     serial=serial)
 
             # Il backup e' l'uscita piu' grande della sessione, ed era l'unico
             # send_command del triage senza read_timeout: prendeva il default
@@ -575,10 +639,16 @@ def _run_backup_and_triage(device):
                                           read_timeout=TRIAGE_EXTRA_TIMEOUT.get(vendor),
                                           prefix_hostname=(vendor == 'linux'))
 
+            refusal = _serial_refusal(device, serial, config_out, accept_serial)
+            if refusal:
+                return refusal
+            update_version_inventory(ip, vendor, version, "online", model=model,
+                                     serial=serial, tenant=device.get('Group'))
+
             hostname_from_cfg = extract_hostname_from_config(config_out)
             sys_name = hostname_from_cfg or live_hostname or f"{vendor}_{ip}"
 
-            update_device_hostname(ip, sys_name)
+            update_device_hostname(ip, sys_name, device.get('Group'))
 
             file_path = save_backup(device, sys_name, config_out)
             # The single point every collected config flows through: no second
@@ -609,10 +679,12 @@ def _run_backup_and_triage(device):
             return {"status": "success", "version": version, "hostname": sys_name, "file": file_path,
                     "model": model, "serial": serial}
 
+    except net_ssh.DeviceHostKeyError as e:
+        return _host_key_refusal(device, e)
     except Exception as e:
         logging.error(f"Errore su {ip}: {str(e)}")
         st = _failure_status(e)
-        update_version_inventory(ip, vendor, "Non Rilevata", st)
+        update_version_inventory(ip, vendor, "Non Rilevata", st, tenant=device.get('Group'))
         log_audit(f"Triage fallito per dispositivo '{ip}': errore di connessione/autenticazione ({str(e)}).")
         return {"status": "error", "message": str(e), "inventory_status": st}
 
@@ -652,7 +724,7 @@ def probe_device(device):
         'banner_timeout': 10,
     }
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type in ('linux', 'generic'):
                 # Senza questa, le sequenze di "shell integration" cambiano il
                 # prompt a ogni comando e ogni lettura va in timeout.
@@ -710,7 +782,8 @@ def probe_device_auto(device):
     if cli_kind != 'ssh':
         return {"status": "error", "message": "Il vendor si rileva solo via SSH: sceglilo a mano."}
     try:
-        guess = _VendorDetect(host=device['IP'], port=cli_port, username=username,
+        guess = _VendorDetect(tenant=device.get('Group'), host=device['IP'],
+                              port=cli_port, username=username,
                               password=password, secret=secret, timeout=15,
                               auth_timeout=10, banner_timeout=10).autodetect()
     except Exception as e:
@@ -755,7 +828,7 @@ def send_custom_command(device, command: str, bypass_blacklist: bool = False,
         'banner_timeout': 10,
     }
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -817,7 +890,7 @@ def run_bulk_command(device, commands, config_mode=False, save_after=False):
     }
 
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -2306,6 +2379,7 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
     for n in nodes:
         node_copy = dict(n)
         nid = n.get("id")
+        scan = detected_for(versions, nid, n.get("group"))
         # Live status: continuous ping monitor is authoritative when available,
         # otherwise detected_versions, otherwise preserve discovered/parsed status.
         if nid in pm_devices:
@@ -2314,17 +2388,15 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
             pm_up = pm_devices[nid].get("up")
             node_copy["status"] = "online" if pm_up is True else "offline" if pm_up is False else "unknown"
             node_copy["services"] = pm_devices[nid].get("services") or []
-        elif nid in versions and versions[nid].get("status"):
-            node_copy["status"] = versions[nid].get("status")
+        elif scan.get("status"):
+            node_copy["status"] = scan["status"]
         elif n.get("status") != "discovered":
-            node_copy["status"] = versions.get(nid, {}).get("status", n.get("status", "offline"))
+            node_copy["status"] = n.get("status", "offline")
 
-        if nid in versions:
-            v_info = versions[nid]
-            if v_info.get("version"):
-                node_copy["version"] = v_info.get("version")
-            if v_info.get("vendor"):
-                node_copy["vendor"] = v_info.get("vendor")
+        if scan.get("version"):
+            node_copy["version"] = scan["version"]
+        if scan.get("vendor"):
+            node_copy["vendor"] = scan["vendor"]
 
         node_copy["redundancy"] = badges.get(n["id"])
         nodes_decorated.append(node_copy)
@@ -2466,7 +2538,8 @@ def _generate_network_map(group_filter=None) -> dict:
     for ip, d in ip_to_device.items():
         pinfo  = parsed_devices.get(ip, {})
         label  = pinfo.get("hostname", ip)
-        status = versions.get(ip, {}).get("status", "offline")
+        scan   = detected_for(versions, ip, d.get('Group'))
+        status = scan.get("status", "offline")
         vendor = d.get('Vendor', 'cisco')
         # The vendor participates in classification: a Fortinet/Palo Alto device
         # is a firewall even if the hostname does not say so. If the node was
@@ -2488,7 +2561,7 @@ def _generate_network_map(group_filter=None) -> dict:
             description=_ninfo.get("description") or vendor,
             platform=_ninfo.get("platform", ""),
             capabilities=_ninfo.get("capabilities", ""),
-            model=model or versions.get(ip, {}).get("model") or "",
+            model=model or scan.get("model") or "",
         )
         nodes_map[ip] = {
             "id":          ip,
@@ -2497,11 +2570,11 @@ def _generate_network_map(group_filter=None) -> dict:
             "status":      status,
             "device_type": apply_category(ip, auto_type, d.get('Group')),
             "vendor":      vendor,
-            "version":     versions.get(ip, {}).get("version"),
+            "version":     scan.get("version"),
             "vtp_mode":    pinfo.get("vtp_mode"),
             "vtp_domain":  pinfo.get("vtp_domain"),
             "model":       model,
-            "serial":      (versions.get(ip, {}).get("serial")
+            "serial":      (scan.get("serial")
                            or (extract_serial_from_backup(pinfo.get("content", "")) if pinfo else None)),
             # Management IP and VLAN shown inside the box on the minimalist
             # map. The IP is the inventory one (node id); the VLAN is

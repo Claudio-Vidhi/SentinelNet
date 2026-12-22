@@ -25,9 +25,6 @@ IP_PATH = re.compile(r"\{[^}]*(ip|host|target)[^}]*\}", re.I)
 
 # (module, handler) -> why this one does not call the guard.
 WAIVED = {
-    ("analyzer.py", "config_analyzer_device"):
-        "Hand-rolled scoping is STRICTER: 403 when the IP is absent from "
-        "inventory, where the guard returns None. Backups outlive device rows.",
     ("analyzer.py", "netsec_audit_history"):
         "device_ip is a query filter over tenant-scoped rows, not a target.",
     ("arp.py", "arp_search"):
@@ -38,9 +35,6 @@ WAIVED = {
         "Declined 2026-08-08: the guard returns None for an IP absent from "
         "inventory, so swapping it in would let a scoped user download that "
         "backup. The local check raises 403 instead.",
-    ("commands.py", "ws_terminal"):
-        "Declined 2026-08-08: HTTPException is meaningless over a WebSocket. "
-        "The handler sends a message and closes with 1008.",
     ("inventory.py", "list_device_history"):
         "ip filters tenant-scoped history events, which also name devices "
         "already removed from inventory; no device is contacted.",
@@ -51,11 +45,6 @@ WAIVED = {
     ("route_table.py", "trace_path"):
         "src_ip is a simulated packet source header, not a device target; "
         "selected devices are scoped via devices_in_scope(current_user) in _collect_selection.",
-    ("triage.py", "ping_single"):
-        "Probing an IP before it is in inventory is the point; when the IP IS "
-        "known, assert_group_allowed runs.",
-    ("triage.py", "triage_single_device"):
-        "404 when absent from inventory, then assert_group_allowed.",
 }
 
 

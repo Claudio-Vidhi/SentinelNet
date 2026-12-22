@@ -67,7 +67,7 @@
             <button type="button" class="btn btn-secondary btn-small requires-write"
                 style="margin:0; padding:4px 8px; color:var(--warning);"
                 title="${escapeHtml(L.titleCaTriage)}"
-                data-action="ca-triage" data-ip="${escapeHtml(dev.ip)}"><i class="fa-solid fa-bolt-lightning"></i></button>
+                data-action="ca-triage" data-ip="${escapeHtml(dev.ip)}" data-tenant="${escapeHtml(dev.tenant || '')}"><i class="fa-solid fa-bolt-lightning"></i></button>
         </span>`;
     }
 
@@ -79,7 +79,7 @@
         if (isServerDevice(dev) || dev.config_type === 'wlc-aireos') return '';
         if (isFirewallDevice(dev) && dev.config_type !== 'fortios') return '';
         return `<button type="button" class="btn btn-secondary btn-small" style="margin:0 0 0 8px; padding:4px 8px; width:auto;"
-                title="${escapeHtml(L.dsBtnPdf)}" data-action="ca-pdf-summary" data-ip="${escapeHtml(dev.ip)}"><i class="fa-solid fa-file-pdf"></i> ${escapeHtml(L.dsBtnPdf)}</button>`;
+                title="${escapeHtml(L.dsBtnPdf)}" data-action="ca-pdf-summary" data-ip="${escapeHtml(dev.ip)}" data-tenant="${escapeHtml(dev.tenant || '')}"><i class="fa-solid fa-file-pdf"></i> ${escapeHtml(L.dsBtnPdf)}</button>`;
     }
 
     // Il bottone vive dentro <summary>: senza preventDefault il click aprirebbe
@@ -90,7 +90,7 @@
         // le sue letture di riga sono tutte opzionali e protette, quindi gira
         // qui senza modifiche: disabilita il bottone, gira, e lo ripristina con
         // la stessa icona che questo bottone usa.
-        await triageSingleDevice(ip, btnEl);
+        await triageSingleDevice(ip, btnEl, btnEl.dataset.tenant);
         // Il triage ha riscritto il backup: quello a schermo e' il vecchio.
         await fetchConfigAnalyzer();
         // caView e' stato di modulo e sopravvive al refetch: si riapre solo la
@@ -1075,7 +1075,7 @@
         if (pdfBtn && pdfBtn.dataset.ip) {
             // Inside <summary>: without this the click also toggles the card.
             e.preventDefault(); e.stopPropagation();
-            window.openDeviceSummary(pdfBtn.dataset.ip);
+            window.openDeviceSummary(pdfBtn.dataset.ip, pdfBtn.dataset.tenant);
             return;
         }
         const triageBtn = e.target.closest('[data-action="ca-triage"]');

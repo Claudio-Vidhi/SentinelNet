@@ -6,7 +6,8 @@
 
 let _bulkJobInterval = null;
 
-// preselect: IPs to tick on open (the inventory's bulk selection).
+// preselect: selKey() of the devices to tick on open (the inventory's bulk
+// selection). A target is tenant + IP: two tenants may own the same address.
 function openBulkCommandModal(preselect = []) {
     // Popola il filtro gruppo
     const gf = document.getElementById('bulkGroupFilter');
@@ -43,15 +44,15 @@ function closeBulkCommandModal() {
 function renderBulkTargets() {
     const group = document.getElementById('bulkGroupFilter').value;
     // Preserva le selezioni correnti durante il re-render
-    const checked = new Set(getSelectedBulkIps());
+    const checked = new Set(getSelectedBulkTargets());
     const list = document.getElementById('bulkTargetList');
     const rows = globalDevices
         .filter(d => group === 'all' || d.Group === group)
         .map(d => {
-            const isOn = checked.has(d.IP) ? 'checked' : '';
+            const isOn = checked.has(selKey(d)) ? 'checked' : '';
             const hn = d.Hostname ? escapeHtml(d.Hostname) : '<span style="color:var(--text-muted)">—</span>';
             return `<label style="display:flex; align-items:center; gap:8px; padding:5px 6px; font-size:12px; cursor:pointer; border-radius:0;">
-                <input type="checkbox" class="bulk-target" value="${escapeHtml(d.IP)}" ${isOn}>
+                <input type="checkbox" class="bulk-target" value="${escapeHtml(selKey(d))}" ${isOn}>
                 <span style="font-family:var(--font-code); color:var(--primary);">${escapeHtml(d.IP)}</span>
                 <span>${hn}</span>
                 <span class="badge" style="margin-left:auto;">${escapeHtml(orgLabel(d.Group))}</span>
@@ -71,19 +72,22 @@ function syncBulkSelectAll() {
     document.getElementById('bulkSelectAll').checked = all;
 }
 
-function getSelectedBulkIps() {
+function getSelectedBulkTargets() {
     return [...document.querySelectorAll('#bulkTargetList .bulk-target:checked')].map(cb => cb.value);
 }
 
 async function startBulkCommand() {
     if (_bulkJobInterval) { clearInterval(_bulkJobInterval); _bulkJobInterval = null; }
 
-    const ips = getSelectedBulkIps();
+    const devices = getSelectedBulkTargets().map(k => {
+        const [tenant, ip] = JSON.parse(k);
+        return { tenant, ip };
+    });
     const commands = document.getElementById('bulkCommands').value;
     const mode = document.getElementById('bulkMode').value;
     const save = document.getElementById('bulkSave').checked;
 
-    if (ips.length === 0) { alert(tr('bulkSelectAtLeastOne')); return; }
+    if (devices.length === 0) { alert(tr('bulkSelectAtLeastOne')); return; }
     if (!commands.trim()) { alert(tr('bulkEnterAtLeastOne')); return; }
 
     const btn = document.getElementById('btnBulkRun');
@@ -97,7 +101,7 @@ async function startBulkCommand() {
     const res = await apiFetch('/api/bulk-command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ips, commands, mode, save }),
+        body: JSON.stringify({ devices, commands, mode, save }),
     });
     if (!res || !res.ok) {
         const err = res ? await res.json() : { detail: tr('uiNetworkError') };
@@ -150,6 +154,7 @@ function renderBulkResults(results) {
                 <span style="color:${ok ? 'var(--success)' : 'var(--danger)'}; font-weight:700;">${ok ? 'OK' : 'KO'}</span>
                 <strong>${escapeHtml(r.hostname || r.ip)}</strong>
                 <span style="font-family:var(--font-code); color:var(--text-muted);">${escapeHtml(r.ip)}</span>
+                <span class="badge" style="margin-left:auto;">${escapeHtml(orgLabel(r.tenant))}</span>
             </summary>
             <pre style="margin:0; padding:10px 12px; background:var(--surface); color:var(--text); font-family:var(--font-code); font-size:11px; white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto;">${escapeHtml(body) || '<span style="color:var(--text-muted)">—</span>'}</pre>
         </details>`;

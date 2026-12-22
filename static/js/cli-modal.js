@@ -7,7 +7,7 @@
 let termInstance = null;
 let wsSocket = null;
 
-async function openCliModal(ip) {
+async function openCliModal(ip, tenant) {
     // One session at a time. Opening a second terminal used to leave the first
     // WebSocket alive, and its handlers wrote into whatever termInstance was
     // current: two devices' output interleaved in one window.
@@ -73,7 +73,7 @@ async function openCliModal(ip) {
     const { ws_token } = await otpRes.json();
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/api/ws-terminal/${ip}`;
+    const wsUrl = `${protocol}//${window.location.host}/api/ws-terminal/${ip}${tenantQuery(tenant)}`;
 
     // Handlers bind this session's socket and terminal, never the globals.
     const socket = new WebSocket(wsUrl);

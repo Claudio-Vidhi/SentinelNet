@@ -225,7 +225,7 @@ def set_ping_monitor_settings(payload: PingMonitorSchema,
 @router.get("/api/ping-monitor/status", dependencies=[Depends(require_tab("tab-home", "tab-map", "tab-map-interactive", "tab-settings"))])
 def ping_monitor_status(current_user = Depends(get_current_user)):
     """Stato up/down di tutti i dispositivi monitorati, con scoping per tenant."""
-    from services import ping_monitor, inventory_manager
+    from services import ping_monitor, inventory_manager, probe_manager
     from routers.deps import user_group_scope
     status = ping_monitor.get_status()
     scope = user_group_scope(current_user)
@@ -235,7 +235,13 @@ def ping_monitor_status(current_user = Depends(get_current_user)):
             for d in inventory_manager.get_all_devices()
             if (d.get("Group") or "") in scope
         }
-        status["devices"] = [d for d in status["devices"] if d["ip"] in ips_in_scope]
+        # The monitor pings an IP once: the answer is not this tenant's when its
+        # own device sits behind a probe and another tenant's is reached directly.
+        direct = {(d.get("IP") or "").strip() for d in inventory_manager.get_all_devices()
+                  if (d.get("Group") or "") in scope and probe_manager.has_direct_path(d.get("Probe"))}
+        status["devices"] = [
+            d if d["ip"] in direct else {**d, "up": None, "status": "unknown", "services": []}
+            for d in status["devices"] if d["ip"] in ips_in_scope]
         # Tri-state: "up" is None for a bastion-probe device (not measurable, see
         # services/ping_monitor.py), which must not be counted as "down".
         up_count = sum(1 for d in status["devices"] if d["up"] is True)

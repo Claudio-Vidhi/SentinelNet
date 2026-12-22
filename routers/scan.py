@@ -165,7 +165,7 @@ def _run_verify_job(job_id: str, req: ScanVerifyRequest, credentials: tuple):
             'Username':      username,
             'Password':      enc_password,
             'Enable Secret': enc_secret,
-            'Group':         'Discovered',
+            'Group':         '',  # not in the inventory yet: nobody's device
         }
         # Vendor "auto": each host gets its own vendor from netmiko's autodetect.
         auto = req.vendor == 'auto'

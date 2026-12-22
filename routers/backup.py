@@ -20,6 +20,7 @@ from services import inventory_manager, nvd
 from security.security_manager import log_audit
 from routers.deps import (
     assert_device_allowed,
+    assert_group_allowed,
     get_current_user,
     require_admin,
     require_operator,
@@ -97,11 +98,18 @@ _version_of = nvd.version_of
 # --- ENDPOINTS ---
 
 @router.get("/api/download-backup/{ip_or_filename}", dependencies=[Depends(require_tab("tab-devices"))])
-def download_backup(ip_or_filename: str, current_user = Depends(require_operator)):
+def download_backup(ip_or_filename: str, tenant: str = "", current_user = Depends(require_operator)):
     log_audit(f"Download del file di backup '{ip_or_filename}' richiesto dall'utente '{current_user.get('sub')}'.")
 
     # Scoping: ricava l'IP dal nome richiesto e verifica la sede del dispositivo.
     scope = user_group_scope(current_user)
+    # The backup folders this request may read: a backup lives under its
+    # tenant's, and an IP alone may match another tenant's file.
+    folders = None
+    if tenant or scope is not None:
+        folders = {backup_store.sanitize_filename(g) for g in ([tenant] if tenant else scope or ())}
+    if tenant:
+        assert_group_allowed(current_user, tenant)
     if scope is not None:
         # EVERY IP in the requested name must be in scope, not just the first.
         # The lookup below derives its own IP from the LAST '-'/'_' token, so
@@ -110,8 +118,7 @@ def download_backup(ip_or_filename: str, current_user = Depends(require_operator
         found = re.findall(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", ip_or_filename)
         devices = inventory_manager.get_all_devices()
         for ip_guess in (found or [ip_or_filename]):
-            dev = next((d for d in devices if d['IP'] == ip_guess), None)
-            if dev is None or dev.get('Group', '') not in scope:
+            if not any(d['IP'] == ip_guess and d.get('Group', '') in scope for d in devices):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Backup non consentito per il tuo profilo."
@@ -127,7 +134,8 @@ def download_backup(ip_or_filename: str, current_user = Depends(require_operator
     if not requested.startswith(backup_dir + os.sep):
         raise HTTPException(status_code=400, detail="Path non consentito.")
     
-    if os.path.exists(requested):
+    if os.path.isfile(requested) and (
+            folders is None or os.path.relpath(requested, backup_dir).split(os.sep)[0] in folders):
         return FileResponse(requested, media_type="application/octet-stream",
                             filename=os.path.basename(requested))
         
@@ -142,6 +150,8 @@ def download_backup(ip_or_filename: str, current_user = Depends(require_operator
     # Ricerca ricorsiva: i backup sono organizzati in sottocartelle per gruppo/sede.
     if os.path.exists(backup_dir):
         for root, _dirs, files in os.walk(backup_dir):
+            if root == backup_dir and folders is not None:
+                _dirs[:] = [d for d in _dirs if d in folders]
             for f in files:
                 if f.endswith(f"-{ip}.txt") or f.endswith(f"_{ip}.txt") or f == f"{ip}.txt" or f == ip_or_filename:
                     target_path = os.path.realpath(os.path.join(root, f))
@@ -397,8 +407,8 @@ async def proxy_enisa_search(request: Request, current_user = Depends(get_curren
         raise HTTPException(status_code=502, detail=f"Errore connessione NVD NIST: {str(e)}")
 
 
-def _vault_device_or_404(current_user: dict, ip: str) -> dict:
-    device = assert_device_allowed(current_user, ip)
+def _vault_device_or_404(current_user: dict, ip: str, tenant: str) -> dict:
+    device = assert_device_allowed(current_user, ip, tenant or None)
     if not device:
         raise HTTPException(status_code=404, detail=f"Apparato {ip} non trovato.")
     return device
@@ -416,8 +426,8 @@ def ot_vault_summary_route(tenant: str = "", current_user=Depends(require_operat
 
 
 @router.get("/api/ot-vault/{ip}", dependencies=[Depends(require_tab("tab-devices"))])
-def ot_vault_list(ip: str, current_user=Depends(require_operator)):
-    device = _vault_device_or_404(current_user, ip)
+def ot_vault_list(ip: str, tenant: str = "", current_user=Depends(require_operator)):
+    device = _vault_device_or_404(current_user, ip, tenant)
     versions = backup_store.list_ot_artifacts(device)
     integrity = backup_store.verify_ot_artifact(device) if versions else {
         "ok": True, "checked": 0, "corrupted": [], "missing": [], "results": [],
@@ -433,8 +443,8 @@ def ot_vault_list(ip: str, current_user=Depends(require_operator)):
 
 
 @router.post("/api/ot-vault/{ip}", dependencies=[Depends(require_tab("tab-devices"))])
-def ot_vault_upload(ip: str, payload: OtVaultUploadSchema, current_user=Depends(require_admin)):
-    device = _vault_device_or_404(current_user, ip)
+def ot_vault_upload(ip: str, payload: OtVaultUploadSchema, tenant: str = "", current_user=Depends(require_admin)):
+    device = _vault_device_or_404(current_user, ip, tenant)
     raw_b64 = (payload.content_b64 or "").strip()
     if raw_b64.startswith("data:") and "," in raw_b64:
         raw_b64 = raw_b64.split(",", 1)[1]
@@ -464,8 +474,8 @@ def ot_vault_upload(ip: str, payload: OtVaultUploadSchema, current_user=Depends(
 
 
 @router.post("/api/ot-vault/{ip}/verify", dependencies=[Depends(require_tab("tab-devices"))])
-def ot_vault_verify(ip: str, version_id: str = "", current_user=Depends(require_operator)):
-    device = _vault_device_or_404(current_user, ip)
+def ot_vault_verify(ip: str, version_id: str = "", tenant: str = "", current_user=Depends(require_operator)):
+    device = _vault_device_or_404(current_user, ip, tenant)
     try:
         res = backup_store.verify_ot_artifact(device, version_id=version_id or None)
     except FileNotFoundError as e:
@@ -479,8 +489,8 @@ def ot_vault_verify(ip: str, version_id: str = "", current_user=Depends(require_
 
 
 @router.get("/api/ot-vault/{ip}/download/{version_id}", dependencies=[Depends(require_tab("tab-devices"))])
-def ot_vault_download(ip: str, version_id: str, current_user=Depends(require_operator)):
-    device = _vault_device_or_404(current_user, ip)
+def ot_vault_download(ip: str, version_id: str, tenant: str = "", current_user=Depends(require_operator)):
+    device = _vault_device_or_404(current_user, ip, tenant)
     try:
         entry, data = backup_store.read_ot_artifact(device, version_id, verify=True)
     except FileNotFoundError as e:
@@ -500,8 +510,8 @@ def ot_vault_download(ip: str, version_id: str, current_user=Depends(require_ope
 
 
 @router.delete("/api/ot-vault/{ip}/{version_id}", dependencies=[Depends(require_tab("tab-devices"))])
-def ot_vault_delete(ip: str, version_id: str, current_user=Depends(require_admin)):
-    device = _vault_device_or_404(current_user, ip)
+def ot_vault_delete(ip: str, version_id: str, tenant: str = "", current_user=Depends(require_admin)):
+    device = _vault_device_or_404(current_user, ip, tenant)
     deleted = backup_store.delete_ot_artifact(device, version_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Versione artefatto OT '{version_id}' non trovata.")

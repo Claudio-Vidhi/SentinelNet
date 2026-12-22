@@ -221,7 +221,7 @@ def agent_push_inventory(payload: AgentInventorySchema, probe = Depends(get_agen
         except ValueError:
             continue  # decommissioned in this tenant (or invalid): not ours to revive
         if d.hostname:
-            inventory_manager.update_device_hostname(d.ip, d.hostname)
+            inventory_manager.update_device_hostname(d.ip, d.hostname, group)
         n += 1
     log_audit(f"Agente sonda '{probe_id}': inventario aggiornato ({n} dispositivi).")
     return {"status": "success", "updated": n}
@@ -280,7 +280,8 @@ def agent_push_status(payload: AgentStatusSchema, probe = Depends(get_agent_prob
         # Il token di una sede non deve poter alterare lo stato di un'altra.
         if d.ip not in own:
             continue
-        prev = known.get(d.ip, {})
+        tenant = own[d.ip].get("Group")
+        prev = inventory_manager.detected_for(known, d.ip, tenant)
         # Il vendor reale e' gia' noto dallo scan d'inventario appena sopra:
         # "cisco" resta solo l'ultima spiaggia, non il default di partenza
         # per un apparato senza voce pregressa in detected_versions.
@@ -288,7 +289,7 @@ def agent_push_status(payload: AgentStatusSchema, probe = Depends(get_agent_prob
         inventory_manager.update_version_inventory(
             d.ip, vendor,
             prev.get("version", "Non Rilevata"),
-            "online" if d.up else "offline")
+            "online" if d.up else "offline", tenant=tenant)
         n += 1
     return {"status": "success", "updated": n}
 
@@ -327,9 +328,10 @@ def agent_push_backup(payload: AgentBackupSchema, probe = Depends(get_agent_prob
         logging.warning(f"Storico config non aggiornato per {payload.ip}: {e}")
     inventory_manager.update_version_inventory(
         payload.ip, payload.vendor, payload.version, "online",
-        model=payload.model or None, serial=payload.serial or None)
+        model=payload.model or None, serial=payload.serial or None,
+        tenant=device.get("Group"))
     if payload.hostname:
-        inventory_manager.update_device_hostname(payload.ip, payload.hostname)
+        inventory_manager.update_device_hostname(payload.ip, payload.hostname, device.get("Group") or "")
     log_audit(f"Agente sonda '{probe_id}': backup ricevuto per {payload.ip} "
               f"({len(payload.config)} caratteri).")
     return {"status": "success", "file": file_path}

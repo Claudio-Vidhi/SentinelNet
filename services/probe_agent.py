@@ -580,12 +580,12 @@ class Agent:
                 continue
             ip = d["IP"]
             vendor = (d.get("Vendor") or "cisco").lower()
-            username, password, secret = core_engine.get_device_credentials(d)
             try:
+                # Per-device errors, as in mac_collector.collect_one: one device
+                # without usable credentials must not stop the whole push, and
+                # one without a driver must not be read as a Cisco.
+                username, password, secret = core_engine.get_device_credentials(d)
                 _, netmiko_type = core_engine.resolve_driver(vendor)
-            except Exception:
-                netmiko_type = "cisco_ios"
-            try:
                 res = mac_collector.collect_mac_table(
                     ip, username, password, secret, device_type=netmiko_type,
                     transports=inventory_manager.parse_transports(d))

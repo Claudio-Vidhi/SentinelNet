@@ -118,7 +118,7 @@ def _session(device: dict, timeout: int = 30):
               # for exactly as long as this call takes.
               "conn_timeout": 4}
     try:
-        conn = ConnectHandler(**params)
+        conn = ConnectHandler(tenant=device.get("Group"), **params)
     except Exception as e:
         raise WlcError(f"SSH {device.get('IP')}: {e}")
     try:

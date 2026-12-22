@@ -43,8 +43,7 @@ def collect_asset_inventory(tenant: str, devices: list, period_days: int) -> dic
     detected = inventory_manager.get_detected_versions()
     rows: list = []
     for d in devices:
-        entry = detected.get(d.get("IP"), {})
-        entry = entry if isinstance(entry, dict) else {}
+        entry = inventory_manager.detected_for(detected, d.get("IP"), d.get("Group"))
         version = entry.get("version")
         model = entry.get("model")
         rows.append({"device": _label(d), "ip": d.get("IP", ""), "vendor": d.get("Vendor", ""),

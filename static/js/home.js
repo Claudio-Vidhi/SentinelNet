@@ -24,7 +24,7 @@ function renderBastionPanel(devices) {
     body.innerHTML = devices.slice(0, 8).map(d => {
         // scan.status here comes from the triage (update_version_inventory),
         // never from a ping: the ping monitor reports 'unknown' for these.
-        const scan = globalVersions[d.IP] || {};
+        const scan = scanOf(d) || {};
         const triaged = scan.status && scan.status !== 'unknown';
         const info = triaged ? homeStatusInfo(scan.status) : homeStatusInfo('unknown');
         const label = triaged
@@ -100,7 +100,6 @@ async function loadHome() {
                 pm.devices.forEach(d => {
                     const down = (d.services || []).filter(s => !s.up).map(s => s.port);
                     if (down.length && d.up) _homeSvcDown[d.ip] = down;
-                    if (!globalVersions[d.ip]) globalVersions[d.ip] = {};
                     // d.status is the tri-state the ping monitor already computed
                     // server-side: for a bastion-probe device (bastion tunnel, no ICMP)
                     // d.up is null and d.status is 'unknown' — never collapse that
@@ -111,11 +110,10 @@ async function loadHome() {
                     // triage established would erase a real result with a
                     // non-result, which is what made a triaged jump device go
                     // back to an em dash on the next render.
-                    if (d.status === 'unknown') {
-                        if (!globalVersions[d.ip].status) globalVersions[d.ip].status = 'unknown';
-                    } else {
-                        globalVersions[d.ip].status = d.up ? 'online' : 'offline';
-                    }
+                    pingMonitorScans(d.ip).forEach(scan => {
+                        if (d.status !== 'unknown') scan.status = d.up ? 'online' : 'offline';
+                        else if (!scan.status) scan.status = 'unknown';
+                    });
                 });
                 // Keep the home tab live: re-poll at the monitor cadence.
                 // loadHome() is cheap here — globalDevices is cached, so
@@ -136,7 +134,7 @@ async function loadHome() {
     // Out of the counters, but not out of sight: these get their own panel.
     const viaBastion = [];
     devs.forEach(d => {
-        const scan = globalVersions[d.IP] || {};
+        const scan = scanOf(d) || {};
         // Uploaded by hand, never probed: outside both counters, like a
         // bastion-probe device, but not listed as "via bastion".
         if (d.manual || scan.status === 'manual') { notMeasurable++; return; }
@@ -190,7 +188,7 @@ async function loadHome() {
             body.innerHTML = `<tr><td colspan="4" style="color:var(--text-muted); text-align:center; padding:16px;">${okMsg}</td></tr>`;
         } else {
             body.innerHTML = attention.slice(0, 8).map(d => {
-                const scan  = globalVersions[d.IP] || {};
+                const scan  = scanOf(d) || {};
                 const svcDown = scan.status === 'online' && _homeSvcDown[d.IP];
                 const info  = svcDown ? { cls: 'warn', led: 'led-warning', key: 'homeStServiceDown' }
                                       : homeStatusInfo(scan.status);
@@ -224,7 +222,7 @@ function renderHomeVerdicts(devs) {
     let online = 0, offline = 0, authFailed = 0;
     const reachEvidences = [];
     devs.forEach(d => {
-        const scan = globalVersions[d.IP] || {};
+        const scan = scanOf(d) || {};
         if (d.icmp_reachable === false || scan.status === 'unknown') {
             return;
         }
@@ -399,7 +397,7 @@ function renderFleetOneline(devs) {
         if (!bays.has(tenant)) bays.set(tenant, { total: 0, down: 0, warn: 0, idle: 0, unknown: 0 });
         const b = bays.get(tenant);
         b.total++;
-        const st = (globalVersions[d.IP] || {}).status;
+        const st = (scanOf(d) || {}).status;
         if (!st) b.idle++;                                   // mai interrogato
         // 'unknown': bastion-probe device, no ICMP through the bastion — not
         // measurable, NOT a confirmed down. Its own bucket, not merged into

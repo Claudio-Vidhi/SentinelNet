@@ -326,6 +326,25 @@ function pickLocation(org) {
 window.pickLocation = pickLocation;
 let globalVendors = {};
 let globalVersions = {}; // Cache globale per lo stato delle scansioni (ottimizzazione UI)
+
+// globalVersions is keyed by IP, or by "tenant|IP" for an IP that more than one
+// visible device has (inventory_manager.scan_keys).
+function scanKey(ip, tenant) {
+    const key = `${tenant}|${ip}`;
+    return key in globalVersions ? key : ip;
+}
+const scanOf = d => globalVersions[scanKey(d.IP, d.Group)];
+
+// The ping monitor answers per IP: apply it to every device it can speak for,
+// not to one behind a bastion that shares the address with a reachable one.
+function pingMonitorScans(ip) {
+    const keys = (globalDevices || []).filter(d => d.IP === ip && d.icmp_reachable !== false)
+        .map(d => scanKey(ip, d.Group));
+    return (keys.length ? keys : [ip]).map(k => (globalVersions[k] ||= {}));
+}
+
+// Says which device an IP-keyed route means when two tenants share the IP.
+const tenantQuery = tenant => tenant ? `?tenant=${encodeURIComponent(tenant)}` : '';
 let currentRole = 'viewer';   // ruolo dell'utente loggato (admin/operator/viewer)
 let currentUsername = '';
 let currentUserGroups = [];   // tenant dell'utente loggato (vuoto = tutti); da /api/auth/me
@@ -2077,6 +2096,7 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     else if (tabId === 'tab-wlc' && typeof loadWlcTab === 'function') loadWlcTab();
     else if (tabId === 'tab-settings') {
         loadAppSettings();
+        renderVendorTable();
         if (document.body.classList.contains('role-admin')) loadAiProfiles();
     }
     // Queste tre tab prima si inizializzavano con una seconda chiamata
@@ -2129,9 +2149,17 @@ function showToast(msg, kind) {
 // --- Shared across tabs (promoted from templates/dashboard.html during
 // static/js/provisioning.js extraction): renderVendorTable/buildVendorOptions
 // are used by the device form (populateProvisioningFormSelects) AND by
-// the Groups tab (loadVendors) AND by changeLanguage() in static/js/i18n.js.
+// the Settings tab (loadVendors) AND by changeLanguage() in static/js/i18n.js.
 // refreshIdentityOptions fills the device form's credentials (devices.js);
 // renderIdentitiesPanel draws the Credentials page (provisioning.js). ---
+
+// Says why a write was refused. A null response needs nothing: apiFetch has
+// already reported it (server unreachable, session expired).
+async function toastApiError(res) {
+    if (!res) return;
+    const d = (await res.json().catch(() => ({}))).detail;
+    showToast(tr('uiError') + (typeof d === 'string' ? d : `HTTP ${res.status}`), 'error');
+}
 
 function buildVendorOptions(selected) {
     const builtins = ["cisco", "hpe"];
@@ -2162,9 +2190,10 @@ function renderVendorTable() {
     if (!body) return;
     body.innerHTML = '';
     Object.entries(globalVendors).forEach(([name, meta]) => {
-        const isSystem = name === 'cisco' || name === 'hpe';
+        const isSystem = meta.builtin && !meta.overridden;
         const systemText = tr('coreSystem');
-        const deleteText = tr('uiDelete');
+        const deleteText = tr(meta.overridden ? 'vendorRestore' : 'uiDelete');
+        const icon = meta.overridden ? 'fa-rotate-left' : 'fa-trash-can';
         body.innerHTML += `<tr>
             <td><strong>${escapeHtml(name)}</strong></td>
             <td><span style="font-family:var(--font-code); font-size:12px; color:var(--text-muted);">${escapeHtml(meta.driver) || '—'}</span></td>
@@ -2172,10 +2201,15 @@ function renderVendorTable() {
                 ? '<span style="color:var(--text-muted); font-size:12px;">—</span>'
                 : (isSystem
                     ? `<span style="color:var(--text-muted); font-size:12px;">${systemText}</span>`
-                    : `<button data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid fa-trash-can"></i> ${deleteText}</button>`)
+                    : `<button data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid ${icon}"></i> ${deleteText}</button>`)
             }</td>
         </tr>`;
     });
+    // Every driver ships with a builtin vendor: name them by that vendor.
+    const driverSel = document.getElementById('newVendorDriver');
+    if (driverSel) driverSel.innerHTML = Object.entries(globalVendors)
+        .filter(([, meta]) => meta.builtin && !meta.overridden)
+        .map(([name, meta]) => `<option value="${escapeHtml(meta.driver)}">${escapeHtml(name.toUpperCase())}</option>`).join('');
 }
 
 document.getElementById('vendorTableBody')?.addEventListener('click', (e) => {

@@ -677,7 +677,9 @@
         if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return Promise.resolve(null);
         let pending = drawerAnalysisCache.get(ip);
         if (!pending) {
-            pending = apiFetch('/api/config-analyzer/' + encodeURIComponent(ip))
+            const group = (cachedTopologyNodes || []).find(n => n.id === ip)?.group;
+            const known = (globalDevices || []).some(d => d.IP === ip && d.Group === group);
+            pending = apiFetch('/api/config-analyzer/' + encodeURIComponent(ip) + tenantQuery(known ? group : ''))
                 .then(res => (res && res.ok) ? res.json() : null)
                 .catch(() => null);
             drawerAnalysisCache.set(ip, pending);
@@ -1173,12 +1175,12 @@
                 const pm = await pmRes.json();
                 if (pm.devices && pm.devices.length) {
                     pm.devices.forEach(d => {
-                        if (!globalVersions[d.ip]) globalVersions[d.ip] = {};
                         // d.status is the tri-state the ping monitor already computed
                         // server-side: for a bastion-probe device (bastion tunnel, no ICMP)
                         // d.up is null and d.status is 'unknown' — never collapse that
                         // to 'offline', it would paint the map with a false down.
-                        globalVersions[d.ip].status = d.status === 'unknown' ? 'unknown' : (d.up ? 'online' : 'offline');
+                        const state = d.status === 'unknown' ? 'unknown' : (d.up ? 'online' : 'offline');
+                        pingMonitorScans(d.ip).forEach(scan => { scan.status = state; });
                     });
                 }
             }
@@ -1285,7 +1287,7 @@
 
         // Trasforma nodi filtrati per l'interfaccia interattiva Vis.js
         const nodes = filteredNodesData.map(n => {
-            const scan = globalVersions[n.id] || { version: tr('topoNotDetected'), status: n.status };
+            const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
             const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
             n.status = effectiveStatus;
             
@@ -3422,7 +3424,7 @@
         // dal backend insieme al MAC, che per un apparato senza IP è l'unico
         // identificativo stabile.
         const serial = [dev.Serial || topNode.serial, topNode.mac].filter(Boolean).join(' · ') || '—';
-        const software = (globalVersions[nodeId] || {}).version || topNode.version || '—';
+        const software = (globalVersions[scanKey(nodeId, topNode.group)] || {}).version || topNode.version || '—';
         const mgmtVlan = topNode.mgmt_vlan ? `VLAN ${topNode.mgmt_vlan}` : '';
         const vtp = [topNode.vtp_domain, topNode.vtp_mode].filter(Boolean).join(' · ');
         // Un AP non ha né VLAN di management né VTP: al loro posto vale sapere a
@@ -5428,7 +5430,7 @@
 
         const compact = schemaCompactLeaves(nodeData, linkData, GROUPABLE_TYPES);
         const nodes = nodeData.map((n, idx) => {
-            const scan = globalVersions[n.id] || { version: tr('topoNotDetected'), status: n.status };
+            const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
             const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
             n.status = effectiveStatus;
             const matchedDev = globalDevices.find(d => d.IP === n.id);

@@ -40,6 +40,7 @@
             body: JSON.stringify({ tenant: tenant, community: value })
         });
         if (res && res.ok) loadSnmpDefaults();
+        else await toastApiError(res);
     }
 
     function renderGroupsTable() {
@@ -200,7 +201,7 @@
     // vanished as soon as the user left the tab and came back.
     function jumpStatusIsUnmeasurable(d) {
         if (d.icmp_reachable !== false) return false;
-        const st = (globalVersions[d.IP] || {}).status;
+        const st = (scanOf(d) || {}).status;
         return !st || st === 'unknown';
     }
 
@@ -212,8 +213,8 @@
         // set per-device by /api/local-devices). Without this a bastion-probe device never
         // triaged falls into offline and the "Offline: N" tab contradicts the row.
         if (jumpStatusIsUnmeasurable(d)) return 'unknown';
-        const st = (globalVersions[d.IP] || {}).status;
-        return st === 'online' || st === 'auth_failed' ? st : 'offline';
+        const st = (scanOf(d) || {}).status;
+        return ['online', 'auth_failed', 'unknown'].includes(st) ? st : 'offline';
     }
 
     // Counts follow the tenant select (like the rows), not the search box.
@@ -236,7 +237,6 @@
     // lifecycle actions (decommission, reactivate, delete) act on one of them.
     const selectedDevices = new Set();
     const selKey = d => JSON.stringify([d.Group || '', d.IP]);
-    const selectedIps = () => [...new Set([...selectedDevices].map(k => JSON.parse(k)[1]))];
     const selectedPairs = () => [...selectedDevices].map(k => {
         const [tenant, ip] = JSON.parse(k);
         return { tenant, ip };
@@ -368,7 +368,7 @@
             const bucket = inventoryStatusBucket(d);
             if (invStatusFilter !== 'all' && bucket !== invStatusFilter) return;
 
-            const scan = globalVersions[d.IP] || { version: tr('devNotScanned'), status: "unknown" };
+            const scan = scanOf(d) || { version: tr('devNotScanned'), status: "unknown" };
 
             // Barra di ricerca: filtra su IP, hostname, vendor, gruppo, versione, stato
             if (term) {
@@ -421,7 +421,7 @@
             const iconBtn = (action, icon, title, extra = '') =>
                 `<button type="button" class="inv-icon-btn${extra}" data-action="${action}" data-ip="${ipAttr}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><i class="fa-solid ${icon}"></i></button>`;
 
-            devBody.innerHTML += `<tr class="${selected ? 'is-selected' : ''}">
+            devBody.innerHTML += `<tr class="${selected ? 'is-selected' : ''}" data-tenant="${escapeHtml(d.Group || '')}">
                 ${isViewer ? '' : `<td class="inv-check"><input type="checkbox" data-action="select-device" data-ip="${ipAttr}" data-key="${escapeHtml(selKey(d))}" ${selected ? 'checked' : ''}
                     aria-label="${escapeHtml(tr('ariaSelectDevice', { ip: d.IP }))}"></td>`}
                 <td data-sort-value="${bucket}">
@@ -485,28 +485,30 @@
         if (!btn) return;
         const action = btn.dataset.action;
         const ip = btn.dataset.ip;
-        if (action === 'open-cli') openCliModal(ip);
-        else if (action === 'edit-device') editDevice(ip);
-        else if (action === 'delete-device') deleteDevice(ip);
-        else if (action === 'ping-device') pingSingleDevice(ip, btn);
-        else if (action === 'triage-device') triageSingleDevice(ip, btn);
-        else if (action === 'rename-device') renameDevice(ip);
+        // Two organizations may own the same IP: the row says which one.
+        const tenant = btn.closest('tr')?.dataset.tenant;
+        if (action === 'open-cli') openCliModal(ip, tenant);
+        else if (action === 'edit-device') editDevice(ip, tenant);
+        else if (action === 'delete-device') deleteDevice(ip, tenant);
+        else if (action === 'ping-device') pingSingleDevice(ip, btn, tenant);
+        else if (action === 'triage-device') triageSingleDevice(ip, btn, tenant);
+        else if (action === 'rename-device') renameDevice(ip, tenant);
         else if (action === 'open-name-twins') openNameTwins(ip);
-        else if (action === 'download-backup') downloadBackup(ip);
-        else if (action === 'ot-vault') openOtVault(ip);
-        else if (action === 'upload-manual-config') window.openManualConfigWizard(ip);
+        else if (action === 'download-backup') downloadBackup(ip, tenant);
+        else if (action === 'ot-vault') openOtVault(ip, tenant);
+        else if (action === 'upload-manual-config') window.openManualConfigWizard(ip, tenant);
         else if (action === 'open-facet') openDeviceFacet(btn.dataset.facet, ip);
     });
 
     document.getElementById('deviceTableBody')?.addEventListener('change', (e) => {
         const probeSel = e.target.closest('select[data-action="reassign-device-probe"]');
         if (probeSel && probeSel.dataset.ip) {
-            reassignDeviceProbe(probeSel.dataset.ip, probeSel.value, probeSel);
+            reassignDeviceProbe(probeSel.dataset.ip, probeSel.value, probeSel, probeSel.closest('tr')?.dataset.tenant);
             return;
         }
         const sel = e.target.closest('select[data-action="reassign-device"]');
         if (sel && sel.dataset.ip) {
-            reassignDevice(sel.dataset.ip, sel.value, sel);
+            reassignDevice(sel.dataset.ip, sel.value, sel, sel.closest('tr')?.dataset.tenant);
         }
     });
 
@@ -746,8 +748,12 @@
     // per la modifica (§11.5b). Password/secret restano vuoti perché il server
     // non li restituisce mai: lasciarli vuoti ora vuol dire "invariate", si
     // compilano solo per cambiarle. Stessa regola della community SNMP.
-    async function editDevice(ip) {
-        const dev = globalDevices.find(d => d.IP === ip);
+    // tenant omitted: the first device with that IP, for callers that only know the IP.
+    const findDevice = (ip, tenant) => globalDevices.find(d =>
+        d.IP === ip && (tenant === undefined || (d.Group || '') === tenant));
+
+    async function editDevice(ip, tenant) {
+        const dev = findDevice(ip, tenant);
         if (!dev) return;
         // Selects first: refilling them afterwards would reset tenant/profile.
         await loadDeviceForm();
@@ -915,22 +921,24 @@
         }
     }
 
-    async function deleteDevice(ip) {
+    async function deleteDevice(ip, tenant) {
         if(confirm(tr('confirmDeleteDevice').replace("{ip}", ip))) {
             const res = await apiFetch('/api/delete-device', { 
                 method: 'POST', 
                 headers: {'Content-Type': 'application/json'}, 
-                body: JSON.stringify({ ip: ip }) 
+                body: JSON.stringify({ ip, tenant })
             });
             if (res && res.ok) {
                 refreshInventory();
+            } else {
+                await toastApiError(res);
             }
         }
     }
 
     // Rinomina un dispositivo gestito (imposta manualmente l'hostname mostrato).
-    async function renameDevice(ip) {
-        const dev = globalDevices.find(d => d.IP === ip);
+    async function renameDevice(ip, tenant) {
+        const dev = findDevice(ip, tenant);
         const current = dev ? (dev.Hostname || '') : '';
         const label = tr('promptRenameDevice').replace("{ip}", ip);
         const name = prompt(label, current);
@@ -939,7 +947,7 @@
         const res = await apiFetch('/api/rename-device', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ ip: ip, hostname: name.trim() })
+            body: JSON.stringify({ ip, tenant, hostname: name.trim() })
         });
         if (res && res.ok) {
             refreshInventory();
@@ -982,7 +990,8 @@
             loadSnmpDefaults();
             if (_onTenantCreated) await _onTenantCreated(name);
         } else if (res) {
-            alert(tr('alertGroupCreateError'));
+            const e = await res.json().catch(() => ({}));
+            alert(typeof e.detail === 'string' ? e.detail : tr('alertGroupCreateError'));
         }
     });
 
@@ -1041,7 +1050,7 @@
 
     async function addVendor() {
         const name = document.getElementById('newVendorName').value.trim().toLowerCase();
-        const drv  = document.getElementById('newVendorDriver').value.trim() || null;
+        const drv  = document.getElementById('newVendorDriver').value;
         if (!name) { alert(tr('alertVendorRequired')); return; }
         const res = await apiFetch('/api/vendors', {
             method:'POST', headers:{'Content-Type':'application/json'},
@@ -1049,19 +1058,22 @@
         });
         if (res && res.ok) {
             document.getElementById('newVendorName').value = '';
-            document.getElementById('newVendorDriver').value = '';
             closeModal('addVendorModal');
             await loadVendors();
+        } else {
+            await toastApiError(res);
         }
     }
 
     async function deleteVendor(name) {
-        if (!confirm(tr('confirmDeleteVendor').replace("{name}", name))) return;
+        const key = globalVendors[name]?.overridden ? 'confirmRestoreVendor' : 'confirmDeleteVendor';
+        if (!confirm(tr(key).replace("{name}", name))) return;
         const res = await apiFetch('/api/vendors/delete', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({name})
         });
-        if (res && res.ok) { await loadVendors(); }
+        if (res && res.ok) await loadVendors();
+        else await toastApiError(res);
     }
 
     // --- BACKGROUND JOBS (polling triage in background) ---
@@ -1109,12 +1121,12 @@
         closeModal('triageScopeModal');
     }
 
-    // ips: the bulk selection; omitted = every device of the group.
-    async function startGroupTriage(group, ips) {
+    // devices: the bulk selection ({ip, tenant}); omitted = every device of the group.
+    async function startGroupTriage(group, devices) {
         const res = await apiFetch("/api/run-triage", {
             method: "POST",
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Array.isArray(ips) ? { group, ips } : { group })
+            body: JSON.stringify(Array.isArray(devices) ? { group, devices } : { group })
         });
         if (res && res.ok) {
             closeTriageScopeModal();
@@ -1126,6 +1138,8 @@
             if (body.queued > 0) {
                 showToast(tr('triageQueuedForAgentProbes', { n: body.queued }), 'info');
             }
+        } else {
+            await toastApiError(res);
         }
     }
 
@@ -1161,6 +1175,8 @@
                 if (wasTriageRunning) {
                     wasTriageRunning = false;
                     refreshInventory();
+                    const blocked = (statusData.results || []).filter(r => r.result && r.result.code).map(r => `${orgLabel(r.tenant)} ${r.ip}`);
+                    if (blocked.length) showToast(tr('triageIdentityBlocked', { ips: blocked.join(', ') }), 'error');
                 }
             }
         } catch {
@@ -1795,9 +1811,9 @@
         closeSubnetScanModal();
     }
 
-    async function downloadBackup(ip) {
+    async function downloadBackup(ip, tenant) {
         try {
-            const res = await apiFetch(`/api/download-backup/${ip}`);
+            const res = await apiFetch(`/api/download-backup/${ip}${tenantQuery(tenant)}`);
             if (!res || !res.ok) {
                 alert(tr('alertDownloadError'));
                 return;
@@ -2022,8 +2038,8 @@
         return _probesCache;
     }
 
-    async function reassignDeviceProbe(ip, newProbe, selectEl) {
-        const dev = globalDevices.find(d => d.IP === ip);
+    async function reassignDeviceProbe(ip, newProbe, selectEl, tenant) {
+        const dev = findDevice(ip, tenant);
         if (!dev || newProbe === (dev.Probe || 'central')) return;
         const previous = dev.Probe || 'central';
         selectEl.disabled = true;
@@ -2031,7 +2047,7 @@
             const res = await apiFetch('/api/reassign-device-probe', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ip, new_probe: newProbe })
+                body: JSON.stringify({ ip, tenant, new_probe: newProbe })
             });
             if (res && res.ok) {
                 dev.Probe = newProbe;
@@ -2050,8 +2066,8 @@
     }
 
     // The inline select picks a location; its organization comes with it.
-    async function reassignDevice(ip, newLocation, selectEl) {
-        const dev = globalDevices.find(d => d.IP === ip);
+    async function reassignDevice(ip, newLocation, selectEl, tenant) {
+        const dev = findDevice(ip, tenant);
         const loc = locationById(newLocation);
         const original = dev?.Location || '';
         if (!dev || !loc || newLocation === original) return;
@@ -2061,7 +2077,7 @@
             const res = await apiFetch("/api/reassign-device", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ip, new_group: loc.org, new_location: loc.id })
+                body: JSON.stringify({ ip, tenant, new_group: loc.org, new_location: loc.id })
             });
             if (res && res.ok) {
                 refreshInventory();
@@ -2089,60 +2105,92 @@
 
     let pingInProgress = false;
 
-    function setDeviceStatus(ip, status) {
-        if (!globalVersions[ip]) globalVersions[ip] = { version: tr('devNotScanned'), vendor: "cisco" };
-        globalVersions[ip].status = status;
-        setMapNodeStatus(ip, status);
+    // key: a globalVersions key, see scanKey(). Map nodes are keyed by IP alone.
+    function setDeviceStatus(key, status) {
+        if (!globalVersions[key]) globalVersions[key] = { version: tr('devNotScanned'), vendor: "cisco" };
+        globalVersions[key].status = status;
+        setMapNodeStatus(key.split('|').pop(), status);
     }
 
-    async function pingSingleDevice(ip, btnEl) {
+    async function pingSingleDevice(ip, btnEl, tenant) {
         btnEl.disabled = true;
         btnEl.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
         try {
-            const res = await apiFetch(`/api/ping/${ip}`);
+            const res = await apiFetch(`/api/ping/${ip}${tenantQuery(tenant)}`);
             if (res && res.ok) {
                 const data = await res.json();
                 // null = not measurable (bastion probe: ICMP cannot cross the bastion
                 // tunnel, see routers/triage.py's ping_single), never a false OFFLINE.
-                setDeviceStatus(ip, data.reachable === null ? "unknown" : (data.reachable ? "online" : "offline"));
+                setDeviceStatus(scanKey(ip, tenant), data.reachable === null ? "unknown" : (data.reachable ? "online" : "offline"));
             }
         } catch (e) { }
         renderDeviceTable();
     }
 
-    async function triageSingleDevice(ip, btnEl) {
+    // The device that answered may be another customer's on the same IP. True
+    // when the operator confirmed it is this one and the triage can run again.
+    async function confirmDeviceIdentity(ip, tenant, data) {
+        const org = tenant ? orgLabel(tenant) : '';
+        if (data.code === 'serial_changed') {
+            return confirm(tr('triageConfirmSerial', { msg: data.message, org }));
+        }
+        if (data.code !== 'host_key_new' && data.code !== 'host_key_changed') return false;
+        if (!confirm(tr('triageConfirmKey', { msg: data.message, org }))) return false;
+        const res = await apiFetch(`/api/triage/${ip}/confirm-host-key`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tenant, fingerprint: data.fingerprint })
+        });
+        if (res && res.ok) return true;
+        await toastApiError(res);
+        return false;
+    }
+
+    async function triageSingleDevice(ip, btnEl, tenant, acceptSerial) {
+        const key = scanKey(ip, tenant);
         btnEl.disabled = true;
         btnEl.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
         let failure = null;
+        let refused = null;
+        const query = new URLSearchParams();
+        if (tenant) query.set('tenant', tenant);
+        if (acceptSerial) query.set('accept_serial', acceptSerial);
         try {
-            const res = await apiFetch(`/api/triage/${ip}`, { method: "POST" });
+            const res = await apiFetch(`/api/triage/${ip}?${query}`, { method: "POST" });
             if (res && res.ok) {
                 const data = await res.json();
                 if (data.status === "success") {
-                    setDeviceStatus(ip, "online");
-                    if (data.version) globalVersions[ip].version = data.version;
-                    const dev = globalDevices.find(d => d.IP === ip);
+                    setDeviceStatus(key, "online");
+                    if (data.version) globalVersions[key].version = data.version;
+                    const dev = findDevice(ip, tenant);
                     if (dev && data.hostname) dev.Hostname = data.hostname;
                 } else {
-                    setDeviceStatus(ip, "offline");
+                    setDeviceStatus(key, data.inventory_status || "offline");
+                    if (data.code) refused = data;
                     failure = data.message || tr('devUnknownError');
                 }
             }
         } catch (e) {
-            setDeviceStatus(ip, "offline");
+            setDeviceStatus(key, "offline");
         }
         renderDeviceTable();
+        if (refused && ['host_key_new', 'host_key_changed', 'serial_changed'].includes(refused.code)) {
+            if (await confirmDeviceIdentity(ip, tenant, refused)) {
+                await triageSingleDevice(ip, btnEl, tenant, refused.serial || acceptSerial);
+            }
+            return;
+        }
         if (failure) alert(`${tr('alertTriageFailed')}${failure}`);
     }
 
-    // ips: the bulk selection; omitted = every device of the tenant in the filter.
-    async function runPingCheck(ips) {
+    // devices: the bulk selection ({ip, tenant}); omitted = every device of the tenant in the filter.
+    async function runPingCheck(devices) {
         if (pingInProgress) return;
         pingInProgress = true;
 
         const btn = document.getElementById("btnPingCheck");
         const filterSelect = document.getElementById("filterGroupSelect");
-        const group = Array.isArray(ips) ? "all" : (filterSelect ? filterSelect.value : "all");
+        const group = Array.isArray(devices) ? "all" : (filterSelect ? filterSelect.value : "all");
         const groupLabel = group === "all" ? tr('allTenants') : group;
 
         btn.disabled = true;
@@ -2152,7 +2200,7 @@
             const res = await apiFetch("/api/ping-check", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(Array.isArray(ips) ? { group, ips } : { group })
+                body: JSON.stringify(Array.isArray(devices) ? { group, devices } : { group })
             });
             if (res && res.ok) {
                 const data = await res.json();
@@ -2172,8 +2220,8 @@
     function applyPingResultsToTable(results) {
         // null = not measurable (bastion probe: ICMP cannot cross the bastion tunnel,
         // see routers/triage.py's ping_check), never a false OFFLINE.
-        Object.entries(results || {}).forEach(([ip, alive]) => {
-            setDeviceStatus(ip, alive === null ? "unknown" : (alive ? "online" : "offline"));
+        Object.entries(results || {}).forEach(([key, alive]) => {
+            setDeviceStatus(key, alive === null ? "unknown" : (alive ? "online" : "offline"));
         });
         renderDeviceTable();
     }
@@ -2240,9 +2288,9 @@
         syncInventorySelection();
     });
 
-    document.getElementById('btnSelTriage')?.addEventListener('click', () => startGroupTriage('all', selectedIps()));
-    document.getElementById('btnSelPing')?.addEventListener('click', () => runPingCheck(selectedIps()));
-    document.getElementById('btnSelCommands')?.addEventListener('click', () => openBulkCommandModal(selectedIps()));
+    document.getElementById('btnSelTriage')?.addEventListener('click', () => startGroupTriage('all', selectedPairs()));
+    document.getElementById('btnSelPing')?.addEventListener('click', () => runPingCheck(selectedPairs()));
+    document.getElementById('btnSelCommands')?.addEventListener('click', () => openBulkCommandModal([...selectedDevices]));
     document.getElementById('btnSelDecommission')?.addEventListener('click', () => openLifecycleModal('decommission'));
     document.getElementById('btnSelReactivate')?.addEventListener('click', () => openLifecycleModal('reactivate'));
     document.getElementById('btnSelDelete')?.addEventListener('click', () => openLifecycleModal('delete'));
@@ -2607,6 +2655,9 @@
             });
             if (res && res.ok) {
                 sched.enabled = enabled;
+            } else {
+                await toastApiError(res);
+                await loadAndRenderSchedules();  // the switch goes back to what is saved
             }
         } catch { }
     }
@@ -2773,6 +2824,7 @@
     // --- OT CONFIG / PROJECT VAULT ---
 
     let _otVaultIp = '';
+    let _otVaultTenant = '';
 
     function _otVaultFormatBytes(n) {
         const val = Number(n) || 0;
@@ -2781,9 +2833,10 @@
         return `${(val / (1024 * 1024)).toFixed(2)} MB`;
     }
 
-    async function openOtVault(ip) {
+    async function openOtVault(ip, tenant) {
         _otVaultIp = String(ip || '');
-        const dev = (globalDevices || []).find(d => d.IP === _otVaultIp);
+        _otVaultTenant = tenant || '';
+        const dev = findDevice(_otVaultIp, tenant);
         const sub = document.getElementById('otVaultDeviceSubtitle');
         if (sub) {
             const name = dev && dev.Hostname ? `${dev.Hostname} · ` : '';
@@ -2806,7 +2859,7 @@
         if (!listEl || !_otVaultIp) return;
         listEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-muted); font-size:12px;">${escapeHtml(tr('otVaultLoading'))}</div>`;
         try {
-            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}`);
+            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}${tenantQuery(_otVaultTenant)}`);
             if (!res || !res.ok) {
                 listEl.innerHTML = `<div class="alert-box alert-danger">${escapeHtml(tr('otVaultLoadError'))}</div>`;
                 return;
@@ -2905,7 +2958,7 @@
         if (btn) btn.disabled = true;
         try {
             const content_b64 = await _readFileAsBase64(file);
-            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}`, {
+            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}${tenantQuery(_otVaultTenant)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2935,7 +2988,7 @@
 
     async function verifyOtVaultIntegrity() {
         if (!_otVaultIp) return;
-        const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/verify`, { method: 'POST' });
+        const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/verify${tenantQuery(_otVaultTenant)}`, { method: 'POST' });
         if (!res || !res.ok) {
             showToast(tr('otVaultVerifyError'), 'error');
             return;
@@ -2948,7 +3001,7 @@
     async function downloadOtVaultArtifact(vid) {
         if (!_otVaultIp || !vid) return;
         try {
-            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/download/${encodeURIComponent(vid)}`);
+            const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/download/${encodeURIComponent(vid)}${tenantQuery(_otVaultTenant)}`);
             if (!res || !res.ok) {
                 const err = res ? await res.json().catch(() => ({})) : {};
                 showToast((err && err.detail) || tr('alertDownloadError'), 'error');
@@ -2975,7 +3028,7 @@
 
     async function deleteOtVaultArtifact(vid) {
         if (!_otVaultIp || !vid) return;
-        const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/${encodeURIComponent(vid)}`, { method: 'DELETE' });
+        const res = await apiFetch(`/api/ot-vault/${encodeURIComponent(_otVaultIp)}/${encodeURIComponent(vid)}${tenantQuery(_otVaultTenant)}`, { method: 'DELETE' });
         if (!res || !res.ok) {
             showToast(tr('otVaultDeleteError'), 'error');
             return;

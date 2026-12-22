@@ -306,19 +306,28 @@ def identities_bulk_assign(identity_id: str, payload: BulkAssignIdentitySchema,
     # Scoping per sede: un operatore limitato non può toccare device fuori
     # dalle proprie sedi. Gli IP non ammessi vengono saltati (non un errore
     # globale: l'azione parziale resta utile).
-    devices_by_ip = {d['IP']: d for d in inventory_manager.get_all_devices()}
+    devices_by_ip: dict = {}
+    for d in inventory_manager.get_all_devices():
+        devices_by_ip.setdefault(d['IP'], []).append(d)
     allowed_ips = []
+    tenant_of = {}
     skipped = []
     for ip in payload.ips:
-        d = devices_by_ip.get(ip)
-        if d is None:
+        matches = devices_by_ip.get(ip)
+        if not matches:
             skipped.append({"ip": ip, "reason": "not_found"})
             continue
-        if scope is not None and d.get('Group', '') not in scope:
+        if scope is not None:
+            matches = [d for d in matches if d.get('Group', '') in scope]
+        if not matches:
             skipped.append({"ip": ip, "reason": "forbidden"})
             continue
+        if len(matches) > 1:  # two tenants share it: guessing gives one the other's login
+            skipped.append({"ip": ip, "reason": "ambiguous"})
+            continue
         allowed_ips.append(ip)
-    assigned, not_found = inventory_manager.bulk_assign_profile(allowed_ips, profile)
+        tenant_of[ip] = matches[0].get('Group')
+    assigned, not_found = inventory_manager.bulk_assign_profile(allowed_ips, profile, tenant_of)
     for ip in not_found:
         skipped.append({"ip": ip, "reason": "not_found"})
     log_audit(

@@ -454,9 +454,9 @@ class TestDevicesTabRestyle(unittest.TestCase):
             self.assertIn(f'id="{_id}"', html)
         with open(os.path.join("static", "js", "devices.js"), encoding="utf-8") as f:
             devices = f.read()
-        self.assertIn("startGroupTriage('all', selectedIps())", devices)
-        self.assertIn("runPingCheck(selectedIps())", devices)
-        self.assertIn("openBulkCommandModal(selectedIps())", devices)
+        self.assertIn("startGroupTriage('all', selectedPairs())", devices)
+        self.assertIn("runPingCheck(selectedPairs())", devices)
+        self.assertIn("openBulkCommandModal([...selectedDevices])", devices)
         # rows are re-rendered from state: patching cells by index broke every
         # time a column moved, and this redesign moved all of them
         self.assertNotIn("cells[", devices)
@@ -507,11 +507,13 @@ class TestGroupsTabRestyle(unittest.TestCase):
         tab_end = html.index('<div id="tab-blueprint"')
         tab_html = html[tab_start:tab_end]
         self.assertIn('class="page-head"', tab_html)
-        # tenants table + vendor registry, both flush tables; adding a vendor
-        # is a dialog opened from the registry header.
-        self.assertEqual(tab_html.count('class="panel panel-flush"'), 2)
-        self.assertIn('data-open-modal="addVendorModal"', tab_html)
-        self.assertGreaterEqual(tab_html.count('class="table-wrap"'), 2)
+        # Tenants only: the vendor registry is a Settings section.
+        self.assertEqual(tab_html.count('class="panel panel-flush"'), 1)
+        self.assertEqual(tab_html.count('class="table-wrap"'), 1)
+        settings = html[html.index('<div id="tab-settings"'):html.index('<div id="tab-interfaces"')]
+        for needle in ('id="setSecVendors"', 'id="vendorTableBody"', 'data-open-modal="addVendorModal"'):
+            self.assertNotIn(needle, tab_html)
+            self.assertIn(needle, settings)
         self.assertNotIn('table-container', tab_html)
 
     def test_i18n_keys_both_langs(self):
@@ -873,7 +875,7 @@ class TestConfigAnalyzerTabRestyle(unittest.TestCase):
         # template-literal call). The button lives in the inventory tab but is
         # part of this tab's config/backup contract.
         self.assertIn('/api/download-backup/', html)
-        self.assertIn('apiFetch(`/api/download-backup/${ip}`)', html)
+        self.assertIn('apiFetch(`/api/download-backup/${ip}${tenantQuery(tenant)}`)', html)
         # GET /api/config-analyzer/{ip} (per-device) is a real server route
         # (config_analyzer_device); it IS called from static/js/core.js
         # (showPortConfig -> apiFetch('/api/config-analyzer/' + switchIp)) for the
@@ -1414,9 +1416,9 @@ class TestSettingsTabRestyle(unittest.TestCase):
             html)
         # The self-signed certificate, restart, fleet-versions, ping-monitor,
         # observability, tenant telemetry, application, cloud-backup, SMTP, SSO
-        # and AI profiles panels stay admin-gated in-body (one gate per
+        # AI profiles and vendor registry panels stay admin-gated in-body (one gate per
         # admin-only concern).
-        self.assertEqual(self._tab(html).count("requires-admin"), 12)
+        self.assertEqual(self._tab(html).count("requires-admin"), 13)
         self.assertIn('class="panel requires-admin set-section"', self._tab(html))
         # Every loader is also role-gated server-side of the render.
         self.assertIn("if (!isAdminRole(currentRole)) return;", html)
@@ -1429,9 +1431,9 @@ class TestSettingsTabRestyle(unittest.TestCase):
         # safety, self-signed certificate, application restart, fleet versions,
         # ping monitor, observability, tenant telemetry, application (general), cloud backup,
         # SMTP, single sign-on, session lifetime, demo mode, factory reset, AI
-        # profiles -- each with an entry in the settings index.
-        self.assertEqual(tab.count('class="panel '), 17)
-        self.assertEqual(tab.count('data-settings-jump='), 17)
+        # profiles, vendor registry -- each with an entry in the settings index.
+        self.assertEqual(tab.count('class="panel '), 18)
+        self.assertEqual(tab.count('data-settings-jump='), 18)
         for sec in re.findall(r'data-settings-jump="([^"]+)"', tab):
             self.assertIn(f'id="{sec}"', tab)
 
@@ -2414,7 +2416,7 @@ class TestCaTriageButton(unittest.TestCase):
         js = self._js()
         fn = js[js.index("async function caTriageDevice"):]
         fn = fn[:fn.index("function destroyCaNetworks")]
-        self.assertIn("triageSingleDevice(ip, btnEl)", fn)
+        self.assertIn("triageSingleDevice(ip, btnEl, btnEl.dataset.tenant)", fn)
         # Senza il refetch il bottone sembrerebbe non fare niente.
         self.assertIn("fetchConfigAnalyzer()", fn)
         self.assertIn("data-ca-ip", fn)
