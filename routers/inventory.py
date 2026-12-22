@@ -144,6 +144,9 @@ def get_devices_and_versions(current_user = Depends(get_current_user)):
     from collectors import mac_history
     positions = mac_history.device_positions([d["IP"] for d in devices],
                                              tenants=scope)
+    # One lookup per probe, not one per device.
+    direct_path = {p: probe_manager.has_direct_path(p)
+                   for p in {d.get("Probe") for d in devices}}
     devices_enriched = []
     for d in devices:
         dev_copy = dict(d)
@@ -160,7 +163,7 @@ def get_devices_and_versions(current_user = Depends(get_current_user)):
         # ICMP cannot cross the bastion tunnel of a bastion probe: the inventory
         # table's status cell must not paint one of its devices "offline" from
         # a ping it never actually ran (see services.probe_manager.has_direct_path).
-        dev_copy["icmp_reachable"] = probe_manager.has_direct_path(d.get("Probe"))
+        dev_copy["icmp_reachable"] = direct_path[d.get("Probe")]
         dev_copy["manual"] = inventory_manager.is_manual(d)
         # La community non esce mai da qui, nemmeno cifrata: alla UI serve
         # sapere SE il polling SNMP è configurato, non quale sia il segreto.

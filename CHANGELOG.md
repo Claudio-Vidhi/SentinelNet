@@ -10,6 +10,14 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.5] - 2026-12-22
+
+### Fixed
+
+- The device list took about a second with 1000 devices, and half a minute with
+  many users at once: it opened the database once per device to read its probe.
+  It now looks each probe up once, without the database.
+
 ## [0.73.4] - 2026-12-22
 
 ### Added
