@@ -186,9 +186,6 @@ class UnparseableAceIsReported(unittest.TestCase):
     """An ACE the parser cannot read must not yield a confident verdict."""
 
     IOS_OBJECT_GROUP = """hostname switch-01
-object-group service SVC
- tcp eq 443
-!
 ip access-list extended EDGE_IN
  10 permit object-group SVC object-group SRC any
  20 deny ip any any

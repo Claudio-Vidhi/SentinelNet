@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import ipaddress
 import re
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 
 def ip_to_int(ip: str) -> int:
@@ -278,6 +278,74 @@ class Flow:
         }
 
 
+@dataclass(frozen=True)
+class ServiceTerm:
+    """One service of a rule: a protocol together with ITS ports.
+
+    A rule that lists HTTPS and DNS matches tcp/443 and udp/53. Keeping the
+    protocols in one set and the ports in another also matches udp/443, and
+    adding PING, which has no port, opened every TCP port.
+    """
+    protos: Optional[FrozenSet[int]] = None  # None = ANY
+    dst_ports: Optional[PortSet] = None      # None = ANY
+    src_ports: Optional[PortSet] = None      # None = ANY
+    icmp_types: Optional[FrozenSet[int]] = None  # None = ANY
+
+    def matches(self, flow: Flow, flow_pnum: Optional[int]) -> bool:
+        if self.protos is not None and flow_pnum is not None and flow_pnum not in self.protos:
+            return False
+        # Unset on the flow means the caller did not say: it cannot exclude.
+        if self.icmp_types is not None and flow.icmp_type is not None:
+            if flow.icmp_type not in self.icmp_types:
+                return False
+        if self.src_ports is not None and flow.sport is not None:
+            if not self.src_ports.contains_port(flow.sport):
+                return False
+        if self.dst_ports is not None and flow.dport is not None:
+            if not self.dst_ports.contains_port(flow.dport):
+                return False
+        return True
+
+    def contains(self, other: ServiceTerm) -> bool:
+        for mine, theirs in ((self.protos, other.protos), (self.icmp_types, other.icmp_types)):
+            if mine is not None and (theirs is None or not theirs <= mine):
+                return False
+        for mine_p, theirs_p in ((self.src_ports, other.src_ports), (self.dst_ports, other.dst_ports)):
+            if mine_p is not None and (theirs_p is None or not mine_p.contains_portset(theirs_p)):
+                return False
+        return True
+
+    def intersects(self, other: ServiceTerm) -> bool:
+        for a, b in ((self.protos, other.protos), (self.icmp_types, other.icmp_types)):
+            if a is not None and b is not None and not (a & b):
+                return False
+        for p, q in ((self.src_ports, other.src_ports), (self.dst_ports, other.dst_ports)):
+            if p is not None and q is not None and not p.intersects(q):
+                return False
+        return True
+
+
+def service_fields(terms: Sequence[ServiceTerm]) -> Dict[str, Any]:
+    """FieldSet arguments for a list of services.
+
+    ``services`` is what matching uses. The per-dimension unions next to it
+    are a summary for display and for "is the service any" checks.
+    """
+    protos: Optional[Set[int]] = set()
+    icmp: Optional[Set[int]] = set()
+    ports: Optional[List[Tuple[int, int]]] = []
+    for t in terms:
+        protos = None if protos is None or t.protos is None else protos | t.protos
+        icmp = None if icmp is None or t.icmp_types is None else icmp | t.icmp_types
+        ports = None if ports is None or t.dst_ports is None else ports + list(t.dst_ports.intervals)
+    return {
+        "protos": protos or None,
+        "icmp_types": icmp or None,
+        "dst_ports": PortSet.from_list(ports) if ports else None,
+        "services": tuple(terms) or None,
+    }
+
+
 @dataclass
 class FieldSet:
     """Multidimensional packet domain for an ACE or firewall rule."""
@@ -298,6 +366,19 @@ class FieldSet:
     # claim it covers another rule: dropping 'echo-reply' off an ACE is what
     # made an ICMP echo rule look shadowed by a reply rule it can never catch.
     narrowing_quals: Tuple[str, ...] = ()
+    # The services as written, when the rule can list several. None = the rule
+    # has one service, described by the protos/ports/icmp_types above.
+    services: Optional[Tuple[ServiceTerm, ...]] = None
+
+    def service_terms(self) -> Tuple[ServiceTerm, ...]:
+        if self.services is not None:
+            return self.services
+        return (ServiceTerm(
+            protos=None if self.protos is None else frozenset(self.protos),
+            dst_ports=self.dst_ports,
+            src_ports=self.src_ports,
+            icmp_types=None if self.icmp_types is None else frozenset(self.icmp_types),
+        ),)
 
     def is_any_any(self) -> bool:
         """Check if rule matches any source, any destination, any service and any interface.
@@ -337,19 +418,11 @@ class FieldSet:
         if self.established and not other.established:
             return False
 
-        # Protocols
-        if self.protos is not None:
-            if other.protos is None:
-                return False
-            if not other.protos.issubset(self.protos):
-                return False
-
-        # ICMP message types
-        if self.icmp_types is not None:
-            if other.icmp_types is None:
-                return False
-            if not other.icmp_types.issubset(self.icmp_types):
-                return False
+        # Services: every one of other must fit inside one of self
+        # ponytail: single-term superset, same ceiling as the rule check above.
+        mine = self.service_terms()
+        if not all(any(s.contains(o) for s in mine) for o in other.service_terms()):
+            return False
 
         # Source IPs: every cube in other must be contained in at least one cube in self
         for o_cube in other.src_ips:
@@ -359,20 +432,6 @@ class FieldSet:
         # Destination IPs
         for o_cube in other.dst_ips:
             if not any(s_cube.contains_cube(o_cube) for s_cube in self.dst_ips):
-                return False
-
-        # Source ports
-        if self.src_ports is not None:
-            if other.src_ports is None:
-                return False
-            if not self.src_ports.contains_portset(other.src_ports):
-                return False
-
-        # Destination ports
-        if self.dst_ports is not None:
-            if other.dst_ports is None:
-                return False
-            if not self.dst_ports.contains_portset(other.dst_ports):
                 return False
 
         # Ingress interfaces
@@ -400,15 +459,10 @@ class FieldSet:
         if self.opaque or other.opaque:
             return False
 
-        # Protocols
-        if self.protos is not None and other.protos is not None:
-            if not (self.protos & other.protos):
-                return False
-
-        # ICMP message types
-        if self.icmp_types is not None and other.icmp_types is not None:
-            if not (self.icmp_types & other.icmp_types):
-                return False
+        # Services
+        theirs = other.service_terms()
+        if not any(s.intersects(o) for s in self.service_terms() for o in theirs):
+            return False
 
         # Source IPs: any cube in self must intersect any cube in other
         src_match = any(s.intersects(o) for s in self.src_ips for o in other.src_ips)
@@ -419,16 +473,6 @@ class FieldSet:
         dst_match = any(s.intersects(o) for s in self.dst_ips for o in other.dst_ips)
         if not dst_match:
             return False
-
-        # Source ports
-        if self.src_ports is not None and other.src_ports is not None:
-            if not self.src_ports.intersects(other.src_ports):
-                return False
-
-        # Destination ports
-        if self.dst_ports is not None and other.dst_ports is not None:
-            if not self.dst_ports.intersects(other.dst_ports):
-                return False
 
         # Ingress interfaces
         if self.ingress_intfs is not None and other.ingress_intfs is not None:
@@ -478,17 +522,10 @@ class FieldSet:
             if not (flow.established or (flow.tcp_flags and "established" in flow.tcp_flags.lower())):
                 return False
 
-        # Protocol
+        # Service: protocol, ports and ICMP message type
         flow_pnum = proto_from_name(flow.proto)
-        if self.protos is not None:
-            if flow_pnum is not None and flow_pnum not in self.protos:
-                return False
-
-        # ICMP message type. Unset on the flow means the caller did not say
-        # which ICMP message this is, so the dimension cannot exclude it.
-        if self.icmp_types is not None and flow.icmp_type is not None:
-            if flow.icmp_type not in self.icmp_types:
-                return False
+        if not any(t.matches(flow, flow_pnum) for t in self.service_terms()):
+            return False
 
         # Source IP
         try:
@@ -505,16 +542,6 @@ class FieldSet:
                 return False
         except Exception:
             return False
-
-        # Source port
-        if self.src_ports is not None and flow.sport is not None:
-            if not self.src_ports.contains_port(flow.sport):
-                return False
-
-        # Destination port
-        if self.dst_ports is not None and flow.dport is not None:
-            if not self.dst_ports.contains_port(flow.dport):
-                return False
 
         # Ingress interface
         if self.ingress_intfs is not None and flow.ingress_intf is not None:
@@ -562,7 +589,7 @@ class Route:
     prefix_cube: Cube
     next_hop: Optional[str] = None
     interface: str = ""
-    source: str = "static"  # connected | static | manual
+    source: str = "static"  # connected | static | manual | discard (Null0, blackhole)
     distance: int = 1
     metric: int = 0
     vrf: str = ""
@@ -575,8 +602,12 @@ class RouteTable:
     dynamic_routing_present: bool = False
     protocols: List[str] = field(default_factory=list)
 
-    def lookup(self, dst_ip: str) -> Optional[Route]:
-        """Perform longest-prefix match for dst_ip."""
+    def lookup(self, dst_ip: str, vrf: Optional[str] = None) -> Optional[Route]:
+        """Perform longest-prefix match for dst_ip.
+
+        ``vrf`` restricts the search to one table ("" is the global one);
+        None searches them all, for callers that do not know the ingress.
+        """
         try:
             ip_val = ip_to_int(dst_ip)
         except Exception:
@@ -586,6 +617,8 @@ class RouteTable:
         best_prefix_len = -1
 
         for r in self.routes:
+            if vrf is not None and r.vrf != vrf:
+                continue
             if r.prefix_cube.contains_ip(ip_val):
                 p_len = mask_to_prefix_len(r.prefix_cube.mask) or 0
                 if p_len > best_prefix_len:

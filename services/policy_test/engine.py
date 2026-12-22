@@ -88,6 +88,18 @@ def _derive_ingress_intf(src_ip: str, route_table: RouteTable) -> Optional[str]:
     return None
 
 
+def _discarded(route: Route, steps: List[Step], dynamic_present: bool,
+               unresolved: List[str], flow: Flow) -> Trace:
+    """Trace of a flow whose best route is Null0, blackhole or discard."""
+    steps.append(Step(
+        kind="route", prefix=route.prefix, next_hop="discard", egress=route.interface,
+        source=route.source, matched="discard route", action="deny",
+        note="the best route discards the packet",
+    ))
+    return Trace(verdict="DENY", steps=steps, dynamic_routing_present=dynamic_present,
+                 unresolved=unresolved, flow=flow.to_dict())
+
+
 def evaluate_ios(env: IOSPolicyEnvironment, flow: Flow) -> Trace:
     """Evaluate a Flow through a Cisco IOS policy and routing environment."""
     steps: List[Step] = []
@@ -116,7 +128,8 @@ def evaluate_ios(env: IOSPolicyEnvironment, flow: Flow) -> Trace:
     iface_info = _find_interface(env.interfaces, ingress)
     if iface_info is not None:
         acl_in_name = iface_info.get("acl_in")
-        if acl_in_name and acl_in_name in env.acls:
+        # An ACL with no entries permits everything, like one never defined.
+        if acl_in_name and acl_in_name in env.acls and env.acls[acl_in_name].rules:
             acl = env.acls[acl_in_name]
             matched_rule: Optional[Rule] = _first_match(acl.rules, evaluated_flow)
 
@@ -220,8 +233,23 @@ def evaluate_ios(env: IOSPolicyEnvironment, flow: Flow) -> Trace:
             note="ingress interface unknown; inbound ACL skipped",
         ))
 
-    # 3. Route Lookup
-    route = env.route_table.lookup(flow.dst_ip)
+    # 3. Route Lookup, in the routing table of the ingress interface
+    vrf = str(iface_info.get("vrf") or "") if iface_info is not None else None
+
+    # Traffic for the device itself is delivered, not routed: no egress ACL.
+    for name, info in env.interfaces.items():
+        own = [info.get("ip")] + [s.get("ip") for s in info.get("secondary_ips") or []]
+        if flow.dst_ip in own and not info.get("shutdown") and vrf in (None, info.get("vrf") or ""):
+            steps.append(Step(
+                kind="route", prefix=f"{flow.dst_ip}/32", egress=name, source="local",
+                action="permit", note="destination is an address of this device",
+            ))
+            return Trace(
+                verdict="PERMIT", steps=steps, dynamic_routing_present=dynamic_present,
+                unresolved=unresolved, flow=evaluated_flow.to_dict(),
+            )
+
+    route = env.route_table.lookup(flow.dst_ip, vrf)
     if route is None:
         steps.append(Step(
             kind="route",
@@ -236,6 +264,19 @@ def evaluate_ios(env: IOSPolicyEnvironment, flow: Flow) -> Trace:
             dynamic_routing_present=dynamic_present,
             unresolved=unresolved,
             flow=evaluated_flow.to_dict(),
+        )
+
+    if route.source == "discard":
+        return _discarded(route, steps, dynamic_present, unresolved, evaluated_flow)
+    if route.next_hop and not route.interface:
+        steps.append(Step(
+            kind="route", prefix=route.prefix, next_hop=route.next_hop,
+            source=route.source, matched="next_hop_unresolved", action="unknown",
+            note="next hop is not reachable through a connected or static route",
+        ))
+        return Trace(
+            verdict="UNKNOWN", steps=steps, dynamic_routing_present=dynamic_present,
+            unresolved=unresolved, flow=evaluated_flow.to_dict(),
         )
 
     egress = route.interface
@@ -253,7 +294,7 @@ def evaluate_ios(env: IOSPolicyEnvironment, flow: Flow) -> Trace:
     out_iface_info = _find_interface(env.interfaces, egress)
     if out_iface_info is not None:
         acl_out_name = out_iface_info.get("acl_out")
-        if acl_out_name and acl_out_name in env.acls:
+        if acl_out_name and acl_out_name in env.acls and env.acls[acl_out_name].rules:
             acl = env.acls[acl_out_name]
             matched_rule = _first_match(acl.rules, evaluated_flow)
 
@@ -350,8 +391,13 @@ def evaluate_fortios_chain(
     route_table: RouteTable,
     flow: Flow,
     unresolved_objects: Optional[List[str]] = None,
+    default_permit: str = "",
 ) -> Trace:
-    """Evaluate a Flow through FortiOS routing and security policies."""
+    """Evaluate a Flow through FortiOS routing and security policies.
+
+    ``default_permit`` names the vendor default that lets the flow through
+    when no policy matches; empty means the usual implicit deny.
+    """
     steps: List[Step] = []
     unresolved = list(unresolved_objects or [])
     dynamic_present = route_table.dynamic_routing_present
@@ -374,6 +420,9 @@ def evaluate_fortios_chain(
             unresolved=unresolved,
             flow=flow.to_dict(),
         )
+
+    if route.source == "discard":
+        return _discarded(route, steps, dynamic_present, unresolved, flow)
 
     egress = flow.egress_intf or route.interface
     ingress = flow.ingress_intf or _derive_ingress_intf(flow.src_ip, route_table)
@@ -479,6 +528,12 @@ def evaluate_fortios_chain(
                 flow=evaluated_flow.to_dict(),
             )
 
+    if default_permit:
+        steps.append(Step(kind="policy", acl="default", matched=default_permit,
+                          action="permit", note=default_permit))
+        return Trace(verdict="PERMIT", steps=steps, dynamic_routing_present=dynamic_present,
+                     unresolved=unresolved, flow=evaluated_flow.to_dict())
+
     # 3. Implicit deny (Policy 0)
     steps.append(Step(
         kind="policy",
@@ -502,6 +557,7 @@ def evaluate(env: Any, flow: Flow) -> Trace:
     """Generic entry point: dispatches to evaluate_ios or evaluate_fortios/zone."""
     if hasattr(env, "policies") and hasattr(env, "route_table"):
         iface_to_zone = getattr(env, "iface_to_zone", None) or {}
+        default_permit = "default-policy permit-all" if getattr(env, "default_permit", False) else ""
         if iface_to_zone:
             # Map physical interface (either caller-supplied or route-derived) to its security zone
             route = env.route_table.lookup(flow.dst_ip)
@@ -511,6 +567,8 @@ def evaluate(env: Any, flow: Flow) -> Trace:
             ingress_raw = flow.ingress_intf or _derive_ingress_intf(flow.src_ip, env.route_table)
             in_z = iface_to_zone.get((ingress_raw or "").lower(), ingress_raw) if ingress_raw else None
             out_z = iface_to_zone.get((egress_raw or "").lower(), egress_raw) if egress_raw else None
+            if in_z and in_z == out_z and in_z in getattr(env, "intrazone_permit", ()):
+                default_permit = "intrazone-default"
             z_flow = Flow(
                 src_ip=flow.src_ip, dst_ip=flow.dst_ip, proto=flow.proto,
                 sport=flow.sport, dport=flow.dport,
@@ -518,8 +576,10 @@ def evaluate(env: Any, flow: Flow) -> Trace:
                 tcp_flags=flow.tcp_flags, established=flow.established,
                 icmp_type=flow.icmp_type,
             )
-            return evaluate_fortios_chain(env.policies, env.route_table, z_flow, getattr(env, "unresolved", []))
-        return evaluate_fortios_chain(env.policies, env.route_table, flow, getattr(env, "unresolved", []))
+            return evaluate_fortios_chain(env.policies, env.route_table, z_flow,
+                                          getattr(env, "unresolved", []), default_permit)
+        return evaluate_fortios_chain(env.policies, env.route_table, flow,
+                                      getattr(env, "unresolved", []), default_permit)
     if isinstance(env, IOSPolicyEnvironment):
         return evaluate_ios(env, flow)
     raise ValueError(f"Unknown policy environment type: {type(env)}")

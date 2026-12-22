@@ -56,6 +56,18 @@ class TestPolicyExamples(unittest.TestCase):
         self.assertFalse(rule.fields.matches(example.near_miss_flow))
         self.assertIn("Destination IP", example.near_miss_reason)
 
+    def test_near_miss_is_outside_every_destination_of_the_rule(self):
+        rule = Rule(
+            id="20",
+            action="deny",
+            fields=FieldSet(
+                src_ips=[Cube.any()],
+                dst_ips=[Cube.from_ip("192.0.2.10"), Cube.from_ip("192.0.2.11")],
+            ),
+        )
+        example = generate_rule_example(rule)
+        self.assertFalse(rule.fields.matches(example.near_miss_flow))
+
     def test_hint_address_preference(self):
         rule = Rule(
             id="30",

@@ -15,8 +15,8 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from services.policy_test.model import (
-    Cube, FieldSet, PortSet, Route, RouteTable, Rule, RuleSet,
-    int_to_ip, ip_to_int, mask_to_prefix_len, proto_from_name,
+    Cube, FieldSet, PortSet, Route, RouteTable, Rule, RuleSet, ServiceTerm,
+    int_to_ip, ip_to_int, mask_to_prefix_len, proto_from_name, service_fields,
 )
 
 # Standard IOS port name to number mapping
@@ -72,6 +72,29 @@ _PORT_NAMES: Dict[str, int] = {
     "mysql": 3306,
     "rdp": 3389,
     "sip": 5060,
+    "nameserver": 42,
+    "whois": 43,
+    "hostname": 101,
+    "msrpc": 135,
+    "netbios-ss": 139,
+    "xdmcp": 177,
+    "irc": 194,
+    "dnsix": 195,
+    "mobile-ip": 434,
+    "pim-auto-rp": 496,
+    "isakmp": 500,
+    "exec": 512,
+    "biff": 512,
+    "login": 513,
+    "who": 513,
+    "cmd": 514,
+    "lpd": 515,
+    "talk": 517,
+    "uucp": 540,
+    "klogin": 543,
+    "kshell": 544,
+    "drip": 3949,
+    "non500-isakmp": 4500,
 }
 
 
@@ -220,6 +243,45 @@ class IOSObjectGroup:
     cubes: List[Cube] = field(default_factory=list)
     ports: List[Tuple[int, int]] = field(default_factory=list)
     group_refs: List[str] = field(default_factory=list)
+    services: List[ServiceTerm] = field(default_factory=list)
+    # Members the parser could not read. The group is then wider than what is
+    # collected here, so a rule using it must not claim certainty.
+    unparsed: List[str] = field(default_factory=list)
+
+
+def _service_member(toks: List[str]) -> Optional[ServiceTerm]:
+    """'tcp source gt 1023 eq 443', 'udp range 1 9', 'icmp echo', 'gre', 'ip'."""
+    head = toks[0].lower()
+    protos: Optional[frozenset] = None
+    if head == "tcp-udp":
+        protos = frozenset({6, 17})
+    elif head != "ip":
+        num = proto_from_name(head)
+        if num is None:
+            return None
+        protos = frozenset({num})
+    rest = toks[1:]
+    if head == "icmp" and rest:
+        icmp = _ICMP_TYPE_NAMES.get(rest[0].lower(), int(rest[0]) if rest[0].isdigit() else None)
+        if icmp is None or len(rest) > 1:
+            return None
+        return ServiceTerm(protos=protos, icmp_types=frozenset({icmp}))
+    ports: Dict[str, Optional[PortSet]] = {"src": None, "dst": None}
+    idx = 0
+    while idx < len(rest):
+        side = "src" if rest[idx].lower() == "source" else "dst"
+        if side == "src":
+            idx += 1
+        # Bare 'tcp 443' means 'tcp eq 443'.
+        if idx < len(rest) and _parse_port_val(rest[idx]) is not None:
+            rest.insert(idx, "eq")
+        problems: List[str] = []
+        spec, nxt = _consume_port_spec(rest, idx, {}, problems)
+        if spec is None or problems:
+            return None
+        ports[side] = spec
+        idx = nxt
+    return ServiceTerm(protos=protos, src_ports=ports["src"], dst_ports=ports["dst"])
 
 
 def parse_object_groups(lines: List[str]) -> Dict[str, IOSObjectGroup]:
@@ -273,13 +335,28 @@ def parse_object_groups(lines: List[str]) -> Dict[str, IOSObjectGroup]:
                     current.cubes.append(Cube.from_netmask(ip_s, mask_s))
                 else:
                     current.cubes.append(Cube.from_wildcard(ip_s, mask_s))
-            elif len(toks) >= 1 and _is_ip(toks[0]):
+            elif toks[0].lower() == "range" and len(toks) == 3 and _is_ip(toks[1]) and _is_ip(toks[2]):
+                lo, hi = sorted(ipaddress.IPv4Address(t) for t in toks[1:])
+                current.cubes.extend(
+                    Cube.from_cidr(str(n.network_address), n.prefixlen)
+                    for n in ipaddress.summarize_address_range(lo, hi))
+            elif toks[0].lower() == "any":
+                current.cubes.append(Cube.any())
+            elif len(toks) == 1 and _is_ip(toks[0]):
                 current.cubes.append(Cube.from_ip(toks[0]))
+            elif toks[0].lower() != "description":
+                current.unparsed.append(s)
 
         elif current.kind in ("service", "port"):
             if toks[0].lower() == "group-object" and len(toks) >= 2:
                 current.group_refs.append(toks[1])
-            else:
+            elif toks[0].lower() != "description":
+                if current.kind == "service":
+                    term = _service_member(toks)
+                    if term is not None:
+                        current.services.append(term)
+                    else:
+                        current.unparsed.append(s)
                 for idx, t in enumerate(toks):
                     t_low = t.lower()
                     if t_low == "eq" and idx + 1 < len(toks):
@@ -305,16 +382,23 @@ def parse_object_groups(lines: List[str]) -> Dict[str, IOSObjectGroup]:
     for name, grp in groups.items():
         all_cubes = list(grp.cubes)
         all_ports = list(grp.ports)
+        all_services = list(grp.services)
+        unparsed = list(grp.unparsed)
         seen_refs = {name}
         queue = list(grp.group_refs)
         while queue:
             ref = queue.pop(0)
-            if ref in seen_refs or ref not in groups:
+            if ref in seen_refs:
+                continue
+            if ref not in groups:
+                unparsed.append(f"group-object {ref}")
                 continue
             seen_refs.add(ref)
             sub = groups[ref]
             all_cubes.extend(sub.cubes)
             all_ports.extend(sub.ports)
+            all_services.extend(sub.services)
+            unparsed.extend(sub.unparsed)
             queue.extend(sub.group_refs)
         resolved_groups[name] = IOSObjectGroup(
             name=name,
@@ -322,6 +406,8 @@ def parse_object_groups(lines: List[str]) -> Dict[str, IOSObjectGroup]:
             cubes=all_cubes,
             ports=all_ports,
             group_refs=grp.group_refs,
+            services=all_services,
+            unparsed=unparsed,
         )
 
     return resolved_groups
@@ -351,6 +437,11 @@ def _consume_ip_spec(
             gname = toks[idx + 1]
             if gname in obj_groups:
                 grp = obj_groups[gname]
+                if grp.unparsed:
+                    unresolved.append(
+                        f"object-group '{gname}' has members not understood: "
+                        + ", ".join(grp.unparsed))
+                    return [Cube.any()], idx + 2
                 if grp.cubes:
                     return list(grp.cubes), idx + 2
             unresolved.append(f"object-group '{gname}' not found or empty")
@@ -378,33 +469,45 @@ def _consume_port_spec(
         return None, idx
 
     tok = toks[idx].lower()
-    if tok == "eq" and idx + 1 < len(toks):
-        p = _parse_port_val(toks[idx + 1])
-        if p is not None:
-            return PortSet.from_op("eq", p), idx + 2
-        return None, idx + 2
 
-    if tok == "gt" and idx + 1 < len(toks):
-        p = _parse_port_val(toks[idx + 1])
-        if p is not None:
-            return PortSet.from_op("gt", p), idx + 2
-        return None, idx + 2
+    def _port(pos: int) -> Optional[int]:
+        """Port at ``pos``; an unknown name is recorded, never dropped.
 
-    if tok == "lt" and idx + 1 < len(toks):
-        p = _parse_port_val(toks[idx + 1])
-        if p is not None:
-            return PortSet.from_op("lt", p), idx + 2
-        return None, idx + 2
+        Dropping it left the rule with no port constraint at all: 'permit udp
+        any any eq isakmp' permitted every UDP port.
+        """
+        val = _parse_port_val(toks[pos])
+        if val is None:
+            unresolved.append(f"port '{toks[pos]}' not recognised")
+        return val
 
-    if tok == "neq" and idx + 1 < len(toks):
-        p = _parse_port_val(toks[idx + 1])
-        if p is not None:
-            return PortSet.from_op("neq", p), idx + 2
-        return None, idx + 2
+    if tok in ("eq", "neq") and idx + 1 < len(toks):
+        # IOS takes several ports after eq and neq: 'eq 80 443 8080'.
+        first = _port(idx + 1)
+        nxt = idx + 2
+        if first is None:
+            return None, nxt
+        ports = [first]
+        while nxt < len(toks) and (more := _parse_port_val(toks[nxt])) is not None:
+            ports.append(more)
+            nxt += 1
+        if tok == "eq":
+            return PortSet.from_list([(p, p) for p in ports]), nxt
+        gaps, lo = [], 0
+        for p in sorted(set(ports)):
+            if p > lo:
+                gaps.append((lo, p - 1))
+            lo = p + 1
+        if lo <= 65535:
+            gaps.append((lo, 65535))
+        return PortSet.from_list(gaps), nxt
+
+    if tok in ("gt", "lt") and idx + 1 < len(toks):
+        p = _port(idx + 1)
+        return (PortSet.from_op(tok, p) if p is not None else None), idx + 2
 
     if tok == "range" and idx + 2 < len(toks):
-        p1 = _parse_port_val(toks[idx + 1])
-        p2 = _parse_port_val(toks[idx + 2])
+        p1, p2 = _port(idx + 1), _port(idx + 2)
         if p1 is not None and p2 is not None:
             return PortSet.from_op("range", p1, p2), idx + 3
         return None, idx + 3
@@ -548,11 +651,21 @@ def parse_ace_line(
 
         proto_tok = toks[curr_idx].lower()
         curr_idx += 1
+        svc_terms: List[ServiceTerm] = []
+        if proto_tok == "object-group" and curr_idx < len(toks):
+            # 'permit object-group SVC <src> <dst>': the group carries both
+            # the protocol and the ports.
+            gname = toks[curr_idx]
+            svc_group = groups.get(gname)
+            if svc_group is None or svc_group.unparsed or not svc_group.services:
+                return _opaque_rule(
+                    rule_id, action, raw_line,
+                    f"service object-group '{gname}' not found, empty or not understood")
+            svc_terms = svc_group.services
+            curr_idx += 1
+            proto_tok = "ip"
         proto_num = proto_from_name(proto_tok)
         if proto_num is None and proto_tok not in ("ip", "ipv4", "ip4", "any", "all"):
-            # Unrecognized protocol token. Covers the object-group service form
-            # ('permit object-group SVC ...'), which puts an object name where
-            # the protocol belongs.
             return _opaque_rule(rule_id, action, raw_line,
                                 f"protocol token '{proto_tok}' not understood")
         protos = {proto_num} if proto_num is not None else None
@@ -563,8 +676,11 @@ def parse_ace_line(
             return _opaque_rule(rule_id, action, raw_line,
                                 "source address specification not understood")
 
+        known_issues = len(unresolved)
         # Source port spec (optional)
         src_ports, curr_idx = _consume_port_spec(toks, curr_idx, groups, unresolved)
+
+        port_issues = unresolved[known_issues:]
 
         # Destination IP spec
         dst_cubes, curr_idx = _consume_ip_spec(toks, curr_idx, groups, unresolved)
@@ -573,7 +689,9 @@ def parse_ace_line(
                                 "destination address specification not understood")
 
         # Destination port spec (optional)
+        known_issues = len(unresolved)
         dst_ports, curr_idx = _consume_port_spec(toks, curr_idx, groups, unresolved)
+        port_issues += unresolved[known_issues:]
 
         # Trailing qualifiers: established, ICMP message type, log, and the
         # ones this model cannot evaluate.
@@ -583,18 +701,20 @@ def parse_ace_line(
             unresolved.append(
                 "ACE qualifier not evaluated: " + ", ".join(narrowing))
 
+        # An unread port narrows the ACE like any other unread qualifier.
+        service: Dict[str, Any] = service_fields(svc_terms) if svc_terms else {
+            "src_ports": src_ports, "dst_ports": dst_ports,
+            "protos": protos, "icmp_types": icmp_types,
+        }
         return Rule(
             id=rule_id or "ext",
             action=action,
             fields=FieldSet(
                 src_ips=src_cubes,
                 dst_ips=dst_cubes,
-                src_ports=src_ports,
-                dst_ports=dst_ports,
-                protos=protos,
                 established=established,
-                icmp_types=icmp_types,
-                narrowing_quals=tuple(narrowing),
+                narrowing_quals=tuple(narrowing + port_issues),
+                **service,
             ),
             raw_text=raw_line,
             unresolved=unresolved,
@@ -834,10 +954,12 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
 
             env.interfaces[intf_name] = iface_info
 
-            # Connected route if interface is up and has an IP
-            if not iface_info["shutdown"] and iface_info["ip"] and iface_info["mask"]:
+            # Connected routes if interface is up: primary and secondary addresses
+            for addr in [iface_info] + iface_info["secondary_ips"]:
+                if iface_info["shutdown"] or not (addr["ip"] and addr["mask"]):
+                    continue
                 try:
-                    p_cube = Cube.from_netmask(iface_info["ip"], iface_info["mask"])
+                    p_cube = Cube.from_netmask(addr["ip"], addr["mask"])
                     pfx_len = mask_to_prefix_len(p_cube.mask) or 24
                     pfx_str = f"{int_to_ip(p_cube.value)}/{pfx_len}"
                     connected_routes.append(Route(
@@ -900,29 +1022,35 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
             proto_name = toks[1] if len(toks) > 1 else "dynamic"
             dynamic_protocols.append(proto_name)
 
-    # 4. Resolve static route egress interfaces from connected subnets when next_hop is an IP
-    resolved_static: List[Route] = []
+    # 4. Resolve static route egress interfaces. A next hop may be reached
+    # through another static route, so walk until a connected subnet.
     for sr in static_routes:
-        if sr.next_hop and not sr.interface:
-            nh_int = ip_to_int(sr.next_hop)
-            matched_conn = next(
-                (cr for cr in connected_routes
-                 if cr.vrf == sr.vrf and cr.prefix_cube.contains_ip(nh_int)),
-                None,
-            )
-            if matched_conn:
-                resolved_static.append(Route(
-                    prefix=sr.prefix,
-                    prefix_cube=sr.prefix_cube,
-                    next_hop=sr.next_hop,
-                    interface=matched_conn.interface,
-                    source=sr.source,
-                    distance=sr.distance,
-                    vrf=sr.vrf,
-                ))
-            else:
-                resolved_static.append(sr)
-        else:
+        if re.fullmatch(r"null\s*0", sr.interface, re.IGNORECASE):
+            sr.source = "discard"
+
+    def _egress_for(hop: str, vrf: str) -> str:
+        for _ in range(8):  # ponytail: recursion depth cap, also stops loops
+            hop_int = ip_to_int(hop)
+            conn = next((cr for cr in connected_routes
+                         if cr.vrf == vrf and cr.prefix_cube.contains_ip(hop_int)), None)
+            if conn:
+                return conn.interface
+            via = RouteTable([r for r in static_routes
+                              if r.vrf == vrf and not r.prefix_cube.is_any()]).lookup(hop)
+            if via is None or via.source == "discard":
+                return ""
+            if via.interface:
+                return via.interface
+            hop = via.next_hop or ""
+        return ""
+
+    egress_of = [sr.interface or _egress_for(sr.next_hop, sr.vrf) if sr.next_hop
+                 else sr.interface for sr in static_routes]
+    resolved_static: List[Route] = []
+    for sr, egress in zip(static_routes, egress_of):
+        sr.interface = egress
+        # A route out of a shut interface is not installed.
+        if not env.interfaces.get(egress, {}).get("shutdown"):
             resolved_static.append(sr)
 
     # 5. Build route table

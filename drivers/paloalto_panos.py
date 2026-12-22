@@ -178,7 +178,8 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
             pnode = svc.find(f"./protocol/{proto}")
             if pnode is not None:
                 port = (pnode.findtext("port") or "").strip()
-                services[name] = {"proto": proto, "port": port}
+                services[name] = {"proto": proto, "port": port,
+                                  "source_port": (pnode.findtext("source-port") or "").strip()}
                 break
 
     for sgrp in cfg.findall(".//service-group/entry"):
@@ -285,13 +286,19 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
                     "name": (sr.attrib.get("name") or "").strip(),
                     "prefix": dest,
                     "next_hop": nh,
+                    "discard": sr.find("./nexthop/discard") is not None,
                     "interface": intf,
                     "vrf": vrf,
                     "metric": int(metric_s) if metric_s.isdigit() else 10,
                 })
 
+    intrazone_default = (cfg.findtext(
+        ".//rulebase/default-security-rules/rules/entry[@name='intrazone-default']/action")
+        or "allow").strip().lower()
+
     return {
         "hostname": hostname,
+        "intrazone_default": intrazone_default,
         "addresses": addresses,
         "address_groups": address_groups,
         "services": services,
