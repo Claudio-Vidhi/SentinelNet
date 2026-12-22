@@ -10,6 +10,15 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.3] - 2026-12-22
+
+### Fixed
+
+- Six elements stayed on screen when they had to be hidden: the "no AI profile"
+  label in Categories, the "cached" label of the path trace, the firewall
+  notice, ICMP type field and findings bar of Policy Test, and the reason line
+  of IP Investigation.
+
 ## [0.76.2] - 2026-12-22
 
 ### Security
