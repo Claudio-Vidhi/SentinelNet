@@ -289,6 +289,20 @@ def get_triage_schedule_history(schedule_id: int, current_user = Depends(require
     return triage_scheduler.get_schedule_history(schedule_id)
 
 
+@router.get("/api/active-network", dependencies=[Depends(require_tab("tab-devices"))])
+def active_network(current_user = Depends(require_operator)):
+    """Which organization's network this server reaches now, by SSH host key."""
+    targets = []
+    for d in inventory_manager.get_all_devices():
+        if inventory_manager.is_manual(d) or not d.get('Group') \
+                or not probe_manager.has_direct_path(d.get('Probe')):
+            continue
+        kind, port = core_engine.get_cli_transport(d)
+        if kind == 'ssh':
+            targets.append((d['Group'], d['IP'], port))
+    return net_ssh.answering_tenants(targets, user_group_scope(current_user))
+
+
 @router.post("/api/triage/{ip}", dependencies=[Depends(require_tab("tab-devices", "tab-config"))])
 async def triage_single_device(ip: str, tenant: str = "", accept_serial: str = "", current_user = Depends(require_operator)):
     import re

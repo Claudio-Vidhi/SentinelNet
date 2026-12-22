@@ -1100,9 +1100,36 @@
         }
     }
 
-    function openTriageScopeModal() {
+    // Which customer's network the server is on: by SSH host key, no login.
+    async function checkActiveNetwork() {
+        const btn = document.getElementById('btnActiveNetwork');
+        btn.disabled = true;
+        showToast(tr('netChecking'), 'info');
+        const res = await apiFetch('/api/active-network');
+        btn.disabled = false;
+        if (!res || !res.ok) { await toastApiError(res); return; }
+        const { tenants, asked, strangers } = await res.json();
+        const found = Object.keys(tenants);
+        if (strangers) showToast(tr('netStrangers', { n: strangers }), 'error');
+        if (found.length === 1) {
+            const g = found[0];
+            if (!confirm(tr('netOne', { org: orgLabel(g), n: tenants[g] }))) return;
+            const filter = document.getElementById('filterGroupSelect');
+            if (filter) { filter.value = g; renderDeviceTable(); }
+            startGroupTriage(g);
+        } else if (found.length) {
+            showToast(tr('netMany', { orgs: found.map(orgLabel).join(', ') }), 'info');
+            openTriageScopeModal(found);
+        } else {
+            alert(asked ? tr('netNone', { n: asked }) : tr('netNoKeys'));
+        }
+    }
+
+    // groups: only these organizations; omitted = all of them.
+    function openTriageScopeModal(groups) {
         const list = document.getElementById('triageScopeList');
-        list.innerHTML = Object.keys(globalGroups).map(g =>
+        document.getElementById('btnStartGroupTriageAll').style.display = groups ? 'none' : '';
+        list.innerHTML = (groups || Object.keys(globalGroups)).map(g =>
             `<button class="btn btn-secondary" data-action="triage-scope-group" data-g="${escapeHtml(g)}"
                  style="justify-content:flex-start; gap:10px;">
                <i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> ${escapeHtml(orgLabel(g))}
@@ -2240,6 +2267,7 @@
 
     document.getElementById('filterGroupSelect')?.addEventListener('change', renderDeviceTable);
     document.getElementById('deviceSearch')?.addEventListener('input', renderDeviceTable);
+    document.getElementById('btnActiveNetwork')?.addEventListener('click', checkActiveNetwork);
     document.getElementById('btnTriageTenant')?.addEventListener('click', triageCurrentTenant);
     document.getElementById('btnPingCheck')?.addEventListener('click', () => runPingCheck());
     document.getElementById('btnSubnetScan')?.addEventListener('click', openSubnetScanModal);

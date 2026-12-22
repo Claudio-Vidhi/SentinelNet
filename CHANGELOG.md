@@ -10,6 +10,12 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- Inventory, tenant actions: "Which customer am I connected to?" reads the SSH
+  host key of known devices, without logging in, names the customer whose
+  network is reached and offers to run the triage of that one only.
+
 ### Changed
 
 - The vendor registry moved from Organizations to Settings, as "Vendors and

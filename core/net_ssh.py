@@ -511,6 +511,59 @@ def host_key_scope(host: str, port: int, tenant: "str | None" = None):
         "riga in inventario per confermarlo. Nessuna credenziale inviata.", "host_key_new", fp)
 
 
+def answering_tenants(targets, visible=None, per_tenant: int = 8) -> dict:
+    """Whose network are we on? Reads the SSH key of a few known devices.
+
+    targets: (tenant, ip, port) of every device dialled directly. visible: the
+    tenants the caller may see, None = all. IPs that several tenants use go
+    first: they are the ones a wrong VPN mixes up. No login.
+    Returns {"tenants": {name: devices recognised}, "asked": n, "strangers": n},
+    strangers being the devices that answered with a key not known as theirs.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    owners: dict = {}   # (ip, port) -> {tenant: pinned key or None}
+    files = {t: _load_host_keys(_tenant_scope(t)) for t in {t for t, _, _ in targets}}
+    common = _load_host_keys()
+    users: dict = {}
+    for tenant, ip, _port in targets:
+        users.setdefault(ip, set()).add(tenant)
+    for tenant, ip, port in targets:
+        name = _host_key_id(ip, port)
+        # The common file does not say whose key it is, unless the IP has one owner.
+        entry = files[tenant].lookup(name) or (common.lookup(name) if len(users[ip]) == 1 else None)
+        if entry:
+            owners.setdefault((ip, port), {})[tenant] = next(iter(entry.values()))
+    quota: dict = {}
+    chosen = []
+    for target, keys in sorted(owners.items(), key=lambda o: -len(users[o[0][0]])):
+        mine = [t for t in keys if visible is None or t in visible]
+        if any(quota.get(t, 0) < per_tenant for t in mine):
+            chosen.append(target)
+            for t in mine:
+                quota[t] = quota.get(t, 0) + 1
+
+    def ask(target):
+        try:
+            # Most addresses belong to networks we are not on: give up quickly.
+            socket.create_connection(target, timeout=2).close()
+            return _scan_host_key(*target)
+        except Exception:
+            return None
+    found: dict = {}
+    strangers = 0
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        for target, key in zip(chosen, pool.map(ask, chosen)):
+            if key is None:
+                continue
+            match = [t for t, k in owners[target].items() if k == key]
+            # The same key for two tenants proves nothing.
+            if len(match) == 1 and (visible is None or match[0] in visible):
+                found[match[0]] = found.get(match[0], 0) + 1
+            elif len(match) != 1:
+                strangers += 1
+    return {"tenants": found, "asked": len(chosen), "strangers": strangers}
+
+
 def confirm_device_key(host: str, tenant: str, fp: str) -> bool:
     """Pin for this tenant the key host_key_scope() refused, if fp is its
     fingerprint. Never one it did not see."""

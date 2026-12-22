@@ -248,6 +248,9 @@ the inventory row, with the right VPN up. If a key was confirmed for the wrong
 organization, run the triage on **that** row with its own VPN up and confirm
 the right key.
 
+Before starting, **Tenant actions → Which customer am I connected to?** names
+the customer from the keys already recorded, without logging in.
+
 SNMP polling and FortiGate API calls outside the triage do not check who
 answers. Sites behind a bastion or an agent probe do not depend on the VPN of
 the central server: prefer them for customers with overlapping addresses.

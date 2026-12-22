@@ -418,7 +418,7 @@ class TestDevicesTabRestyle(unittest.TestCase):
     def test_preserve_ids_and_bulk_actions(self):
         html = _html()
         for _id in ('deviceTableBody', 'deviceSearch', 'filterGroupSelect',
-                    'btnRunTriage', 'btnTriageTenant', 'btnPingCheck',
+                    'btnRunTriage', 'btnActiveNetwork', 'btnTriageTenant', 'btnPingCheck',
                     'btnSubnetScan', 'btnBulkCommand', 'btnExportDevices'):
             self.assertIn(f'id="{_id}"', html)
         # bulk-action controls wired via addEventListener in static/js/devices.js

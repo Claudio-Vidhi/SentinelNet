@@ -141,10 +141,36 @@ class TestReplacedDevice(_Base):
         self.check(None, vendor="fortinet")
 
     def test_behind_a_bastion(self):
-        probe = {"id": "site-a", "mode": "jump", "jump_host": "198.51.100.1", "jump_port": 22}
+        probe = {"id": "probe-a", "mode": "jump", "jump_host": "198.51.100.1", "jump_port": 22}
         with mock.patch.object(net_ssh, "bastion_probe_for", return_value=probe), \
              mock.patch.object(net_ssh, "jump_channel", return_value=mock.MagicMock()):
             self.check("198.51.100.1")
+
+
+class TestActiveNetwork(_Base):
+    ALL = [("tenant-a", IP, 22), ("tenant-b", IP, 22), ("tenant-b", "192.0.2.30", 22)]
+
+    def ask(self, answers, visible=None):
+        def scan(host, port):
+            if host not in answers:
+                raise OSError("unreachable")
+            return answers[host]
+        with mock.patch.object(net_ssh.socket, "create_connection"), \
+             mock.patch.object(net_ssh, "_scan_host_key", side_effect=scan):
+            return net_ssh.answering_tenants(self.ALL, visible)
+
+    def test_names_the_customer_whose_keys_answer(self):
+        self.assertEqual(self.ask({IP: KEY_A})["asked"], 0)  # nothing confirmed yet
+        self.confirm("tenant-a", KEY_A)
+        self.confirm("tenant-b", KEY_B)
+        net_ssh._pin_host_key("192.0.2.30", 22, KEY_C)  # alone on its IP: common file
+        self.assertEqual(self.ask({IP: KEY_A})["tenants"], {"tenant-a": 1})
+        self.assertEqual(self.ask({IP: KEY_B, "192.0.2.30": KEY_C}),
+                         {"tenants": {"tenant-b": 2}, "asked": 2, "strangers": 0})
+        self.assertEqual(self.ask({})["tenants"], {})
+        self.assertEqual(self.ask({IP: KEY_C}), {"tenants": {}, "asked": 2, "strangers": 1})
+        # A limited user never learns the name of another customer.
+        self.assertEqual(self.ask({IP: KEY_A}, ["tenant-b"])["tenants"], {})
 
 
 class TestSerial(_Base):
