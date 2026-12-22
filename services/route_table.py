@@ -54,26 +54,34 @@ def normalize_type(raw) -> str:
 _IOS_CODE_TYPES = {
     "C": "connected", "L": "local", "S": "static", "R": "rip",
     "B": "bgp", "O": "ospf", "D": "eigrp", "i": "isis", "M": "other",
+    # OMP (SD-WAN), NAT, ODR, NHRP, LISP, per-user static, application.
+    "m": "other", "n": "other", "N": "other", "o": "other", "H": "other",
+    "l": "other", "U": "other", "a": "other",
 }
 
 # Riga di rotta: codice, rete, e il resto. Il codice puo' portare un
 # qualificatore (O IA, O E2, D EX, i L1) che NON cambia la famiglia.
 _IOS_ROUTE = re.compile(
-    r"^(?P<code>[A-Za-z])(?P<star>\*)?(?:\s+(?:IA|EX|E1|E2|N1|N2|L1|L2|su))?"
-    r"\s+(?P<net>\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?)(?:\s+(?P<rest>.*))?$")
+    r"^(?P<code>[A-Za-z])(?P<star>\*)?(?:\s*(?:IA|EX|E1|E2|N1|N2|L1|L2|su|ia|Nd|No|Ni))?"
+    r"\s*[+%&p*]?\s+(?P<net>\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?)(?:\s+(?P<rest>.*))?$")
 
 # Riga di continuazione: nessun codice, nessuna rete. Sono due i casi, e non
 # uno: il next-hop aggiuntivo di una rotta ECMP, e il next-hop UNICO di una
 # rotta che IOS ha mandato a capo perche' il prefisso occupava la colonna.
 _IOS_EXTRA_HOP = re.compile(
     r"^\s+\[(?P<dist>\d+)/(?P<metric>\d+)\]\s+via\s+"
-    r"(?P<gw>\d{1,3}(?:\.\d{1,3}){3})(?P<tail>.*)$")
+    r"(?P<gw>\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+)(?P<tail>.*)$")
 
 _IOS_VIA = re.compile(
     r"\[(?P<dist>\d+)/(?P<metric>\d+)\]\s+via\s+"
-    r"(?P<gw>\d{1,3}(?:\.\d{1,3}){3})(?P<tail>.*)$")
+    r"(?P<gw>\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+)(?P<tail>.*)$")
 
 _IOS_CONNECTED = re.compile(r"is\s+directly\s+connected,\s*(?P<intf>\S+)")
+# A route with no gateway: 'is a summary, 1d02h, Null0' or '[6/0], 3w2d, Null0'.
+_IOS_NO_GATEWAY = re.compile(
+    r"^(?:is a summary|\[(?P<dist>\d+)/(?P<metric>\d+)\]),.*,\s*(?P<intf>[A-Za-z]\S*)$")
+# '10.0.0.0/24 is subnetted': the routes below are printed without a mask.
+_IOS_SUBNETTED = re.compile(r"^\s*[\d.]+(?P<mask>/\d+) is subnetted", re.I)
 
 
 def _ios_interface(tail: str) -> str:
@@ -100,6 +108,7 @@ def parse_ios_routes(output: str) -> list:
     gonfierebbe ogni conteggio di una riga per blocco.
     """
     rows: list = []
+    group_mask = ""
     # La rete di una riga mandata a capo, in attesa del suo next-hop.
     pending: "dict | None" = None
     for raw in (output or "").splitlines():
@@ -107,6 +116,9 @@ def parse_ios_routes(output: str) -> list:
         if not line.strip():
             continue
         low = line.strip().lower()
+        if "subnetted" in low:
+            grp = _IOS_SUBNETTED.match(line)
+            group_mask = grp.group("mask") if grp else ""
         if (low.startswith(("codes:", "gateway of last resort"))
                 or "subnetted" in low or low.startswith("%")):
             continue
@@ -123,10 +135,10 @@ def parse_ios_routes(output: str) -> list:
                          "metric": int(extra.group("metric"))})
             continue
 
-        if pending:
+        if (pending or rows) and line[:1].isspace() and low.startswith("is directly connected"):
             conn = _IOS_CONNECTED.search(line)
             if conn:
-                rows.append({**pending, "interface": conn.group("intf")})
+                rows.append({**(pending or rows[-1]), "gateway": "", "interface": conn.group("intf")})
                 continue
 
         m = _IOS_ROUTE.match(line.strip())
@@ -137,37 +149,48 @@ def parse_ios_routes(output: str) -> list:
             continue
         rest = m.group("rest") or ""
         pending = None
+        net = m.group("net")
+        if "/" not in net:
+            net += group_mask
 
         if not rest.strip():
             # IOS manda a capo quando il prefisso riempie la colonna: la rete
             # e' qui, il next-hop sulla riga dopo. Scartarla fa sparire dalla
             # vista proprio le rotte apprese, che sono le piu' lunghe.
-            pending = {"network": m.group("net"), "gateway": "",
+            pending = {"network": net, "gateway": "",
                        "interface": "", "type": route_type,
                        "distance": 0, "metric": 0}
             continue
 
         conn = _IOS_CONNECTED.search(rest)
         if conn:
-            rows.append({"network": m.group("net"), "gateway": "",
+            rows.append({"network": net, "gateway": "",
                          "interface": conn.group("intf"), "type": route_type,
                          "distance": 0, "metric": 0})
             continue
 
         via = _IOS_VIA.search(rest)
         if via:
-            rows.append({"network": m.group("net"), "gateway": via.group("gw"),
+            rows.append({"network": net, "gateway": via.group("gw"),
                          "interface": _ios_interface(via.group("tail")),
                          "type": route_type,
                          "distance": int(via.group("dist")),
                          "metric": int(via.group("metric"))})
+            continue
+
+        local = _IOS_NO_GATEWAY.match(rest)
+        if local:
+            rows.append({"network": net, "gateway": "",
+                         "interface": local.group("intf"), "type": route_type,
+                         "distance": int(local.group("dist") or 0),
+                         "metric": int(local.group("metric") or 0)})
     return rows
 
 
 _NXOS_VRF_RE = re.compile(r"^IP\s+Route\s+Table\s+for\s+VRF\s+\"?([^\"]+)\"?", re.IGNORECASE)
 _NXOS_NET_RE = re.compile(r"^(?P<net>\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}),\s+ubest/mbest:", re.IGNORECASE)
 _NXOS_VIA_RE = re.compile(
-    r"^\s*\*?via\s+(?P<gw>\d{1,3}(?:\.\d{1,3}){3}|direct),\s*(?:(?P<intf>[A-Za-z0-9/._-]+),\s*)?"
+    r"^\s*\*?via\s+(?P<gw>\d{1,3}(?:\.\d{1,3}){3}|direct)(?:%[^,]*)?,\s*(?:(?P<intf>[A-Za-z0-9/._-]+),\s*)?"
     r"\[(?P<dist>\d+)/(?P<metric>\d+)\],\s*\S+,\s*(?P<proto>\S+)",
     re.IGNORECASE,
 )
@@ -548,7 +571,7 @@ def routes_from_backup(device) -> "dict | None":
                             "interface": rt.interface or "",
                             "type": "static",
                             "vrf": getattr(rt, "vrf", "") or "",
-                            "distance": rt.ad,
+                            "distance": rt.distance,
                             "from_backup": True,
                         })
         except Exception:

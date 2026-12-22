@@ -216,7 +216,8 @@ _MAC_TOK = (r'(?:[0-9a-fA-F]{4}[.:-][0-9a-fA-F]{4}[.:-][0-9a-fA-F]{4}'
 
 # IOS layout, e.g.:  "  10    aabb.ccdd.eeff    DYNAMIC     Gi1/0/5"
 _CLI_ROW = re.compile(
-    r'^\s*(?P<vlan>\d+|All)\s+(?P<mac>' + _MAC_TOK + r')'
+    # Leading flags: '*' primary (Catalyst 6500, NX-OS), '+' vPC peer, 'G' gateway...
+    r'^\s*(?:[*+~GCOERT()]+\s+)?(?P<vlan>\d+|All|-)\s+(?P<mac>' + _MAC_TOK + r')'
     r'\s+(?P<type>\w+)\s+(?:\S+\s+)*?(?P<port>\S+)\s*$', re.I)
 # CBS/SG layout: port BEFORE type and colon MACs, e.g.
 #   "     1         aa:bb:cc:dd:ee:ff    gi1/0/48   dynamic"
@@ -230,28 +231,36 @@ def parse_cli_mac_table(text: str) -> list:
     if not text:
         return out
     for line in text.splitlines():
+        # A gateway MAC of the switch itself, not an endpoint: 'sup-eth1(R)'.
+        if "(R)" in line:
+            continue
         m = _CLI_ROW.match(line) or _CLI_ROW_CBS.match(line)
         if not m:
             continue
         port = m.group('port')
-        # Discards system/non-endpoint rows (CPU, Router, Drop, CBS 'self', etc.).
-        # The CBS 'self' row ("0  self") also fits the IOS regex with columns swapped.
-        if port.lower() in ('cpu', 'router', 'drop', 'switch', '-', 'self') or m.group('type').lower() == 'self':
-            continue
+        if port.lower() == "peer-link":
+            port = "vPC Peer-Link"
         from collectors.industrial_oui import lookup_industrial_oui
         vlan = m.group('vlan')
         mac_val = m.group('mac')
-        row = {
-            "mac": mac_val,
-            "vlan": '' if vlan.lower() == 'all' else vlan,
-            "interface": expand_iface(port),
-            "port_channel": expand_iface(port) if is_port_channel(port) else '',
-            "type": m.group('type').lower(),
-        }
-        vendor = lookup_industrial_oui(mac_val)
-        if vendor:
-            row["oui_vendor"] = vendor
-        out.append(row)
+        # Static and multicast rows may list several ports: 'Gi1/2,Gi1/4,Router'.
+        for p in port.split(','):
+            # Discards system/non-endpoint rows (CPU, Router, Drop, CBS 'self', etc.).
+            # The CBS 'self' row ("0  self") also fits the IOS regex with columns swapped.
+            if (p.lower() in ('', 'cpu', 'router', 'drop', 'switch', '-', 'self')
+                    or p.startswith('(') or m.group('type').lower() == 'self'):
+                continue
+            row = {
+                "mac": mac_val,
+                "vlan": '' if vlan.lower() in ('all', '-') else vlan,
+                "interface": expand_iface(p),
+                "port_channel": expand_iface(p) if is_port_channel(p) else '',
+                "type": m.group('type').lower(),
+            }
+            vendor = lookup_industrial_oui(mac_val)
+            if vendor:
+                row["oui_vendor"] = vendor
+            out.append(row)
     return out
 
 

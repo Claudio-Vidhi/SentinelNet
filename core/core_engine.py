@@ -1496,7 +1496,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     Returns a list of dicts with keys:
         neighbor_id, neighbor_ip, local_port, remote_port, version
     """
-    neighbors = []
+    neighbors: list[dict] = []
 
     # ------------------------------------------------------------------
     # 1. CDP Neighbors Detail (Cisco) — block parsing to also capture
@@ -1511,8 +1511,13 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         dev_m = re.search(r'Device ID:\s*([^\n\r]+)', block, re.IGNORECASE)
         if not dev_m:
             continue
-        ip_m       = re.search(r'IP address:\s*([0-9.]+)', block, re.IGNORECASE)
-        iface_m    = re.search(r'Interface:\s*([^,\n]+),\s*Port ID \(outgoing port\):\s*([^\n\r]+)',
+        # The management address is what identifies the device in the inventory;
+        # the interface address is only the fallback.
+        mgmt_m     = re.search(r'M(?:ana)?ge?m(?:en)?t address\(es\):(.*)', block, re.IGNORECASE | re.DOTALL)
+        ip_re      = r'IP(?:v4)? address:\s*([0-9]+(?:\.[0-9]+){3})'
+        ip_m       = ((re.search(ip_re, mgmt_m.group(1), re.IGNORECASE) if mgmt_m else None)
+                      or re.search(ip_re, block, re.IGNORECASE))
+        iface_m    = re.search(r'Interface:\s*([^,\n]+),\s*Port ID \(outgoing port\):[ \t]*([^\n\r]*)',
                                block, re.IGNORECASE)
         plat_m     = re.search(r'Platform:\s*([^,\n]+?)\s*,\s*Capabilities:\s*([^\n\r]*)',
                                block, re.IGNORECASE)
@@ -1526,11 +1531,12 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
             "neighbor_id": dev_m.group(1).strip(),
             "neighbor_ip": ip_m.group(1).strip() if ip_m else None,
             "local_port":  iface_m.group(1).strip() if iface_m else "Unknown",
-            "remote_port": iface_m.group(2).strip() if iface_m else "Unknown",
+            "remote_port": (iface_m.group(2).strip() if iface_m else "") or "Unknown",
             "version":     extract_version(ver_text) if ver_text else None,
             "platform":    platform,
             "capabilities": capabilities,
             "vtp_domain":  vtp_m.group(1).strip().strip("'") if vtp_m else None,
+            "_cdp": True,
         })
 
     # ------------------------------------------------------------------
@@ -1654,13 +1660,16 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         content, re.DOTALL | re.IGNORECASE
     )
     if lldp_detail_section:
-        raw_blocks = re.split(r'-{20,}', lldp_detail_section.group(1))
+        lldp_body = lldp_detail_section.group(1)
+        # NX-OS prints no separator: each neighbor starts at its Chassis id.
+        nxos_lldp = re.search(r'^\s*Local Port id:', lldp_body, re.IGNORECASE | re.MULTILINE)
+        raw_blocks = re.split(r'(?im)^(?=[ \t]*Chassis id:)' if nxos_lldp else r'-{20,}', lldp_body)
 
         for block in raw_blocks:
             if not block.strip():
                 continue
 
-            local_port_m = re.search(r'Local Intf:\s*([^\n\r]+)',      block, re.IGNORECASE)
+            local_port_m = re.search(r'(?:Local Intf|Local Port id):\s*([^\n\r]+)', block, re.IGNORECASE)
             port_id_m    = re.search(r'Port id:\s*([^\n\r]+)',          block, re.IGNORECASE)
             port_desc_m  = re.search(r'Port Description:\s*([^\n\r]+)', block, re.IGNORECASE)
             sys_name_m   = re.search(r'System Name:\s*([^\n\r]+)',      block, re.IGNORECASE)
@@ -1682,11 +1691,11 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
             # System Description — handles both indented and non-indented
             version_str = _parse_sys_description(block)
 
-            if not sys_name_m:
+            if not sys_name_m or sys_name_m.group(1).strip() == "null":
                 continue
 
             remote_port = "Unknown"
-            if port_desc_m:
+            if port_desc_m and port_desc_m.group(1).strip() != "null":
                 remote_port = port_desc_m.group(1).strip()
             elif port_id_m:
                 remote_port = port_id_m.group(1).strip()
@@ -1753,6 +1762,14 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
 
     final: list = []
     for group in by_port.values():
+        # Several CDP neighbors on one port are several devices behind a hub or
+        # an unmanaged switch, not one device with two names. Same IP = same
+        # device, seen twice after a rename.
+        cdp = [e for e in group if e.get("_cdp")]
+        ips = [e["neighbor_ip"] for e in cdp if e.get("neighbor_ip")]
+        if len(cdp) > 1 and len(ips) == len(cdp) == len(set(ips)):
+            final.extend(group)
+            continue
         if len(group) == 1:
             final.append(group[0])
             continue
@@ -1782,6 +1799,8 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         final.append(canonical)
 
     final.extend(singles)
+    for n in final:
+        n.pop("_cdp", None)
     return final
 
 
@@ -1825,6 +1844,7 @@ _IFACE_ALIASES = {
     'hundredgige': 'hu', 'hu': 'hu',
     'fastethernet': 'fa', 'fast': 'fa', 'fa': 'fa',
     'portchannel': 'po', 'port-channel': 'po', 'po': 'po',
+    'vlan': 'vl', 'vl': 'vl', 'loopback': 'lo', 'lo': 'lo',
 }
 
 
@@ -2005,12 +2025,14 @@ def parse_etherchannel_status(content: str) -> dict:
     if not sec:
         return {}
     result = {}
-    for m in re.finditer(r'^\s*\d+\s+Po(\d+)\(([A-Za-z]+)\)\s+\S+\s+(.*)$',
-                         sec.group(1), re.MULTILINE):
+    # Members wrap onto indented lines: bring them back onto the group's row.
+    body = re.sub(r'\r?\n[ \t]+(?=[A-Za-z][\w/.]*\d\([\w-]+\))', ' ', sec.group(1))
+    for m in re.finditer(r'^[ \t]*\d+[ \t]+Po(\d+)\(([A-Za-z]+)\)[ \t]+\S+[ \t]+(.*)$',
+                         body, re.MULTILINE):
         num, po_flags, ports = m.group(1), m.group(2), m.group(3)
-        members = re.findall(r'(\S+?)\((\w+)\)', ports)
+        members = re.findall(r'(\S+?)\(([\w-]+)\)', ports)
         total = len(members)
-        up = sum(1 for _, fl in members if fl == 'P')
+        up = sum(1 for _, fl in members if fl in ('P', 'bndl'))
         po_up = ('U' in po_flags) and ('D' not in po_flags)
         issue = (not po_up) or (up < total)
         if not po_up:

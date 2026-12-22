@@ -51,6 +51,11 @@ def parse_arp_output(text: str) -> list:
         # Interface: last non-numeric token of the line (heuristic valid
         # for Cisco/FortiOS/HP; if wrong the mac<->ip binding still holds).
         tokens = line.split()
+        # NX-OS ends the row with adjacency flags, IOS with 'pv <vlan>'.
+        while tokens and (tokens[-1] in ("*", "+", "#", "CP", "PS", "RO", "D")):
+            tokens.pop()
+        if len(tokens) > 2 and tokens[-2] == "pv":
+            tokens = tokens[:-2]
         iface = tokens[-1] if tokens and not tokens[-1].isdigit() else ""
         # CBS ends the row with the status column ('dynamic'), AireOS
         # 'show arp switch' with the type column ('Host'): not the interface.
