@@ -183,8 +183,16 @@ def agent_push_inventory(payload: AgentInventorySchema, probe = Depends(get_agen
     probe_id = probe["id"]
     n = 0
     all_devices = inventory_manager.get_all_devices()
-    existing_map = {(d.get("Group") or "", d.get("IP")): d for d in all_devices}
-    existing_groups = {d.get("IP"): d.get("Group") for d in all_devices}
+    known = {inventory_manager.device_pair(d) for d in all_devices}
+    # The heartbeat hands this agent the credentials of its probe's devices: it
+    # may update those and the ones in a location assigned to it, never claim
+    # another. Its own row comes last, so it wins when an IP has several.
+    probe_locations = {l["id"] for l in location_manager.list_locations() if l.get("probe") == probe_id}
+    mine = sorted((d for d in all_devices
+                   if d.get("Probe") == probe_id or d.get("Location") in probe_locations),
+                  key=lambda d: d.get("Probe") == probe_id)
+    mine_by_pair = {inventory_manager.device_pair(d): d for d in mine}
+    mine_by_ip = {d.get("IP"): d for d in mine}
     # The agent never deletes its local rows, so it keeps pushing devices the
     # operator decommissioned: skip them, without failing the rest of the push.
     decommissioned_ips = {d.get("IP") for d in inventory_manager.get_decommissioned_devices()}
@@ -192,12 +200,12 @@ def agent_push_inventory(payload: AgentInventorySchema, probe = Depends(get_agen
         if not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", d.ip):
             continue
         req_group = (d.group or "").strip()
-        if not req_group and d.ip not in existing_groups and d.ip in decommissioned_ips:
+        existing = mine_by_pair.get((req_group, d.ip)) if req_group else mine_by_ip.get(d.ip)
+        if not req_group and existing is None and d.ip in decommissioned_ips:
             continue
-        group = req_group or existing_groups.get(d.ip) or ""
+        group = req_group or (existing or {}).get("Group") or ""
         vendor = inventory_manager.normalize_vendor(d.vendor)
         if group:
-            existing = existing_map.get((group, d.ip))
             if existing is not None:
                 loc = existing.get("Location")
             else:
@@ -215,9 +223,14 @@ def agent_push_inventory(payload: AgentInventorySchema, probe = Depends(get_agen
                 continue
             loc = candidates[0]["id"]
             group = candidates[0]["org"]
+        if existing is None and (group, d.ip) in known:
+            log_audit(f"Agente sonda '{probe_id}': dispositivo '{d.ip}' ignorato, appartiene a un'altra sonda.")
+            continue
         try:
+            # The profile may name an assigned identity: only a new device gets the default.
             inventory_manager.add_or_update_device(
-                d.ip, vendor, "custom", "", "", "", group, probe=probe_id, location=loc)
+                d.ip, vendor, (existing or {}).get("Profile") or "custom", "", "", "", group,
+                probe=probe_id, location=loc)
         except ValueError:
             continue  # decommissioned in this tenant (or invalid): not ours to revive
         if d.hostname:
@@ -226,13 +239,20 @@ def agent_push_inventory(payload: AgentInventorySchema, probe = Depends(get_agen
     log_audit(f"Agente sonda '{probe_id}': inventario aggiornato ({n} dispositivi).")
     return {"status": "success", "updated": n}
 
+def _groups_by_ip(probe_id: str) -> Dict[str, str]:
+    """Tenant of each IP as this probe's agent means it: its own device wins,
+    since another tenant can use the same IP."""
+    devices = sorted(inventory_manager.get_all_devices(), key=lambda d: d.get("Probe") == probe_id)
+    return {d["IP"]: d.get("Group") or "" for d in devices}
+
+
 @router.post("/api/agent/mac")
 def agent_push_mac(payload: AgentMacSchema, probe = Depends(get_agent_probe)):
     """L'agente spinge le MAC-table raccolte localmente. Vengono storicizzate con
     attribuzione alla sonda (probe) per il MAC tracker centrale."""
     probe_id = probe["id"]
     total = 0
-    groups_by_ip = {d.get("IP"): d.get("Group") for d in inventory_manager.get_all_devices()}
+    groups_by_ip = _groups_by_ip(probe_id)
     for col in payload.collections:
         summ = mac_history.record_sightings(
             col.rows, switch_ip=col.switch_ip, switch_name=col.switch_name,
@@ -249,7 +269,7 @@ def agent_push_arp(payload: AgentArpSchema, probe = Depends(get_agent_probe)):
     IP ai client della sede remota. Senza, la MAC table dice a quale porta
     stanno ma non chi sono, e ogni vista a valle parte dall'IP."""
     probe_id = probe["id"]
-    groups_by_ip = {d.get("IP"): d.get("Group") for d in inventory_manager.get_all_devices()}
+    groups_by_ip = _groups_by_ip(probe_id)
     total = 0
     for col in payload.collections:
         summ = mac_history.record_arp_entries(
@@ -352,7 +372,7 @@ def agent_post_job_result(job_id: str, payload: AgentJobResultSchema,
 def agent_push_syslog(payload: AgentSyslogBatchSchema, probe = Depends(get_agent_probe)):
     """L'agente spinge un batch di eventi syslog raccolti localmente nella sede remota."""
     probe_id = probe["id"]
-    groups_by_ip = {d.get("IP"): d.get("Group") for d in inventory_manager.get_all_devices()}
+    groups_by_ip = _groups_by_ip(probe_id)
     count = 0
     from observability.ingesters import syslog as syslog_parser
     from core import db

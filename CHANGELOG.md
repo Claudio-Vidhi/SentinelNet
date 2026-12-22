@@ -10,6 +10,24 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-22
+
+### Security
+
+- An agent probe could take over a device of the central site or of another
+  probe by sending its IP and tenant and, where the central manages the probe's
+  devices, receive its credentials. It now updates only its own devices and
+  those in a location assigned to it; the others are skipped and audited. A
+  central device no longer moves to a probe by itself: assign it to the probe,
+  or to one of its locations.
+
+### Fixed
+
+- Every inventory sync of an agent probe removed the identity assigned to its
+  devices. Assign it again to the devices that lost it.
+- With the same IP in two tenants, the inventory, MAC, ARP and syslog data sent
+  by a probe go to the device of that probe.
+
 ## [0.76.1] - 2026-12-22
 
 ### Fixed
