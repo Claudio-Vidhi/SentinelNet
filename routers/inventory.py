@@ -198,6 +198,9 @@ _EXPORT_COLUMNS = {
     "model":      ("Model",      lambda d, s, b, m: d.get("Model") or s.get("model", "")),
     "serial":     ("Serial",     lambda d, s, b, m: s.get("serial", "")),
     "group":      ("Tenant",     lambda d, s, b, m: d.get("Group", "")),
+    # Names, not ids: _with_place_names() resolves them once per export.
+    "location":   ("Location",   lambda d, s, b, m: d.get("_location", "")),
+    "area":       ("Area",       lambda d, s, b, m: d.get("_area", "")),
     "probe":      ("Probe",       lambda d, s, b, m: d.get("Probe", "")),
     "version":    ("Version",    lambda d, s, b, m: s.get("version", "Non Scansionato")),
     "status":     ("Status",     lambda d, s, b, m: s.get("status", "unknown")),
@@ -251,6 +254,20 @@ def export_devices_columns(current_user = Depends(get_current_user)):
     }
 
 
+def _with_place_names(devices: list) -> list:
+    """The devices with the location and area written the way the CSV import
+    reads them: a name, and a path such as «Floor 1 / Rack A»."""
+    from collections import Counter
+    from services import area_manager, location_manager
+    locs = {l["id"]: l for l in location_manager.list_locations()}
+    areas = {a["id"]: a for a in area_manager.list_areas()}
+    same = Counter((l["org"], l["name"].casefold()) for l in locs.values())
+    # Two locations with one name: only the id tells the import which one.
+    names = {i: l["name"] if same[(l["org"], l["name"].casefold())] == 1 else i for i, l in locs.items()}
+    return [dict(d, _location=names.get(d.get("Location") or "", ""),
+                 _area=" / ".join(area_manager.path(area_manager.area_of(d, areas), areas))) for d in devices]
+
+
 def assemble_device_export_rows(
     current_user: dict,
     groups: str = "",
@@ -282,6 +299,9 @@ def assemble_device_export_rows(
     if want_vendors is not None:
         devices = [d for d in devices if str(d.get('Vendor', '')).lower() in
                    {v.lower() for v in want_vendors}]
+
+    if {"location", "area"} & set(selected):
+        devices = _with_place_names(devices)
 
     versions = inventory_manager.get_detected_versions()
     badges = redundancy_service.redundancy_badges_by_ip()

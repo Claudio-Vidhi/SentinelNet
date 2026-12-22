@@ -10,6 +10,21 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-22
+
+### Added
+
+- The device export has `Location` and `Area` columns: an exported CSV imports
+  back onto the same places.
+- Map: the overviews (locations, areas) can be exported too. PNG and PDF look
+  like the screen; in draw.io and Visio blocks and links stay editable objects.
+
+### Changed
+
+- Map, Hierarchy: a device with more than six devices below it and nothing
+  under them lays them out in rows of six, each row with its own line, instead
+  of one very long row. The rows are one level; positions moved by hand stay.
+
 ## [0.74.0] - 2026-12-22
 
 ### Added

@@ -22,6 +22,7 @@ const app = new Function('els', `
         place(struct, data, group, page) { mpStruct = struct; mpPage = page || ''; return mapPagesPlace(data, group); },
         go(page) { mpPage = mpNormal(page); }, graph: mapPageGraph, key: mapPageKey, stat: mpStat, devices: mapPageDevices,
         onlyDown(v) { mpOnlyDown = v; }, get page() { return mpPage; }, get tree() { return mpTree; }, get at() { return mpPlace; }, get root() { return mpRoot; },
+        links: () => mpLinks, visio: o => mapOverviewVisio(o), drawio: o => mapOverviewDrawio(o, String),
         overview: () => { mpRenderOverview(); return els.mapOverview.innerHTML; },
     };
 `)(Object.assign(Object.create({ make: el }), {}));
@@ -63,6 +64,27 @@ app.go('l:hq');
 const hq = app.overview();
 ['a:dc', 'a:f1', 'l:hq!', 'l:s1'].forEach(p => assert.match(hq, new RegExp(`data-mp-go="${p}"`), p));
 assert.match(hq, /mpCablesMany\{"n":20\}/, 'the cables between two areas are counted once');
+
+// Editable exports: a link ends on its two blocks and keeps its bends.
+for (const page of ['o:acme', 'l:hq']) {
+    app.go(page);
+    const svg = app.overview(), links = app.links();
+    assert.ok(links.length, page);
+    const ids = [...new Set(links.flatMap(l => [l.a, l.b]))];
+    ids.forEach(id => assert.ok(svg.includes(`data-mp-go="${id.replace(/^>/, '')}"`), `${page}: ${id} is a block`));
+    const blocks = ids.map(id => {
+        const l = links.find(k => k.a === id || k.b === id), [x, y] = l.a === id ? l.pts[0] : l.pts.at(-1);
+        return { id, x: x - 50, y: l.a === id ? y - 60 : y, w: 100, h: 60, name: id, lines: [] };
+    });
+    const o = { blocks, heads: [], links: links.map(l => ({ ...l, color: '#64748B', width: 2 })) };
+    const xml = app.drawio(o).join('');
+    const cells = new Set([...xml.matchAll(/<mxCell id="([^"]+)"/g)].map(m => m[1]));
+    const ends = [...xml.matchAll(/source="([^"]*)" target="([^"]*)"/g)];
+    assert.equal(ends.length, links.length);
+    ends.forEach(m => assert.ok(cells.has(m[1]) && cells.has(m[2]), `${page}: a link hangs in the air`));
+    const v = app.visio(o);
+    assert.deepEqual(v.connectors.map(c => c.points), links.map(l => l.pts));
+}
 
 // Device page with few remote devices: they show one by one, cables intact.
 app.go('a:f1');

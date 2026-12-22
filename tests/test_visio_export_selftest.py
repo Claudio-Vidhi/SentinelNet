@@ -9,6 +9,8 @@ import subprocess
 import sys
 import unittest
 
+from services.visio_export import _edge_connector
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -19,6 +21,13 @@ class TestVisioExportSelfTest(unittest.TestCase):
                               capture_output=True, text=True, cwd=_REPO_ROOT)
         self.assertEqual(0, proc.returncode, proc.stderr or proc.stdout)
         self.assertIn("OK (pages)", proc.stdout)
+
+    def test_a_cable_with_bends_leaves_the_box_towards_its_first_bend(self):
+        boxes = {"a": {"id": "a", "x": 0, "y": 0, "w": 100, "h": 40},
+                 "b": {"id": "b", "x": 300, "y": 200, "w": 100, "h": 40}}
+        got = _edge_connector({"source": "a", "target": "b", "bends": [(0, 100), (300, 100)]}, boxes)
+        assert got
+        self.assertEqual([[0, 20], [0, 100], [300, 100], [300, 180]], [list(p) for p in got["points"]])
 
 
 if __name__ == "__main__":

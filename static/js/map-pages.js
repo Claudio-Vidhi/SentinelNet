@@ -23,6 +23,7 @@ let mpShown = null;       // inventoried devices drawn on a device page, null on
 let mpNavOpen = null;     // null: open when there is something to navigate
 let mpSide = '';          // '', 'filter' or 'edit'
 let mpCopyPreview = null; // {source, targets, rows} waiting for confirmation
+let mpLinks = [];         // links drawn on the overview, for the export: {a, b, kind, down, text, pts}
 const mpOpen = new Set();
 
 const MP_KINDS = ['building', 'floor', 'department', 'office', 'rack'];
@@ -421,6 +422,7 @@ function mpRenderOverview() {
     const org = n.kind === 'org' || n.kind === 'all';
     const d = org ? mpDrawOrg(width) : mpDrawLocation(width);
     const held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-mp-go') : null;
+    mpLinks = d ? d.links : [];
     if (!d) { box.innerHTML = `<p class="map-empty">${escapeHtml(tr('mpNoneDown'))}</p>`; return; }
     box.innerHTML = `<svg width="${d.w}" height="${d.h}" viewBox="0 0 ${d.w} ${d.h}" role="group" aria-label="${escapeHtml(tr('mpMapOf', { name: n.name }))}">${d.svg}</svg>`
         + (d.hint ? `<p class="map-view-hint">${escapeHtml(d.hint)}</p>` : '');
@@ -478,6 +480,7 @@ function mpDrawOrg(width) {
     const margin = 44, step = MP_BLOCK_W + MP_GAP;
     const cols = Math.max(1, Math.min(7, Math.floor((width - margin + MP_GAP) / step)));
     const trunk = hubs.length > 0 && links.some(l => hubs.includes(l.a) !== hubs.includes(l.b));
+    const drawn = [], hubAt = {};
     let wires = '', body = '', y = 8, last = 0;
     const peers = p => links.filter(l => (l.a === p || l.b === p) && !(hubs.includes(l.a) !== hubs.includes(l.b)))
         .map(l => mpLinkText(l) + ' ' + mpTree[l.a === p ? l.b : l.a].name).join(', ');
@@ -487,6 +490,7 @@ function mpDrawOrg(width) {
         hubs.forEach((p, i) => {
             const x = margin + (cols * step - row * step) / 2 + (i % row) * step, hy = y + Math.floor(i / row) * (MP_BLOCK_H + 40);
             body += mpBlock(p, x, hy, peers(p));
+            hubAt[p] = { x: x + MP_BLOCK_W / 2, y: hy + MP_BLOCK_H + (peers(p) ? 18 : 0), bus: hy + MP_BLOCK_H + 30 };
             if (trunk) wires += `<path class="mp-wire" d="M${x + MP_BLOCK_W / 2} ${hy + MP_BLOCK_H}V${hy + MP_BLOCK_H + 30}H${margin / 2}"/>`;
         });
         y += Math.ceil(hubs.length / row) * (MP_BLOCK_H + 40) + 26;
@@ -506,7 +510,9 @@ function mpDrawOrg(width) {
             const up = links.filter(l => (l.a === p && hubs.includes(l.b)) || (l.b === p && hubs.includes(l.a)));
             up.forEach((l, j) => {
                 const cx = x + MP_BLOCK_W / 2 + (j - (up.length - 1) / 2) * 54, cls = l.state === 'down' ? 'is-down' : 'mp-' + l.kind;
-                const hub = mpTree[l.a === p ? l.b : l.a].name;
+                const hub = mpTree[l.a === p ? l.b : l.a].name, from = hubAt[l.a === p ? l.b : l.a];
+                drawn.push({ a: l.a === p ? l.b : l.a, b: p, kind: l.kind, down: l.state === 'down', text: mpLinkText(l),
+                             pts: [[from.x, from.y], [from.x, from.bus], [margin / 2, from.bus], [margin / 2, by - 26], [cx, by - 26], [cx, by]] });
                 wires += `<path class="mp-wire ${cls}" d="M${cx} ${by - 26}V${by}"/>`;
                 body += `<text class="mp-sub ${cls}" x="${cx + 5}" y="${by - 9}"><title>${escapeHtml(mpLinkTitle(l, hub))}</title>${escapeHtml(mpLinkText(l))}</text>`;
             });
@@ -520,7 +526,7 @@ function mpDrawOrg(width) {
     });
     if (trunk && last) wires = `<path class="mp-wire" d="M${margin / 2} ${top}V${last}"/>` + wires;
     const blind = links.some(l => l.state === 'unknown');
-    return { w, h: y, svg: wires + body,
+    return { w, h: y, svg: wires + body, links: drawn,
              hint: n.kind !== 'org' ? '' : !links.length && n.kids.length > 1 ? tr('mpHintNoLinks') : blind ? tr('mpHintBlind') : '' };
 }
 
@@ -624,14 +630,18 @@ function mpDrawLocation(width) {
             y += pitch;
         }
     });
+    const drawn = [];
     let wires = '', body = '';
     edges.forEach(e => {
         const a = at[e.a], b = at[e.b], lo = a.y > b.y ? a : b, hi = lo === a ? b : a, mid = MP_BLOCK_W / 2;
         const cls = e.down ? 'is-down' : e.kind && e.kind !== 'mixed' ? 'mp-' + e.kind : '';
-        let d;
-        if (lo.y === hi.y) d = `M${hi.x + mid} ${hi.y + MP_BLOCK_H}v12H${lo.x + mid}v-12`;
-        else d = `M${hi.x + mid} ${hi.y + MP_BLOCK_H}v14${lo.y - hi.y > pitch ? `H14V${lo.y - 18}` : `V${lo.y - 18}`}H${lo.x + mid}V${lo.y}`;
-        wires += `<path class="mp-wire ${cls}" d="${d}"/>`;
+        const x0 = hi.x + mid, x1 = lo.x + mid, top = hi.y + MP_BLOCK_H, under = lo.y - 18;
+        const pts = lo.y === hi.y ? [[x0, top], [x0, top + 12], [x1, top + 12], [x1, top]]
+            : lo.y - hi.y > pitch ? [[x0, top], [x0, top + 14], [14, top + 14], [14, under], [x1, under], [x1, lo.y]]
+            : [[x0, top], [x0, under], [x1, under], [x1, lo.y]];
+        wires += `<path class="mp-wire ${cls}" d="M${pts.map(p => p.join(' ')).join('L')}"/>`;
+        drawn.push({ a: hi === a ? e.a : e.b, b: hi === a ? e.b : e.a, kind: e.kind || 'cable', down: !!e.down,
+                     text: e.n && lo.y !== hi.y ? mpCount('mpCables', e.n) : '', pts });
         if (e.n && lo.y !== hi.y) body += `<text class="mp-sub" x="${lo.x + mid + 6}" y="${lo.y - 5}">${escapeHtml(mpCount('mpCables', e.n))}</text>`;
     });
     items.forEach(it => {
@@ -643,7 +653,103 @@ function mpDrawLocation(width) {
             <text class="mp-name" x="${p.x + 12}" y="${p.y + 26}">${escapeHtml(mpShort(name, 18))}</text>
             <text class="mp-sub" x="${p.x + 12}" y="${p.y + 49}">${escapeHtml(mpShort(it.text || tr('mpOtherPage'), 18))}</text></g>`;
     });
-    return { w, h: y - 40, svg: wires + body, hint: '' };
+    return { w, h: y - 40, svg: wires + body, links: drawn, hint: '' };
+}
+
+// --- Exporting an overview ----------------------------------------------
+// topology.js owns the four formats and asks here when the page is an overview.
+
+const mapOverviewOn = () => mpEl('mapShell').classList.contains('is-overview');
+const mpSvg = () => /** @type {SVGSVGElement|null} */ (document.querySelector('#mapOverview > svg'));
+// The text drawn, without the <title> inside it.
+const mpDrawnText = t => t.lastChild ? t.lastChild.textContent : '';
+
+// The overview replayed on a canvas, as it looks on screen: colours and fonts
+// come from the page's own style. Null when nothing is drawn.
+function mapOverviewCanvas() {
+    const svg = mpSvg();
+    if (!svg) return null;
+    const w = svg.width.baseVal.value, h = svg.height.baseVal.value, pad = 30;
+    const W = Math.max(3200, (w + 2 * pad) * 2), H = (h + 2 * pad) * 2, k = mapExportScale(W, H);
+    const out = document.createElement('canvas');
+    out.width = Math.floor(W * k); out.height = Math.floor(H * k);
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = mapBackground();
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.translate((out.width - w * 2 * k) / 2, pad * 2 * k);
+    ctx.scale(2 * k, 2 * k);
+    svg.querySelectorAll('path, rect, text').forEach(e => {
+        const st = getComputedStyle(e), num = a => Number(e.getAttribute(a));
+        ctx.fillStyle = st.fill;
+        if (e.tagName === 'text') {
+            ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+            ctx.textAlign = st.textAnchor === 'end' ? 'right' : 'left';
+            ctx.fillText(mpDrawnText(e), num('x'), num('y'));
+            return;
+        }
+        const shape = new Path2D(e.tagName === 'path' ? e.getAttribute('d') : undefined);
+        if (e.tagName === 'rect') shape.roundRect(num('x'), num('y'), num('width'), num('height'), num('rx'));
+        if (st.fill !== 'none') ctx.fill(shape);
+        ctx.strokeStyle = st.stroke;
+        ctx.lineWidth = parseFloat(st.strokeWidth);
+        ctx.setLineDash(st.strokeDasharray === 'none' ? [] : st.strokeDasharray.split(/[ ,]+/).map(parseFloat));
+        ctx.stroke(shape);
+    });
+    return out;
+}
+
+// The overview as objects, for the editable formats: one box per block, the
+// links between them, the headings. Light colours in both themes, like the
+// other editable exports: they are opened on a white page.
+function mapOverviewObjects() {
+    const svg = mpSvg();
+    if (!svg) return null;
+    const blocks = [...svg.querySelectorAll('g[data-mp-go]')].map(g => {
+        const box = /** @type {SVGGraphicsElement} */ (g.querySelector('.mp-box')), b = box.getBBox();
+        const out = box.classList.contains('is-out'), ref = box.classList.contains('mp-ref');
+        const [name, ...lines] = [...g.querySelectorAll('text')].map(mpDrawnText);
+        return { id: (ref ? '>' : '') + g.getAttribute('data-mp-go'), x: b.x, y: b.y, w: b.width, h: b.height, name, lines, ref,
+                 fill: out ? '#FEE2E2' : ref ? '#F1F5F9' : '#FFFFFF', border: out ? '#EF4444' : '#64748B' };
+    });
+    const known = new Set(blocks.map(b => b.id));
+    const links = mpLinks.filter(l => known.has(l.a) && known.has(l.b)).map(l => ({ ...l,
+        color: l.down ? '#EF4444' : '#64748B', width: l.kind === 'mpls' ? 3 : l.kind === 'cable' ? 1.5 : 2, dash: l.kind === 'vpn' }));
+    const heads = [...svg.querySelectorAll('.mp-group')].map(t => ({ text: mpDrawnText(t), x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) }));
+    return { blocks, links, heads };
+}
+
+// One Visio page: glued connectors, the texts beside them as free text.
+function mapOverviewVisio(o) {
+    const text = (t, x, y, size, color, bold) => { const w = t.length * size * 0.6; return { x: x + w / 2, y, text: t, color, size, bold, w }; };
+    return {
+        name: mpTitle(mpPage),
+        nodes: o.blocks.map(b => ({ id: b.id, label: b.name, model: b.lines.join(' · '), ip: '', x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, fill: b.fill, border: b.border })),
+        edges: [],
+        connectors: o.links.map(l => ({ from: l.a, to: l.b, points: l.pts, color: l.color, width: l.width, dash: l.dash })),
+        primitives: { lines: [], polys: [], rects: [],
+            texts: o.heads.map(t => text(t.text, t.x, t.y - 5, 14, '#475569', true)).concat(o.links.filter(l => l.text).map(l => {
+                const [x, y] = l.pts[l.pts.length - 1];
+                return text(l.text, x + 5, y - 13, 10, l.color, false);
+            })) },
+    };
+}
+
+// The same as draw.io cells. A link keeps its bends and its text follows it.
+function mapOverviewDrawio(o, esc) {
+    const cell = new Map(o.blocks.map((b, i) => [b.id, 'b' + i])), at = new Map(o.blocks.map(b => [b.id, b]));
+    const geo = (x, y, w, h) => `<mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/>`;
+    const pin = (id, [x, y], end) => { const b = at.get(id); return `${end}X=${+((x - b.x) / b.w).toFixed(3)};${end}Y=${+((y - b.y) / b.h).toFixed(3)};${end}Perimeter=0;`; };
+    return o.blocks.map(b => {
+        const label = `<b>${esc(b.name)}</b>` + b.lines.map(t => `<br><font style="font-size:11px" color="#475569">${esc(t)}</font>`).join('');
+        return `<mxCell id="${cell.get(b.id)}" value="${esc(label)}" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fontSize=13;fontColor=#0F172A;fillColor=${b.fill};strokeColor=${b.border};${b.ref ? 'dashed=1;' : ''}" vertex="1" parent="1">${geo(b.x, b.y, b.w, b.h)}</mxCell>`;
+    }).concat(o.heads.map((t, i) => `<mxCell id="h${i}" value="${esc(t.text)}" style="text;html=0;align=left;verticalAlign=middle;fontSize=14;fontStyle=1;fontColor=#475569;" vertex="1" parent="1">${geo(t.x, t.y - 16, 260, 22)}</mxCell>`),
+        o.links.flatMap((l, i) => {
+            const end = l.pts.length - 1, bends = l.pts.slice(1, -1);
+            const len = l.pts.slice(1).reduce((n, p, j) => n + Math.abs(p[0] - l.pts[j][0]) + Math.abs(p[1] - l.pts[j][1]), 0);
+            const edge = `<mxCell id="l${i}" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;${pin(l.a, l.pts[0], 'exit')}${pin(l.b, l.pts[end], 'entry')}strokeColor=${l.color};strokeWidth=${l.width};${l.dash ? 'dashed=1;' : ''}" edge="1" parent="1" source="${cell.get(l.a)}" target="${cell.get(l.b)}"><mxGeometry relative="1" as="geometry"><Array as="points">${bends.map(p => `<mxPoint x="${p[0]}" y="${p[1]}"/>`).join('')}</Array></mxGeometry></mxCell>`;
+            if (!l.text) return [edge];
+            return [edge, `<mxCell id="l${i}t" value="${esc(l.text)}" style="edgeLabel;html=0;resizable=0;points=[];align=left;verticalAlign=middle;fontSize=11;fontColor=${l.color};labelBackgroundColor=none;" vertex="1" connectable="0" parent="l${i}"><mxGeometry x="${+(1 - 26 / len).toFixed(4)}" relative="1" as="geometry"><mxPoint x="5" as="offset"/></mxGeometry></mxCell>`];
+        }));
 }
 
 // --- Side panel: filters and editing ------------------------------------

@@ -161,13 +161,15 @@ class TestLayeredMapView(unittest.TestCase):
         # froze the page. The replacement only asks for the next frame.
         start = self.src.index("net.moveNode = (id, x, y) => {")
         fn = self.src[start:self.src.index("};", start) + 2]
-        script = ("const seen = []; const net = { body: { nodes: { a: {} },"
+        script = ("const seen = []; const net = { body: { nodes: { a: { x: 1, y: 1,"
+                  " shape: { boundingBox: { left: 0, right: 2, top: 0, bottom: 2 } } } },"
                   " emitter: { emit: e => seen.push(e) } } };" + fn +
                   "net.moveNode('a', '3', 4); net.moveNode('gone', 1, 1);"
                   "console.log(JSON.stringify([net.body.nodes, seen]));")
         out = subprocess.run([shutil.which("node"), "-e", script],
                              capture_output=True, text=True, check=True).stdout
-        self.assertEqual('[{"a":{"x":3,"y":4}},["_requestRedraw"]]', out.strip())
+        self.assertEqual('[{"a":{"x":3,"y":4,"shape":{"boundingBox":{"left":2,"right":4,"top":3,"bottom":5}}}},'
+                         '["_requestRedraw"]]', out.strip())
 
     def test_device_table_is_written_once(self):
         # innerHTML += per row re-parses the whole table at every device.

@@ -69,7 +69,9 @@ pages of the 2D map; nothing else depends on them. Code:
   A device with no area is shown as "Unassigned" on its location's page.
 - Deleting an area moves its devices and inner areas up one level.
 - CSV: column `Area`, by path (`Building A / Floor 1`) or by name when it is
-  unique in the location. An unknown area is a warning, not a row error.
+  unique in the location. An unknown area is a warning, not a row error. The
+  device export has `Location` and `Area` columns in the same form, so an
+  exported file imports back onto the same places.
 - "Copy the structure" creates the same areas in other locations of the same
   organization and sorts their devices by the words in the hostname, learnt
   from the source. An ambiguous device stays unassigned. Always previewed.

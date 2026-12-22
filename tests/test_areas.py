@@ -5,6 +5,7 @@
 import sqlite3
 import tempfile
 import os
+from unittest.mock import patch
 
 from services import area_manager, blueprint_checks, csv_import, inventory_manager, inventory_store, location_manager
 from tests.test_locations_api import _IsolatedLocationsApi
@@ -98,6 +99,26 @@ class TestAreas(_IsolatedLocationsApi):
         self.assertEqual("Edificio A / Piano 1", self._area_of("192.0.2.1"))
         self.assertEqual("Edificio A / Piano 1", self._area_of("192.0.2.2"))
         self.assertEqual("", self._area_of("192.0.2.3"))
+
+    def test_export_reimports_onto_the_same_places(self):
+        a = area_manager.create_area(self.mi, "Edificio A", "building")
+        f = area_manager.create_area(self.mi, "Piano 1", "floor", a["id"])
+        twin = location_manager.create_location("acme", "Torino")["id"]   # same name as self.to
+        self._device("192.0.2.1", "a", self.mi)
+        self._device("192.0.2.2", "b", self.mi)
+        self._device("192.0.2.3", "c", twin)
+        area_manager.assign([("acme", "192.0.2.1")], f["id"])
+        place = lambda: {d["IP"]: (d["Location"], d.get("Area", "")) for d in inventory_manager.get_all_devices()}
+        before, su = place(), self._login("super_adm")
+        with patch.object(area_manager, "list_areas", wraps=area_manager.list_areas) as areas, \
+             patch.object(location_manager, "list_locations", wraps=location_manager.list_locations) as locs:
+            text = self.client.get("/api/export/devices?columns=ip,hostname,vendor,group,location,area", headers=su).text
+        self.assertEqual((1, 1), (areas.call_count, locs.call_count), "read once per export, not per device")
+        self.assertIn("Milano,Edificio A / Piano 1", text)
+        inventory_manager.delete_devices(list({("acme", ip) for ip in before}))
+        self.assertEqual({}, place())
+        self.assertEqual(3, len(csv_import.apply(text, None, None, {}, None)["imported"]))
+        self.assertEqual(before, place())
 
     def test_an_older_database_gains_the_column(self):
         path = os.path.join(tempfile.mkdtemp(), "inventory.db")

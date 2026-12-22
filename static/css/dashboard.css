@@ -3945,7 +3945,7 @@ button.rt-anom:hover { text-decoration: underline; }
 .map-crumbs button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .map-crumbs i { font-size: 9px; color: var(--text-muted); }
 .map-tb-btn[aria-expanded="true"] { background-color: var(--surface-3); border-color: var(--text-soft); }
-.map-toolbar.is-overview :is(.map-seg, .map-ladder-hint, #mapExportMenu) { display: none; }
+.map-toolbar.is-overview :is(.map-seg, .map-ladder-hint) { display: none; }
 
 .map-shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; border: var(--seam) solid var(--border-strong); background: var(--surface); }
 .map-shell [hidden] { display: none !important; }

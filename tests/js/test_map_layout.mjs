@@ -67,7 +67,17 @@ const T = (0, eval)(`(function () {
     const topoZone = n => ({ key: n.group || '' });
     const initLayeredTagInteraction = () => {};
     const segFindingOpen = () => false, SEGMENT_FINDING_COLOR = '#f97316';
-    const layeredGroup = 'all', layeredGroupOfChild = {}, layeredRowOrder = {};
+    const layeredGroup = 'all', layeredGroupOfChild = {}, layeredRowOrder = {}, layeredAssigned = {};
+    const saveLayeredRowOrder = () => {};
+    ${line('const LAYERED_SEPARATION =')}
+    ${line('const LAYERED_WRAP =')}
+    ${line('const LAYERED_RAIL =')}
+    ${line('let layeredWraps =')}
+    ${line('const layeredLine =')}
+    ${extract('function layeredLevelAt(')}
+    ${extract('function layeredOrderX(')}
+    ${extract('function layeredBends(')}
+    ${extract('function recordLayeredRowOrder(')}
     let purdueSaved = 0;
     const savePurduePositions = () => { purdueSaved++; };
     ${line('const SCHEMA_GAP =')}
@@ -90,10 +100,12 @@ const T = (0, eval)(`(function () {
     ${extract('function tidyLayeredTree(')}
     ${extract('function drawLayeredLinks(')}
     ${extract('function placeNewPurdueNodes(')}
-    return { tidyLayeredTree, drawLayeredLinks, placeNewPurdueNodes, LAYERED_PITCH, SCHEMA_GAP, cfg: layeredTagCfg,
+    return { levels: layeredAssigned, levelAt: layeredLevelAt, line: layeredLine, bends: layeredBends, record: recordLayeredRowOrder, wraps: () => layeredWraps,
+             tidyLayeredTree, drawLayeredLinks, placeNewPurdueNodes, LAYERED_PITCH, SCHEMA_GAP, cfg: layeredTagCfg,
              hits: () => layeredTagHits, focus: layeredFocus, order: layeredRowOrder, purdueSaved: () => purdueSaved };
 })()`);
 const { tidyLayeredTree, drawLayeredLinks, LAYERED_PITCH } = T;
+Object.entries(cards).forEach(([id, [, y]]) => { T.levels[id] = y / ROW; });
 
 tidyLayeredTree();
 
@@ -205,6 +217,83 @@ assert.equal(T.hits().length, edges.length, 'one tag per link');
     assert.equal(pp.fresh2.x, pp.fresh.x + CARD_W + T.SCHEMA_GAP, 'new devices stack to the right');
     assert.deepEqual(pp.low, { x: 300, y: 500 }, 'band with nothing restored: layout spot');
     assert.equal(T.purdueSaved(), 1, 'placement saved');
+}
+
+// More than six leaves under one parent go on rows of six, on the same level.
+{
+    const saved = globalThis.networkInstance;
+    const site = n => {
+        const p = { fw: { x: 0, y: 0 }, fw2: { x: 900, y: 0 }, core: { x: 0, y: ROW } }, links = [['fw', 'core']];
+        const add = (id, lv, up) => { p[id] = { x: Object.keys(p).length * 10, y: lv * ROW }; T.levels[id] = lv; links.push([up, id]); };
+        Object.assign(T.levels, { fw: 0, fw2: 0, core: 1 });
+        for (let i = 0; i < n; i++) add('leaf' + i, 2, 'core');
+        add('dist', 2, 'core');     // has devices below: stays on the first row
+        add('under', 3, 'dist');
+        links.push(['fw2', 'leaf' + (n - 1)]);   // a second parent for the last leaf
+        const es = links.map(([from, to]) => ({ id: from + '-' + to, from, to, lnk: { local_port: 'Gi1/0/1', remote_port: 'Gi1/0/2' } }));
+        const nd = id => ({ id, nodeDataVal: { group: 'tenant-a', label: id } });
+        globalThis.networkInstance = {
+            getPositions: () => Object.fromEntries(Object.entries(p).map(([k, q]) => [k, { ...q }])),
+            getBoundingBox: id => ({ left: p[id].x - CARD_W / 2, right: p[id].x + CARD_W / 2, top: p[id].y - CARD_H / 2, bottom: p[id].y + CARD_H / 2 }),
+            moveNode: (id, x, y) => { p[id] = { x, y }; },
+            body: { data: { nodes: { get: id => id === undefined ? Object.keys(p).map(nd) : nd(id) }, edges: { forEach: f => es.forEach(f), get: () => es } } },
+        };
+        return p;
+    };
+    const apart = p => Object.keys(p).forEach((a, i, all) => all.slice(i + 1).forEach(b =>
+        assert.ok(Math.abs(p[a].x - p[b].x) >= CARD_W || Math.abs(p[a].y - p[b].y) >= CARD_H + 40, `${a} on ${b}`)));
+    // Vertical strokes: none may run through a card that is not its own end.
+    const strokes = () => {
+        const segs = []; let at = null;
+        const c = new Proxy({}, { get: (_, k) => k === 'moveTo' ? (x, y) => { at = [x, y]; }
+            : k === 'lineTo' ? (x, y) => { segs.push([at, [x, y]]); at = [x, y]; }
+            : k === 'arcTo' ? (x, y) => { segs.push([at, [x, y]]); at = [x, y]; }
+            : k === 'measureText' ? t => ({ width: t.length * 6 }) : (() => {}), set: () => true });
+        drawLayeredLinks(c);
+        return segs;
+    };
+    // The horizontal runs in the gap above a row of cards.
+    const runsAbove = y => strokes().filter(([a, b]) => a[1] === b[1] && Math.abs(a[0] - b[0]) > 20
+        && a[1] < y - CARD_H / 2 && a[1] > y - ROW + CARD_H / 2);
+    const crossings = p => {
+        return strokes().filter(([a, b]) => Object.keys(p).some(id => {
+            const o = globalThis.networkInstance.getBoundingBox(id), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+            return x1 > o.left + 1 && x0 < o.right - 1 && y1 > o.top + 1 && y0 < o.bottom - 1;
+        })).length;
+    };
+    for (const n of [5, 7, 40]) {
+        const p = site(n), rows = Math.max(1, Math.ceil(n / 6));
+        tidyLayeredTree();
+        apart(p);
+        const leafRows = [...new Set(Array.from({ length: n }, (_, i) => p['leaf' + i].y))];
+        assert.equal(leafRows.length, n > 6 ? rows : 1, `${n} leaves: rows`);
+        assert.equal(p.dist.y, 2 * ROW, 'a child with devices below stays on the first row');
+        assert.equal(p.under.y, (3 + leafRows.length - 1) * ROW, 'the level below makes room');
+        Object.keys(p).forEach(id => assert.equal(T.levelAt(p[id].y), T.levels[id], `${id}: its line is its level`));
+        assert.equal(T.levelAt(p.under.y + ROW), 4, 'below the last level: a new one');
+        assert.equal(crossings(p), 0, `${n} leaves: no cable across a card`);
+        // The last row also takes the cable of the second parent.
+        leafRows.slice(0, -1).forEach(y => assert.equal(runsAbove(y).length, 1, `${n} leaves: one line for the row at ${y}`));
+        // Laid out again, as after a horizontal drag: same places.
+        const was = JSON.stringify(p);
+        T.record(); tidyLayeredTree();
+        assert.equal(JSON.stringify(p), was, `${n} leaves: a second layout moves nothing`);
+        if (n === 40) {
+            assert.deepEqual(T.bends('fw', 'core', p), []);
+            assert.equal(T.bends('core', 'leaf39', p).length, 4, 'exported cables go round the block');
+            // The first leaf dropped on the third row, before its second card.
+            const to = p.leaf13;
+            p.leaf0 = { x: to.x - 20, y: to.y + 15 };
+            assert.equal(T.levelAt(p.leaf0.y), 2, 'dropped on another row of its level: level unchanged');
+            T.record(); tidyLayeredTree();
+            apart(p);
+            const read = Array.from({ length: n }, (_, i) => 'leaf' + i).sort((a, b) => p[a].y - p[b].y || p[a].x - p[b].x);
+            assert.equal(read[read.indexOf('leaf0') + 1], 'leaf13', 'it lands where it was dropped');
+        }
+        delete T.order.all;
+        Object.keys(T.levels).forEach(k => delete T.levels[k]);
+    }
+    globalThis.networkInstance = saved;
 }
 
 console.log('ok');

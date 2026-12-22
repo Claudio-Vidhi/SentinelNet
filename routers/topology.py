@@ -10,7 +10,7 @@ import logging
 import os
 import threading
 from datetime import datetime, timezone
-from typing import Annotated, Optional, List, Dict, Any
+from typing import Annotated, Optional, List, Dict, Any, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from routers.deps import require_tab
@@ -45,6 +45,7 @@ class VisioEdgeSchema(BaseModel):
     target: str
     label: str = ""
     color: str = "#6A5FC1"
+    bends: List[Tuple[float, float]] = []
 
 class VisioPageSchema(BaseModel):
     name: str = Field("", max_length=200)

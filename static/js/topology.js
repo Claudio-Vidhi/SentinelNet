@@ -236,6 +236,36 @@
     const ROOT_TYPES = ['firewall', 'router'];
     const LAYERED_SEPARATION = 190;   // row pitch: 56px cards, port tags in between, clusters up to ~140px
     const LAYERED_PITCH = 250;        // card centre to card centre on one row (cards ~220px)
+    const LAYERED_WRAP = 6;           // more leaves than this under one parent go on several rows
+    const LAYERED_RAIL = 40;          // room left of those rows for the cables that go down to them
+    // Rows wrapped by tidyLayeredTree: the same level drawn on several lines.
+    // extra: {level: rows added}; at: {id: {x, y, row, block}} of the wrapped
+    // cards, block: {left, width, rows, top} shared by the cards of one parent.
+    let layeredWraps = { extra: {}, at: {} };
+    // Line of the drawing where a level starts, and the level a line belongs to.
+    const layeredLine = lv => Object.entries(layeredWraps.extra).reduce((t, [l, n]) => t + (Number(l) < lv ? n : 0), lv);
+    function layeredLevelAt(y) {
+        const line = Math.round(y / LAYERED_SEPARATION);
+        let lv = 0;
+        while (layeredLine(lv + 1) <= line) lv++;
+        return lv;
+    }
+    // Bends of a cable that ends on a wrapped row, for the editable exports:
+    // down the left of the block instead of across the rows above. [] otherwise.
+    function layeredBends(from, to, pos) {
+        const [up, id] = pos[from].y < pos[to].y ? [from, to] : [to, from], w = layeredWraps.at[id];
+        if (!w || !w.row || Math.abs(pos[id].x - w.x) > 1 || Math.abs(pos[id].y - w.y) > 1 || pos[up].y > w.block.top - 1) return [];
+        const x = w.block.left - 14, pts = [[pos[up].x, w.block.top - 70], [x, w.block.top - 70], [x, w.y - 70], [w.x, w.y - 70]];
+        return up === from ? pts : pts.reverse();
+    }
+    // Where a card stands in its parent's order: its x, or for a wrapped card
+    // its place reading the block's rows one after the other.
+    function layeredOrderX(id, p) {
+        const w = layeredWraps.at[id];
+        if (!w) return p.x;
+        const b = w.block, row = Math.max(0, Math.min(b.rows - 1, Math.round((p.y - b.top) / LAYERED_SEPARATION)));
+        return b.left + (row + Math.max(0, Math.min(0.999, (p.x - b.left) / b.width))) / b.rows * b.width;
+    }
 
     function tierLevel(t) {
         return TIER_LEVEL[t] === undefined ? TIER_LEVEL.other : TIER_LEVEL[t];
@@ -434,7 +464,9 @@
     // old order after them. The other side of a group drawn now (its card, or
     // its members) is dropped: tidy derives it from this side.
     function recordLayeredRowOrder() {
-        const now = networkInstance.getPositions(), ids = Object.keys(now).sort((a, b) => now[a].x - now[b].x);
+        const now = networkInstance.getPositions(), at = {};
+        Object.keys(now).forEach(id => { at[id] = layeredOrderX(id, now[id]); });
+        const ids = Object.keys(now).sort((a, b) => at[a] - at[b]);
         const openGroups = new Set(ids.map(id => layeredGroupOfChild[id]));
         layeredRowOrder[layeredGroup] = ids.concat((layeredRowOrder[layeredGroup] || [])
             .filter(id => !now[id] && !now[layeredGroupOfChild[id]] && !openGroups.has(id)));
@@ -1764,6 +1796,7 @@
             });
         }
         lastNetworkView = view;
+        layeredWraps = { extra: {}, at: {} };   // vis.js starts from one line per level
         const allKnown = !!prevPos && nodes.length > 0 && nodes.every(nd => prevPos[nd.id]);
         if (allKnown) {
             // Clona per non mutare l'oggetto opzioni del chiamante e disattiva fisica.
@@ -1783,6 +1816,10 @@
         net.moveNode = (id, x, y) => {
             const node = net.body.nodes[id];
             if (!node) return;
+            // vis.js refreshes the box only when it draws the node: fitting or
+            // drawing the backdrop before that would use the old place.
+            const b = node.shape.boundingBox, dx = Number(x) - node.x, dy = Number(y) - node.y;
+            b.left += dx; b.right += dx; b.top += dy; b.bottom += dy;
             node.x = Number(x);
             node.y = Number(y);
             net.body.emitter.emit('_requestRedraw');
@@ -1859,10 +1896,9 @@
             networkInstance.on('dragging', p => {
                 if (layeredFree || !dragFrom || !p.nodes || !p.nodes.length) return;
                 const id = p.nodes[0];
-                const steps = Math.round((networkInstance.getPositions([id])[id].y - dragFrom.y) / LAYERED_SEPARATION);
-                const lv = Math.max(0, (layeredAssigned[id] || 0) + steps);
+                const lv = layeredLevelAt(networkInstance.getPositions([id])[id].y);
                 if (layeredDrop && layeredDrop.lv === lv) return;
-                layeredDrop = { id, lv, y: dragFrom.y + (lv - (layeredAssigned[id] || 0)) * LAYERED_SEPARATION };
+                layeredDrop = { id, lv, y: layeredLine(lv) * LAYERED_SEPARATION };
                 networkInstance.redraw();
             });
             networkInstance.on('dragEnd', p => {
@@ -1879,15 +1915,14 @@
                 if (!dragFrom || !p.nodes || !p.nodes.length) return;
                 const id = p.nodes[0];
                 const to = networkInstance.getPositions([id])[id];
-                const steps = Math.round((to.y - dragFrom.y) / LAYERED_SEPARATION);
-                const fromY = dragFrom.y;
+                const lv = layeredLevelAt(to.y);
                 dragFrom = null;
                 // The drop x sets the card's place in the order; the tidy
                 // layout then gives it its slot (on this row, or the new one).
                 recordLayeredRowOrder();
                 // Same level: back onto its row, in its new place.
-                if (!steps) { networkInstance.moveNode(id, to.x, fromY); tidyLayeredTree(); networkInstance.redraw(); return; }
-                setLayeredLevel(layeredGroup, id, Math.max(0, (layeredAssigned[id] || 0) + steps));
+                if (lv === (layeredAssigned[id] || 0)) { tidyLayeredTree(); networkInstance.redraw(); return; }
+                setLayeredLevel(layeredGroup, id, lv);
                 redrawInteractiveMap();
             });
         }
@@ -2038,6 +2073,11 @@
     }
     function tidyLayeredTree() {
         const pos = networkInstance.getPositions(), ids = Object.keys(pos), adj = {}, kids = {}, isKid = {}, parentOf = {};
+        // One line per level while the tree is built: a tidy after a drag
+        // starts from rows already wrapped, in the order they read.
+        const shown = {};
+        ids.forEach(id => { shown[id] = layeredOrderX(id, pos[id]); });
+        ids.forEach(id => { pos[id] = { x: shown[id], y: (layeredAssigned[id] || 0) * LAYERED_SEPARATION }; });
         const nodesDs = networkInstance.body.data.nodes;
         // Blocks side by side per location (the zone), not per tenant.
         const tenantOf = id => { const nd = nodesDs.get(id); return nd && nd.nodeDataVal ? topoZone(nd.nodeDataVal).key : ''; };
@@ -2091,14 +2131,41 @@
             if (!parentOf[p] && Math.abs(pos[p].y - pos[id].y) < 1) (satOf[p] || (satOf[p] = [])).push(id);
         });
         const inBlock = new Set([].concat(...Object.values(satOf)));
+        // Many leaves under one parent, on one level: rows of LAYERED_WRAP, as
+        // one block that takes the place of its first leaf. A child with
+        // devices below it stays on the first row.
+        const wraps = { extra: {}, at: {} }, slots = {}, colW = {};
+        Object.entries(kids).forEach(([p, ks]) => {
+            const leaves = {}, blockOf = {};
+            ks.filter(k => !(adj[k] || []).some(n => pos[n] && pos[n].y > pos[k].y + 1)).forEach(k => (leaves[pos[k].y] || (leaves[pos[k].y] = [])).push(k));
+            Object.values(leaves).filter(l => l.length > LAYERED_WRAP).forEach(l => {
+                const lv = layeredAssigned[l[0]] || 0, rows = Math.ceil(l.length / LAYERED_WRAP), b = { ids: l, rows, left: 0, width: 0, top: 0 };
+                wraps.extra[lv] = Math.max(wraps.extra[lv] || 0, rows - 1);
+                l.forEach(k => { blockOf[k] = b; });
+            });
+            slots[p] = ks.filter(k => !blockOf[k] || blockOf[k].ids[0] === k).map(k => blockOf[k] || k);
+        });
         const width = {};
+        const col = b => colW[b.ids[0]] || (colW[b.ids[0]] = Math.max(...b.ids.map(span)));
+        const slotW = s => typeof s === 'string' ? span(s) : LAYERED_RAIL + LAYERED_WRAP * col(s);
         const span = id => width[id] || (width[id] = Math.max(LAYERED_PITCH * (1 + (satOf[id] || []).length), tagW[id] || 0,
-            (kids[id] || []).reduce((t, k) => t + span(k), 0)));
+            (slots[id] || []).reduce((t, s) => t + slotW(s), 0)));
         const place = (id, left) => {
-            const ks = kids[id] || [];
+            const ks = slots[id] || [], mids = [];
             let l = left;
-            ks.forEach(k => { place(k, l); l += span(k); });
-            pos[id].x = ks.length ? (pos[ks[0]].x + pos[ks[ks.length - 1]].x) / 2 : left + span(id) / 2;
+            ks.forEach(s => {
+                if (typeof s === 'string') { place(s, l); mids.push(pos[s].x); }
+                else {
+                    s.left = l + LAYERED_RAIL; s.width = LAYERED_WRAP * col(s);
+                    s.ids.forEach((k, i) => {
+                        pos[k].x = s.left + (i % LAYERED_WRAP + 0.5) * col(s);
+                        wraps.at[k] = { x: pos[k].x, y: 0, row: Math.floor(i / LAYERED_WRAP), block: s };
+                    });
+                    mids.push(s.left + s.width / 2);
+                }
+                l += slotW(s);
+            });
+            pos[id].x = ks.length ? (mids[0] + mids[mids.length - 1]) / 2 : left + span(id) / 2;
         };
         let left = 0, prevTenant = null;
         ids.filter(id => !isKid[id] && !beside.includes(id))
@@ -2124,7 +2191,14 @@
             pos[id].x = x !== undefined ? x : (left += LAYERED_PITCH) - LAYERED_PITCH / 2;
             taken.push(id);
         });
-        ids.forEach(id => networkInstance.moveNode(id, pos[id].x, pos[id].y));
+        // The levels below a wrapped one step down to make room for its rows.
+        layeredWraps = wraps;
+        ids.forEach(id => {
+            const w = wraps.at[id];
+            pos[id].y = (layeredLine(layeredAssigned[id] || 0) + (w ? w.row : 0)) * LAYERED_SEPARATION;
+            if (w) { w.y = pos[id].y; w.block.top = pos[id].y - w.row * LAYERED_SEPARATION; }
+            networkInstance.moveNode(id, pos[id].x, pos[id].y);
+        });
     }
 
     function roundRectPath(ctx, x, y, w, h, r) {
@@ -2952,7 +3026,7 @@
         // The row the dragged card will land in (a new one below the last too).
         if (layeredDrop) {
             const xs = Object.values(tenants), x0 = Math.min(...xs.map(s => s.x0)) - 30, x1 = Math.max(...xs.map(s => s.x1)) + 30;
-            const h = LAYERED_SEPARATION * 0.8, y = layeredDrop.y - h / 2;
+            const h = LAYERED_SEPARATION * (0.8 + (layeredWraps.extra[layeredDrop.lv] || 0)), y = layeredDrop.y - LAYERED_SEPARATION * 0.4;
             const accent = cssVar('--primary', '#0ea5e9');
             roundRectPath(ctx, x0 + 6, y, x1 - x0 - 12, h, 10);
             ctx.globalAlpha = 0.12;
@@ -3116,24 +3190,53 @@
             const o = bb(id);
             return x > o.left - 8 && x < o.right + 8 && o.bottom > y0 && o.top < y1;
         });
-        const corridor = {};
+        // A card on a wrapped row hangs off a line of its own above that row,
+        // reached by a rail down the left of the block. A card moved off its
+        // place (free move, a drag) is cabled like any other.
+        const wrapped = {};
         vert.forEach(e => {
-            const U = upper(e), D = lower(e), y0 = bb(U).bottom + 24, y1 = bb(D).top - 60, skip = [U, D];
-            if (!hits(dropX[e.id], y0, y1, skip)) return;
+            const id = lower(e), w = layeredWraps.at[id];
+            if (w && w.row && Math.abs(pos[id].x - w.x) < 1 && Math.abs(pos[id].y - w.y) < 1 && pos[upper(e)].y < w.block.top - 1) wrapped[e.id] = w;
+        });
+        // x itself when nothing stands in the way between y0 and y1, else the
+        // nearest free gap; undefined when there is none.
+        const freeX = (x, y0, y1, skip) => {
+            if (!hits(x, y0, y1, skip)) return x;
             const cands = [];
             ids.forEach(id => {
                 if (skip.includes(id)) return;
                 const o = bb(id);
                 if (o.bottom > y0 && o.top < y1) cands.push(o.left - 16, o.right + 16);
             });
-            const x = cands.filter(c => !hits(c, y0, y1, skip)).sort((a, b) => Math.abs(a - dropX[e.id]) - Math.abs(b - dropX[e.id]))[0];
-            if (x !== undefined) corridor[e.id] = x;
+            return cands.filter(c => !hits(c, y0, y1, skip)).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0];
+        };
+        const corridor = {};
+        vert.forEach(e => {
+            if (wrapped[e.id]) return;
+            const U = upper(e), D = lower(e), x = freeX(dropX[e.id], bb(U).bottom + 24, bb(D).top - 60, [U, D]);
+            if (x !== undefined && x !== dropX[e.id]) corridor[e.id] = x;
+        });
+        // One rail per parent and block, or two where the parent's Po cables
+        // have a lane of their own: {up, pc, block, x, from, rows: {row: [edge]}}.
+        const kinds = {};
+        vert.forEach(e => { (kinds[upper(e)] || (kinds[upper(e)] = new Set())).add(!!e.lnk.is_portchannel); });
+        const rails = [], railOf = {};
+        vert.filter(e => wrapped[e.id]).sort((a, b) => pos[upper(a)].x - pos[upper(b)].x).forEach(e => {
+            const w = wrapped[e.id], up = upper(e), pc = layeredTagCfg.lane && kinds[up].size > 1 && !!e.lnk.is_portchannel;
+            let r = rails.find(k => k.up === up && k.block === w.block && k.pc === pc);
+            if (!r) {
+                const x = w.block.left - 14 - 10 * rails.filter(k => k.block === w.block).length;
+                r = { up, pc, block: w.block, x, from: freeX(x, bb(up).bottom + 24, w.block.top - 90, [up]) ?? x, rows: {}, y: {} };
+                rails.push(r);
+            }
+            (r.rows[w.row] || (r.rows[w.row] = [])).push(e);
+            railOf[e.id] = r;
         });
         const buses = {};
         vert.forEach(e => {
             const up = upper(e);
             const b = buses[up] || (buses[up] = { up, xs: [pos[up].x], pcXs: [], plainXs: [] });
-            const x = corridor[e.id] ?? dropX[e.id];
+            const x = railOf[e.id] ? railOf[e.id].from : corridor[e.id] ?? dropX[e.id];
             b.xs.push(x);
             (e.lnk.is_portchannel ? b.pcXs : b.plainXs).push(x);
         });
@@ -3147,15 +3250,24 @@
         const PC_LANE = 5;
         // Buses below the same row get their own lane only where they overlap.
         const busY = {}, laneEnds = {};
-        Object.values(buses).sort((a, b) => Math.min(...a.xs) - Math.min(...b.xs)).forEach(b => {
-            const lo = Math.min(...b.xs), hi = Math.max(...b.xs), row = Math.round(pos[b.up].y);
+        const laneFor = (row, lo, hi) => {
             const ends = laneEnds[row] || (laneEnds[row] = []);
             let lane = ends.findIndex(x => x < lo - 12);
             if (lane === -1) lane = ends.length;
             ends[lane] = hi;
-            busY[b.up] = bb(b.up).bottom + 16 + lane * 10;
+            return lane;
+        };
+        Object.values(buses).sort((a, b) => Math.min(...a.xs) - Math.min(...b.xs)).forEach(b => {
+            const lo = Math.min(...b.xs), hi = Math.max(...b.xs);
+            busY[b.up] = bb(b.up).bottom + 16 + laneFor(Math.round(pos[b.up].y), lo, hi) * 10;
             b.lo = lo; b.hi = hi;
         });
+        // The line above each wrapped row runs just under the row before it.
+        rails.forEach(r => Object.keys(r.rows).map(Number).forEach(row => {
+            const above = r.block.ids.filter(id => layeredWraps.at[id].row === row - 1 && pos[id]).map(id => bb(id).bottom);
+            const line = Math.round(r.block.top + (row - 1) * LAYERED_SEPARATION);
+            r.y[row] = Math.max(...above) + 16 + laneFor(line, r.x, Math.max(...r.rows[row].map(e => dropX[e.id]))) * 10;
+        }));
         // Where tags must not land (auto placement): cards, buses, cables.
         const obstacles = ids.map(id => { const o = bb(id); return { x: o.left, y: o.top, w: o.right - o.left, h: o.bottom - o.top }; });
         // Rounded corners where the bus turns: at its two ends, into the
@@ -3194,9 +3306,28 @@
             busRun(b.up, b.plainXs, busY[b.up], muted, -PC_LANE);
             busRun(b.up, b.pcXs, busY[b.up] + PC_LANE, PC_COPPER, PC_LANE);
         });
+        // The way from the parent's bus to the line above a wrapped row.
+        const railRun = (r, row) => {
+            const top = busY[r.up] + (r.pc ? PC_LANE : 0), jog = r.block.top - 60 - Math.min(20, (r.block.left - 14 - r.x) / 2);
+            return (r.from === r.x ? [[r.x, top]] : [[r.from, top], [r.from, jog], [r.x, jog]]).concat([[r.x, r.y[row]]]);
+        };
+        rails.forEach(r => {
+            ctx.strokeStyle = r.pc || buses[r.up].pc ? PC_COPPER : muted;
+            const rows = Object.keys(r.rows).map(Number).sort((a, b) => a - b), last = rows[rows.length - 1];
+            rows.forEach(row => {
+                const y = r.y[row], hi = Math.max(...r.rows[row].map(e => dropX[e.id]));
+                // The last line is the rail itself, turning; the others leave it.
+                const run = (row === last ? railRun(r, row) : [[r.x, y]]).concat([[hi, y], [hi, y + LINK_R]]);
+                run[0] = [run[0][0], run[0][1] + (row === last ? hooked.get(hookKey(...run[0])) || 0 : 0)];
+                ctx.beginPath(); roundedRun(ctx, run); ctx.stroke();
+                hooked.set(hookKey(hi, y), LINK_R);
+                obstacles.push({ x: r.x - 2, y: y - 3, w: hi - r.x + 4, h: 6 });
+            });
+            obstacles.push({ x: r.x - 3, y: r.block.top - 40, w: 6, h: r.y[last] - r.block.top + 40 });
+        });
         ctx.restore();
         // Top of a drop: its own copper lane when the parent's bus is split.
-        const dropTop = e => busY[upper(e)] + (buses[upper(e)].split && e.lnk.is_portchannel ? PC_LANE : 0);
+        const dropTop = e => railOf[e.id] ? railOf[e.id].y[wrapped[e.id].row] : busY[upper(e)] + (buses[upper(e)].split && e.lnk.is_portchannel ? PC_LANE : 0);
 
         // Label text. Small labels drop the prefix every device of the view
         // shares ("abbr"), or the name ("ports"), or become one per link ("one").
@@ -3303,7 +3434,9 @@
             if (lit(e)) {
                 // The whole way: parent's trunk, its stretch of bus, the drop.
                 const tx = pos[U].x + (buses[U].split ? (isPC ? PC_LANE : -PC_LANE) : 0);
-                const run = [[tx, bb(U).bottom], [tx, top], ...(cor === undefined ? [[cx, top], [cx, cy]] : [[cor, top], [cor, jy], [cx, jy], [cx, cy]])];
+                const run = railOf[e.id]
+                    ? [[tx, bb(U).bottom], [tx, railRun(railOf[e.id], wrapped[e.id].row)[0][1]], ...railRun(railOf[e.id], wrapped[e.id].row), [cx, top], [cx, cy]]
+                    : [[tx, bb(U).bottom], [tx, top], ...(cor === undefined ? [[cx, top], [cx, cy]] : [[cor, top], [cor, jy], [cx, jy], [cx, cy]])];
                 routes.push({ e, pts: U === e.from ? run : run.slice().reverse() });
             }
             const half = 4;
@@ -8146,10 +8279,21 @@
     window.updateTopologyMapNodeStatus = updateTopologyMapNodeStatus;
     window.loadInteractiveMap = loadInteractiveMap;
 
+    // ponytail: 50 Mpx cap keeps Chrome/Edge/Firefox inside their canvas
+    // limits; Safari tops out at 16.7 Mpx, tile the export if it matters.
+    function mapExportScale(w, h) {
+        const MAX_SIDE = 16384, MAX_AREA = 50e6;
+        return Math.min(1, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_AREA / (w * h)));
+    }
+    // What an exported image is drawn on: white under the Schema, whose colours are fixed.
+    const mapBackground = () => getMapView() === 'minimal' && !mapOverviewOn() ? '#ffffff' : cssVar('--surface-2', '#181e23');
+
     // Cattura la mappa corrente su un canvas ad alta risoluzione (fit su tutta
     // la topologia, sfondo opaco) e lo passa a cb; poi ripristina la vista.
     // Usata sia dall'export PNG che da quello PDF.
     function captureMapCanvas(cb) {
+        const overview = mapOverviewOn() && mapOverviewCanvas();
+        if (overview) { cb(overview); return; }
         if (!networkInstance) {
             alert(tr('alertNoTopology'));
             return;
@@ -8164,9 +8308,7 @@
 
         // Size the canvas from the topology itself, at EXPORT_SCALE px per
         // map unit, so a large map gets more pixels instead of smaller nodes.
-        // ponytail: 50 Mpx cap keeps Chrome/Edge/Firefox inside their canvas
-        // limits; Safari tops out at 16.7 Mpx, tile the export if it matters.
-        const EXPORT_SCALE = 2, MAX_SIDE = 16384, MAX_AREA = 50e6;
+        const EXPORT_SCALE = 2;
         const dpr = window.devicePixelRatio || 1;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         networkInstance.body.data.nodes.getIds().forEach(id => {
@@ -8177,8 +8319,7 @@
         });
         let EXPORT_W = Math.max(3200, (x1 - x0) * 1.1 * EXPORT_SCALE || 0);
         let EXPORT_H = Math.max(2000, (y1 - y0) * 1.1 * EXPORT_SCALE || 0);
-        const k = Math.min(1, MAX_SIDE / (EXPORT_W * dpr), MAX_SIDE / (EXPORT_H * dpr),
-                           Math.sqrt(MAX_AREA / (EXPORT_W * EXPORT_H * dpr * dpr)));
+        const k = mapExportScale(EXPORT_W * dpr, EXPORT_H * dpr);
         EXPORT_W = Math.floor(EXPORT_W * k);
         EXPORT_H = Math.floor(EXPORT_H * k);
         container.style.width  = EXPORT_W + "px";
@@ -8205,8 +8346,7 @@
                 out.width  = src.width;
                 out.height = src.height;
                 const ctx = out.getContext("2d");
-                // La nuova mappa minimalista ha sfondo bianco, la classica scuro.
-                ctx.fillStyle = getMapView() === 'minimal' ? "#ffffff" : cssVar('--surface-2', '#181e23');
+                ctx.fillStyle = mapBackground();
                 ctx.fillRect(0, 0, out.width, out.height);
                 ctx.drawImage(src, 0, 0);
                 cb(out);
@@ -8220,7 +8360,7 @@
 
     // Every map export is named after the tenant shown, as the user reads it
     // in the selector, plus the view and the day:
-    // sentinelnet-<tenant>-<schema|hierarchy>-YYYY-MM-DD.<ext>.
+    // sentinelnet-<tenant>-<schema|hierarchy|purdue|overview>-YYYY-MM-DD.<ext>.
     function mapExportName(ext) {
         const sel = /** @type {HTMLSelectElement|null} */ (document.getElementById('interactiveGroupSelect'));
         const opt = sel && sel.selectedOptions[0];
@@ -8228,7 +8368,7 @@
             .normalize('NFKD').replace(/[̀-ͯ]/g, '')
             .replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').toLowerCase() || 'map';
         const mView = getMapView();
-        const view = mView === 'purdue' ? 'purdue' : (mView === 'layered' ? 'hierarchy' : 'schema');
+        const view = mapOverviewOn() ? 'overview' : mView === 'purdue' ? 'purdue' : (mView === 'layered' ? 'hierarchy' : 'schema');
         return `sentinelnet-${tenant}-${view}-${new Date().toISOString().slice(0, 10)}.${ext}`;
     }
 
@@ -8469,7 +8609,7 @@
         out.width = map.width;
         out.height = Math.ceil(map.height + bh * s + m);
         const ctx = out.getContext('2d');
-        ctx.fillStyle = getMapView() === 'minimal' ? '#ffffff' : cssVar('--surface-2', '#181e23');
+        ctx.fillStyle = mapBackground();
         ctx.fillRect(0, 0, out.width, out.height);
         ctx.drawImage(map, 0, 0);
         ctx.translate(out.width - m - bw * s, map.height);
@@ -8666,6 +8806,16 @@
     }
 
     async function exportVisioMap() {
+        const overview = mapOverviewOn() && mapOverviewObjects();
+        if (overview) {
+            const page = mapOverviewVisio(overview), bs = overview.blocks;
+            if (TB_SIZE[tbCfg.style]) {
+                const tb = titleBlockPrims(Math.max(...bs.map(b => b.x + b.w)) - TB_SIZE[tbCfg.style][0], Math.max(...bs.map(b => b.y + b.h)) + 60, false);
+                Object.keys(tb).forEach(k => page.primitives[k].push(...tb[k]));
+            }
+            await saveVisioPages([page]);
+            return;
+        }
         if (!networkInstance) {
             alert(tr('alertNoTopology'));
             return;
@@ -8723,7 +8873,7 @@
                 const ex = e.exportVal || {};
                 const pe = ex.pcEnds;
                 return {
-                    source: e.from, target: e.to,
+                    source: e.from, target: e.to, bends: layeredBends(e.from, e.to, pos),
                     // Same orientation as on screen: the left device's Po first.
                     label: ex.isPortChannel && pe
                         ? sideLabel({ prefix: '', a: pe.local, b: pe.remote, same: pe.same }, aIsLeft(pos, e.from, e.to))
@@ -8757,6 +8907,10 @@
             pg.primitives = pg.primitives || { lines: [], polys: [], rects: [], texts: [] };
             drawExportLegend(makeRecordingCtx(pg.primitives), legend, left, top);
         });
+        await saveVisioPages(pages);
+    }
+
+    async function saveVisioPages(pages) {
         const res = await apiFetch('/api/map/export/vsdx', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -8850,10 +9004,17 @@
     // middle and each end's ports beside the card. Built in the browser:
     // draw.io reads plain uncompressed XML.
     function exportDrawioMap() {
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const overview = mapOverviewOn() && mapOverviewObjects();
+        if (overview) {
+            const bs = overview.blocks, cells = mapOverviewDrawio(overview, esc);
+            if (TB_SIZE[tbCfg.style]) cells.push(...drawioTitleBlock(Math.max(...bs.map(b => b.x + b.w)), Math.max(...bs.map(b => b.y + b.h)), esc));
+            saveDrawio(cells, esc);
+            return;
+        }
         if (!networkInstance) { alert(tr('alertNoTopology')); return; }
         const pos = networkInstance.getPositions();
         const ds = networkInstance.body.data.nodes;
-        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const ACCENT = { switch: '#0EA5E9', router: '#22C55E', firewall: '#EF4444', wlc: '#8B5CF6', ap: '#3B82F6',
                          server: '#EAB308', phone: '#14B8A6', camera: '#F97316', pc: '#64748B' };
         const HI = '#F97316';
@@ -8962,7 +9123,8 @@
             const tip = `${labelOf(c.from)} ${lp.join(', ')} ⇄ ${labelOf(c.to)} ${rp.join(', ')}`.replace(/\s+/g, ' ').trim();
             const tags = ['sn-cable', eid, `${eid}-${kind}`, A, `${A}-${kind}`, B, `${B}-${kind}`, `sn-k-${kind}`].join(' ');
             const acts = [...toggle(eid, [kind]), { highlight: { cells: [A, B], color: HI, duration: 1500 } }];
-            cells.push(`<UserObject id="${eid}" label="${esc(mid)}" tooltip="${esc(tip)}" tags="${tags}" link="${action(acts)}"><mxCell style="${style}" edge="1" parent="1" source="${A}" target="${B}"><mxGeometry relative="1" as="geometry"/></mxCell></UserObject>`);
+            const bends = layeredBends(c.from, c.to, pos).map(p => `<mxPoint x="${p[0]}" y="${p[1]}"/>`).join('');
+            cells.push(`<UserObject id="${eid}" label="${esc(mid)}" tooltip="${esc(tip)}" tags="${tags}" link="${action(acts)}"><mxCell style="${style}" edge="1" parent="1" source="${A}" target="${B}"><mxGeometry relative="1" as="geometry">${bends && `<Array as="points">${bends}</Array>`}</mxGeometry></mxCell></UserObject>`);
             if (kind !== 'pc' && kind !== 'link') return;
             // Port names beside the card, just outside the point the cable
             // leaves from: the near end's above (or left of) the cable, the far
@@ -8988,6 +9150,10 @@
             const bs = Object.values(box);
             cells.push(...drawioTitleBlock(Math.max(...bs.map(b => b.right)), Math.max(...bs.map(b => b.bottom)), esc));
         }
+        saveDrawio(cells, esc);
+    }
+
+    function saveDrawio(cells, esc) {
         const xml = `<mxfile host="SentinelNet"><diagram id="sentinelnet" name="${esc(lastMapGroup || 'SentinelNet')}"><mxGraphModel grid="1" gridSize="10" guides="1" page="0" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`;
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));

@@ -275,8 +275,9 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };
-        const getMapView = () => 'minimal';
+        const getMapView = () => 'minimal', mapOverviewOn = () => false, layeredBends = () => [];
         ${extract('function mapExportName(')}
+        ${extract('function saveDrawio(')}
         ${extract('function drawioSide(')}
         ${extract('function drawioAnchors(')}
         const TB_SIZE = {}, tbCfg = { style: 'none' };
@@ -338,11 +339,12 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };
-        const getMapView = () => 'minimal';
+        const getMapView = () => 'minimal', mapOverviewOn = () => false, layeredBends = () => [];
         ${extract('function mapExportName(')}
         ${extract('function drawioSide(')}
         ${extract('function drawioAnchors(')}
         const TB_SIZE = {}, tbCfg = { style: 'none' };
+        ${extract('function saveDrawio(')}
         ${extract('function exportDrawioMap(')}
         exportDrawioMap();`)(net, x => { xml = x; });
     const glue = [...xml.matchAll(/exitX=([\d.]+);exitY=([\d.]+);exitPerimeter=0;entryX=([\d.]+);entryY=([\d.]+)/g)].map(m => m.slice(1).map(Number));
@@ -355,7 +357,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
 // --- Export file names follow the tenant shown in the selector.
 {
     const name = (text, value, view) => new Function('document', 'getMapView', 'lastMapGroup', `
-        const mapPageTitle = () => '';
+        const mapPageTitle = () => '', mapOverviewOn = () => false;
         ${extract('function mapExportName(')}
         return mapExportName('drawio');`)(
         { getElementById: () => ({ selectedOptions: [{ text, value }] }) }, () => view, 'fallback');

@@ -611,7 +611,10 @@ class TestFullParity(unittest.TestCase):
                                # 'command' gained pattern (one line) and maxLength:
                                # a newline smuggled extra CLI lines past the
                                # blacklist (security review 2026-10-12, M1).
-                               "CommandRequest", "ProbeCommandSchema")
+                               "CommandRequest", "ProbeCommandSchema",
+                               # Optional 'bends' (default none): the way round
+                               # of a cable to a wrapped row. Additive.
+                               "VisioEdgeSchema")
 
     @classmethod
     def setUpClass(cls):
