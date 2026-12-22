@@ -1102,7 +1102,9 @@ def classify_device_type(hostname: str = "", description: str = "",
     # "switch" evidence from description/platform (CDP/LLDP), NEVER from hostname:
     # beats "ap" keywords based only on the hostname (e.g. "sw-wifi-floor2"
     # with platform "Cisco Catalyst 9300" -> switch, not ap).
-    desc_plat = " ".join(filter(None, [description, platform])).lower()
+    # "FW: V1.2.3" and "fw_version" label a firmware, not a firewall.
+    fw_label = re.compile(r'\bfw(?=:|[ _-]?version)')
+    desc_plat = fw_label.sub('', " ".join(filter(None, [description, platform])).lower())
     switch_evidence = any(s in desc_plat for s in _SWITCH_SUBSTRINGS)
     # Platform+Description (CDP/LLDP) take precedence over the hostname, which is
     # the weakest signal: e.g. hostname "fw-edge1" with platform "Cisco ISR4321"
@@ -1119,7 +1121,7 @@ def classify_device_type(hostname: str = "", description: str = "",
     if switch_evidence:
         return "switch"
     # Last: the hostname alone, the weakest signal.
-    hostname_l = (hostname or "").lower()
+    hostname_l = fw_label.sub('', (hostname or "").lower())
     for t in _TYPE_ORDER:
         if any(s in hostname_l for s in _TYPE_SUBSTRINGS.get(t, ())):
             return t
@@ -1139,7 +1141,7 @@ def extract_version(text: str) -> str | None:
     m = re.search(r'\bv(?:ersion)?\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?[a-z0-9().]*)',
                   text, re.IGNORECASE)
     if not m:
-        m = re.search(r'\b([0-9]+\.[0-9]+(?:\.[0-9]+)+[a-z0-9().]*)', text)
+        m = re.search(r'(?<![\w.])([0-9]+\.[0-9]+(?:\.[0-9]+)+[a-z0-9().]*)', text)
     if not m:
         return None
     return m.group(1).strip().strip('.,);')
@@ -1191,6 +1193,10 @@ def extract_model(platform: str = "", description: str = "") -> str | None:
         if p:
             return p
     if description:
+        # "Siemens, <family>, <model>, <order no.>, HW: ..., FW: ..., <serial>"
+        m = re.match(r'Siemens, [^,]+, ([^,]+)', description)
+        if m:
+            return m.group(1).strip()
         m = re.search(r'\b([A-Za-z][A-Za-z0-9]*-[A-Za-z0-9][\w/-]*)', description)
         if m:
             return m.group(1)
@@ -1626,6 +1632,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     # ------------------------------------------------------------------
     # 5. LLDP neighbors summary — Cisco "show lldp neighbors"
     # ------------------------------------------------------------------
+    lldp_summary: list[dict] = []
     lldp_cisco_section = re.search(
         r'--- SHOW LLDP NEIGHBORS ---\s*\n(.*?)(\n---|\Z)', content, re.DOTALL | re.IGNORECASE
     )
@@ -1641,7 +1648,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
                 continue
             parts = re.split(r'\s{2,}', line.strip())
             if len(parts) >= 5:
-                neighbors.append({
+                lldp_summary.append({
                     "neighbor_id": parts[0].strip(),
                     "neighbor_ip": None,
                     "local_port":  parts[1].strip(),
@@ -1671,6 +1678,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         r'--- SHOW LLDP NEIGHBORS DETAIL ---\s*\n(.*?)(?=\n--- [A-Z]|\n===|\Z)',
         content, re.DOTALL | re.IGNORECASE
     )
+    detail_ports: set[str] = set()
     if lldp_detail_section:
         lldp_body = lldp_detail_section.group(1)
         # NX-OS prints no separator: each neighbor starts at its Chassis id.
@@ -1702,12 +1710,29 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
 
             # System Description — handles both indented and non-indented
             version_str = _parse_sys_description(block)
+            if local_port_m:
+                detail_ports.add(_normalize_iface(local_port_m.group(1)))
 
-            if not sys_name_m or sys_name_m.group(1).strip() == "null":
+            # PLCs, drives and PCs leave System Name out, or put the product
+            # name in it; their own name is the chassis id.
+            name    = sys_name_m.group(1).strip() if sys_name_m else ""
+            chassis = chassis_m.group(1).strip() if chassis_m else ""
+            if name.lower() in ("null", "(none)", "not advertised"):
+                name = ""
+            by_chassis = False
+            if ((not name or ' ' in name) and chassis and ' ' not in chassis
+                    and not _mac_key(chassis) and not _looks_like_ip(chassis)):
+                name, by_chassis = chassis, True
+            elif not name and version_str:
+                name, by_chassis = chassis, True
+            # A bare MAC with no description says nothing the MAC table does not.
+            if not name:
                 continue
 
             remote_port = "Unknown"
             port_id = port_id_m.group(1).strip() if port_id_m else ""
+            # PROFINET: "port-001.<station name>"
+            port_id = re.sub(r'^(port-\d{3})\..*', r'\1', port_id)
             # The description is free text once someone configures it ('to core'):
             # a port id that is an interface name wins. A MAC or an index does not.
             if re.fullmatch(r'[A-Za-z][A-Za-z-]*\d+(?:[/.:]\d+)*', port_id) and not _mac_key(port_id):
@@ -1718,15 +1743,19 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
                 remote_port = port_id
 
             neighbors.append({
-                "neighbor_id": sys_name_m.group(1).strip(),
+                "neighbor_id": name,
                 "neighbor_ip": ip_m.group(1).strip() if ip_m else None,
                 "local_port":  local_port_m.group(1).strip() if local_port_m else "Unknown",
                 "remote_port": remote_port,
-                "version":     extract_version(version_str or "") or version_str,
+                "version":     extract_version(version_str or ""),
                 "description": version_str,
                 # Often the neighbour's MAC; some devices put their name here.
-                "chassis_id":  chassis_m.group(1).strip() if chassis_m else None,
+                "chassis_id":  chassis or None,
+                # An endpoint, not a network device: see uplink_ports_from_backup.
+                "named_by_chassis": by_chassis,
             })
+    neighbors.extend(n for n in lldp_summary
+                     if _normalize_iface(n["local_port"]) not in detail_ports)
 
     # ------------------------------------------------------------------
     # Smart deduplication — keeps the richest entry
@@ -1736,7 +1765,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     for n in neighbors:
         neigh_id = str(n.get("neighbor_id") or "")
         local_port = str(n.get("local_port") or "")
-        base_id  = neigh_id.split('.')[0] if '.' in neigh_id else neigh_id
+        base_id  = base_hostname(neigh_id)
         key      = (_normalize_iface(local_port), base_id.lower())
 
         if key not in merged:
@@ -1750,9 +1779,14 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
             for fld in ("platform", "capabilities", "vtp_domain", "description", "chassis_id"):
                 if n.get(fld) and not existing.get(fld):
                     existing[fld] = n[fld]
+            # Over a CDP port name only its own short form wins: an industrial
+            # switch calls the same port "port-002" in LLDP.
             if (n.get("remote_port") and n["remote_port"] != "Unknown"
                     and (existing.get("remote_port") == "Unknown"
-                         or len(n["remote_port"]) < len(existing.get("remote_port", "")))):
+                         or (len(n["remote_port"]) < len(existing.get("remote_port", ""))
+                             and (not existing.get("_cdp")
+                                  or _normalize_iface(n["remote_port"])
+                                  == _normalize_iface(existing["remote_port"]))))):
                 existing["remote_port"] = n["remote_port"]
 
     # ------------------------------------------------------------------
@@ -1787,6 +1821,17 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         if len(cdp) > 1 and len(ips) == len(cdp) == len(set(ips)):
             # LLDP may repeat one of them under another name: same IP, no extra node.
             final.extend(e for e in group if e.get("_cdp") or e.get("neighbor_ip") not in ips)
+            continue
+        # Same for LLDP: several chassis ids are several devices.
+        by_chassis_id: dict = {}
+        for e in group:
+            if e.get("chassis_id"):
+                by_chassis_id.setdefault(_mac_key(e["chassis_id"]) or e["chassis_id"].lower(), e)
+        if len(by_chassis_id) > 1:
+            seen_ips = {e["neighbor_ip"] for e in by_chassis_id.values()}
+            final.extend(by_chassis_id.values())
+            final.extend(e for e in group
+                         if not e.get("chassis_id") and e.get("neighbor_ip") not in seen_ips)
             continue
         if len(group) == 1:
             final.append(group[0])
@@ -1843,6 +1888,14 @@ PORTCHANNEL_RE = re.compile(
 def _is_portchannel_port(port: str) -> bool:
     """True if the interface name indicates an aggregate (Port-Channel/LAG)."""
     return bool(port and PORTCHANNEL_RE.match(port.strip()))
+
+
+def base_hostname(name: str) -> str:
+    """Hostname without its domain. A MAC ("aabb.cc00.0001"), an IP, a product
+    name with spaces and a name whose first label is only a number have no
+    domain to remove: cut at the dot, different devices became one."""
+    first = name.split('.')[0]
+    return name if first.isdigit() or ' ' in name or _mac_key(name) else first
 
 
 def _looks_like_ip(value: str) -> bool:
@@ -1947,6 +2000,13 @@ def _same_discovered(a: dict, b: dict, port_macs) -> bool:
     ca, cb = _mac_key(a["chassis"]), _mac_key(b["chassis"])
     if ca and cb:
         return ca == cb
+    if a["chassis"] and b["chassis"] and not ca and not cb:
+        if base_hostname(a["chassis"]).lower() != base_hostname(b["chassis"]).lower():
+            return False
+        # A factory name repeats; the description, which carries
+        # model and serial on industrial devices, does not.
+        if a.get("desc") and b.get("desc") and a["desc"] != b["desc"]:
+            return False
     ma, mb = port_macs(*a["seen"]), port_macs(*b["seen"])
     if ma and mb:
         return bool(ma & mb)
@@ -2146,7 +2206,7 @@ def _get_portchannel_report(group_filter=None) -> list:
                 neighbors = []
                 for m in members:
                     nm = neigh_by_port.get(_normalize_iface(m))
-                    base = nm.split('.')[0] if nm and '.' in nm else nm
+                    base = base_hostname(nm) if nm else nm
                     if base and base not in neighbors:
                         neighbors.append(base)
                 num = re.sub(r'\D', '', po)  # "Port-channel8" -> "8"
@@ -2381,7 +2441,7 @@ def _generate_network_map(group_filter=None) -> dict:
         _info["neighbors"] = parse_cdp_lldp_neighbors(_content)
         for _n in _info["neighbors"]:
             _nid  = _n["neighbor_id"]
-            _base = _nid.split('.')[0] if '.' in _nid else _nid
+            _base = base_hostname(_nid)
             _entry = {
                 "platform":     _n.get("platform") or "",
                 "capabilities": _n.get("capabilities") or "",
@@ -2511,7 +2571,7 @@ def _generate_network_map(group_filter=None) -> dict:
             neigh_caps  = neigh.get("capabilities")
             neigh_dom   = neigh.get("vtp_domain")
 
-            base_neigh_id = neigh_id.split('.')[0] if '.' in neigh_id else neigh_id
+            base_neigh_id = base_hostname(neigh_id)
 
             # --- Robust target node resolution (IP fix + duplicate dedup) ---
             # 1. Hostname → known management IP. It has PRIORITY over the IP announced by
@@ -2541,7 +2601,7 @@ def _generate_network_map(group_filter=None) -> dict:
                     # The same name seen from another site is another device
                     # unless the MACs say it is the same one.
                     here = {"loc": ip_to_device.get(ip, {}).get('Location') or '',
-                            "chassis": neigh.get("chassis_id") or '', "seen": (ip, local_port)}
+                            "chassis": neigh.get("chassis_id") or '', "desc": neigh_desc, "seen": (ip, local_port)}
                     key, n = target_ip, 1
                     while key in disc_meta and not _same_discovered(disc_meta[key], here, _port_macs):
                         n += 1

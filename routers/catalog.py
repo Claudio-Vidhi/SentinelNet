@@ -170,7 +170,7 @@ def _name_twins(nodes: list) -> dict:
     by_name: dict = {}
     for n in nodes:
         if n["label"]:
-            by_name.setdefault(n["label"].split(".")[0].lower(), []).append(n["id"])
+            by_name.setdefault(core_engine.base_hostname(n["label"]).lower(), []).append(n["id"])
     return {i: [o for o in ids if o != i] for ids in by_name.values() if len(ids) > 1 for i in ids}
 
 

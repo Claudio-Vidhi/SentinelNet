@@ -176,6 +176,26 @@ fixed (tests: `tests/test_show_parsers.py`):
 - MAC rows with several ports, or wrapped, lost some; CBS rows on a LAG got
   the interface `dynamic`.
 
+## Industrial endpoints on the map
+
+Building the map from real backups of industrial access switches, on a local
+copy, showed what the published samples do not contain. Fixed, with synthetic
+tests in `tests/test_show_parsers.py` (`IndustrialEndpoints`):
+
+- PLCs, drives and panels leave the LLDP System Name empty and put their name
+  in the chassis id: they were skipped. This replaces "LLDP neighbors that do
+  not advertise a name are skipped" above, which now holds only for a bare MAC
+  with no description.
+- A name was cut at its first dot even when it was a MAC: different devices
+  with the same first digits became one node.
+- Several LLDP devices behind one port were merged into one node.
+- The same factory name on two switches was one node; the chassis id and the
+  description now tell them apart.
+- `FW: V1.2.3` in a description made the device a firewall; the serial number
+  could be shown as its model.
+- An industrial switch calls a port `port-002` in LLDP, and that replaced the
+  name CDP gives.
+
 ## Where to resume
 
 Known limits, not started:

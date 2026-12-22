@@ -795,7 +795,8 @@ def uplink_ports_from_backup(ip: str) -> dict:
         out = {}
         for n in core_engine.parse_cdp_lldp_neighbors(content):
             lp = n.get("local_port")
-            if lp and lp != "Unknown":
+            # A PLC or a PC is where its MAC lives, not a transit port.
+            if lp and lp != "Unknown" and not n.get("named_by_chassis"):
                 name = n.get("neighbor_id") or n.get("neighbor_ip") or "Unknown"
                 out[lp] = name
         return out

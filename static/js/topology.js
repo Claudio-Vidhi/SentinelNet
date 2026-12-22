@@ -383,7 +383,7 @@
     // diventano un riquadro solo; un click lo apre, un doppio click su un
     // membro lo richiude. Solo apparati terminali: switch e router non si
     // raggruppano mai, sono la struttura della mappa.
-    const GROUPABLE_TYPES = ['ap', 'phone', 'camera', 'pc', 'server'];
+    const GROUPABLE_TYPES = ['ap', 'phone', 'camera', 'pc', 'server', 'client'];
     const GROUP_MIN = 3;
     const GROUP_PREFIX = 'grp:';
 
@@ -763,7 +763,7 @@
         return levels;
     }
     function deviceTypeMeta(t) { return DEVICE_TYPE_META[t] || DEVICE_TYPE_META.other; }
-    function deviceTypeLabel(t) { const m = deviceTypeMeta(t); return currentLang === 'en' ? m.en : m.it; }
+    function deviceTypeLabel(t) { return mapCatLabel(t || 'other'); }
 
     // Colore stabile per dominio VTP (feature: range dominio VTP).
     const VTP_PALETTE = ["#b76bff","#4f8ef7","#3be188","#ffb84d","#ff6b7c","#38d9c0","#f7b84f","#8d6bff","#e879f9","#22d3ee"];

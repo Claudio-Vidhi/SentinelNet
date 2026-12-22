@@ -211,5 +211,93 @@ class Map(unittest.TestCase):
                          {"192.0.2.1": {"et1/1", "po1"}, "192.0.2.2": {"et1/2", "po4"}})
 
 
+def lldp_block(port, chassis, name="", descr="", ip="", port_id="port-001"):
+    """One IOS neighbor, with the ' - not advertised' form of a missing field."""
+    return ("-" * 48 + f"\nLocal Intf: {port}\nChassis id: {chassis}\nPort id: {port_id}\n"
+            "Port Description - not advertised\n"
+            + (f"System Name: {name}\n\n" if name else "System Name - not advertised\n")
+            + (f"System Description: \n{descr}\n\n" if descr else "System Description - not advertised\n\n")
+            + "Time remaining: 18 seconds\n"
+            + (f"Management Addresses:\n    IP: {ip}\n" if ip else "Management Addresses - not advertised\n"))
+
+
+def plc(serial):
+    return f"Siemens, SIMATIC TEST, CPU 0000-1 PN, 6ES7 000-0AA00-0AB0, HW: Version 1, FW: Version V1.2.3, {serial}"
+
+
+class IndustrialEndpoints(unittest.TestCase):
+    """PLCs and drives name themselves in the LLDP chassis id."""
+
+    def _lldp(self, *blocks):
+        return backup("SHOW LLDP NEIGHBORS DETAIL", "".join(blocks))
+
+    def _names(self, *blocks):
+        return sorted(n["neighbor_id"] for n in ce.parse_cdp_lldp_neighbors(self._lldp(*blocks)))
+
+    def _map(self, *texts):
+        return Map._map(Map(), [(f"switch-0{i}", f"192.0.2.{i}", f"hostname switch-0{i}\n" + t)
+                                for i, t in enumerate(texts, 1)])
+
+    def test_name_from_the_chassis_id(self):
+        self.assertEqual(self._names(
+            lldp_block("Gi1/1", "plc-a.interface-x1", descr=plc("S1")),
+            lldp_block("Gi1/2", "plc-b", name="(none)", descr=plc("S2")),
+            lldp_block("Gi1/3", "reader-c", name="Example RFID Reader"),
+            lldp_block("Gi1/4", "aabb.cc00.0004", descr=plc("S4")),
+            lldp_block("Gi1/5", "aabb.cc00.0005")),  # a bare MAC: skipped
+            ["aabb.cc00.0004", "plc-a.interface-x1", "plc-b", "reader-c"])
+
+    def test_devices_behind_one_port_stay_apart(self):
+        self.assertEqual(self._names(
+            lldp_block("Gi1/1", "plc-a", descr=plc("S1")),
+            lldp_block("Gi1/1", "panel-b", name="panel-b"),
+            lldp_block("Gi1/1", "aabb.cc00.0001", descr=plc("S3")),
+            lldp_block("Gi1/1", "aabb.cc00.0002", descr=plc("S4"))),
+            ["aabb.cc00.0001", "aabb.cc00.0002", "panel-b", "plc-a"])
+
+    def test_summary_does_not_repeat_a_port_of_the_detail(self):
+        summary = backup("SHOW LLDP NEIGHBORS", (
+            "Device ID           Local Intf     Hold-time  Capability      Port ID\n"
+            "aabb.cc00.0001      Gi1/1          20         B,S             port-001\n"
+            "switch-09           Gi1/2          120        B               Gi1/9\n"))
+        found = ce.parse_cdp_lldp_neighbors(
+            summary + self._lldp(lldp_block("Gi1/1", "aabb.cc00.0001", descr=plc("S1"))))
+        self.assertEqual(sorted(n["neighbor_id"] for n in found), ["aabb.cc00.0001", "switch-09"])
+
+    def test_cdp_port_name_beats_the_lldp_port_number(self):
+        cdp = backup("SHOW CDP NEIGHBORS DETAIL", (
+            "Device ID: switch-02\nInterface: GigabitEthernet1/1,  "
+            "Port ID (outgoing port): GigabitEthernet1/2\n"))
+        found = ce.parse_cdp_lldp_neighbors(cdp + self._lldp(
+            lldp_block("Gi1/1", "aabb.cc00.0001", name="switch-02", port_id="port-002")))
+        self.assertEqual([n["remote_port"] for n in found], ["GigabitEthernet1/2"])
+
+    def test_same_factory_name_on_two_switches_is_two_nodes(self):
+        data = self._map(self._lldp(lldp_block("Gi1/1", "factory-io", descr=plc("S1"))),
+                         self._lldp(lldp_block("Gi1/1", "factory-io", descr=plc("S2"))),
+                         self._lldp(lldp_block("Gi1/1", "aabb.cc00.0001", descr=plc("S3"))),
+                         self._lldp(lldp_block("Gi1/1", "aabb.cc00.0002", descr=plc("S4"))))
+        found = [n for n in data["nodes"] if n["status"] == "discovered"]
+        self.assertEqual(sorted(n["label"] for n in found),
+                         ["aabb.cc00.0001", "aabb.cc00.0002", "factory-io", "factory-io"])
+        self.assertEqual({(n["model"], n["version"], n["device_type"]) for n in found},
+                         {("CPU 0000-1 PN", "1.2.3", "client")})
+
+    def test_firmware_label_is_not_a_firewall(self):
+        self.assertEqual(ce.classify_device_type("Example NIC fw_version:1", "fw_version:1"), "client")
+        self.assertEqual(ce.classify_device_type("fw-edge1"), "firewall")
+        self.assertEqual(ce.classify_device_type("fw_01"), "firewall")
+
+    def test_endpoint_port_is_not_an_uplink(self):
+        from collectors import mac_collector
+        text = self._lldp(lldp_block("Gi1/1", "plc-a", descr=plc("S1")),
+                          lldp_block("Gi1/2", "aabb.cc00.0002", name="switch-02"))
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "switch-01-192.0.2.1.txt"), "w", encoding="utf-8") as f:
+                f.write(text)
+            with patch.object(ce, "BACKUP_FOLDER", folder):
+                self.assertEqual(mac_collector.uplink_ports_from_backup("192.0.2.1"), {"Gi1/2": "switch-02"})
+
+
 if __name__ == "__main__":
     unittest.main()
