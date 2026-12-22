@@ -1,7 +1,8 @@
 # Batfish cross-check of the policy engine
 
-Status: planned, nothing implemented. Development-only: no change to the
-product, its dependencies or its installer.
+Status: run on 2026-12-22, then widened to PAN-OS, Junos and pyATS the same
+day. The scripts stay as development tools; the product never starts a
+container and gains no dependency. To continue, read "Where to resume".
 
 ## Why
 
@@ -73,10 +74,118 @@ purpose. We answer `UNKNOWN`; Batfish may drop the policy instead.
   Fixes are separate commits on `Dev`.
 - A "Results" section is added here: versions, counts, causes.
 
-## Decision after the test
+## Results of the first run
 
-- **Real bugs found:** keep the script and widen the samples (NAT/VIP, VDOM,
-  object groups), then PAN-OS and Junos.
-- **Only matches, or FortiOS not readable:** write the result here and delete
-  the script. Do not add Batfish to the product in either case: it would
-  require Docker on every customer installation.
+Run on 2026-12-22 with `pybatfish` 2026.9.17.3748 and `batfish/allinone`
+`sha256:54cb0ed94fd9a3c1ca0985f73e5be479e955cee9b9f6a6799b66be3364fd8e5c`.
+
+| Sample | Flows | Match | Mismatch | Coverage gap | Not compared |
+|---|---|---|---|---|---|
+| IOS | 11 | 11 | 0 | 0 | 0 |
+| FortiOS | 7 | 4 | 0 | 3 | 0 |
+
+- **No verdict disagrees.** Control: with `GUEST_IN` rule 20 changed to
+  `permit` on the Batfish side only, the script reports the two expected
+  mismatches.
+- **The three gaps have one cause**, the known trap. We stop at policy 30 and
+  answer `UNKNOWN`; Batfish ignores the policy ("srcaddr must be set") and
+  reaches the implicit deny. Without policy 30 we answer `DENY` too. Our
+  `UNKNOWN` is kept: the policy exists on the device and its coverage is
+  unknown.
+- **FortiOS is readable, but not from an abridged sample.** Batfish needs the
+  `#config-version=` header, a hostname, `set type physical` on the
+  interfaces, and the predefined objects (`all`, `ALL`, `HTTP`, `HTTPS`)
+  defined in the file. The script adds them and gives both engines the same
+  text; our verdicts are the same with and without them.
+- **NAT was not compared.** Batfish does not recognise `set nat enable` in a
+  policy and skips the line.
+- **One bug of ours, found by reading the flows and not by a mismatch.** In
+  `services/policy_test/examples.py`, `_pick_outside_ip()` looks only at the
+  first address of a rule. For a rule with several, the "near miss" can match
+  the rule itself: `192.0.2.11` for a group holding `.10` and `.11`. Fixed,
+  with a test in `tests/test_policy_examples.py`.
+
+This is 18 flows on two small samples. It says nothing about NAT/VIP, VDOMs,
+ICMP types, `established` or non-contiguous wildcards.
+
+## Results of the wide run
+
+The two small samples only matched because they were small. Seven synthetic
+samples with generated flows gave 193 mismatches; after the fixes:
+
+| Sample | Match | Mismatch | Coverage gap | Not compared |
+|---|---|---|---|---|
+| `ios` | 315 | 0 | 0 | 0 |
+| `ios-wide` | 575 | 0 | 30 | 30 |
+| `ios-vrf` | 63 | 0 | 0 | 31 |
+| `fortios` | 8 | 0 | 118 | 0 |
+| `fortios-wide` | 195 | 1 | 0 | 0 |
+| `panos-wide` | 221 | 0 | 0 | 0 |
+| `junos-wide` | 161 | 0 | 0 | 0 |
+
+- The one mismatch is Batfish's: it does not support `set blackhole enable`
+  and follows the default route. `fortios-wide` therefore exits with 1.
+- The `fortios` gaps are policy 30 again, a deliberate `UNKNOWN`.
+- Main cause of the wrong verdicts: protocols and ports of a rule were kept as
+  two separate lists, so `HTTPS` + `DNS` also permitted UDP 443. Each service
+  now keeps its own ports (`ServiceTerm` in `services/policy_test/model.py`).
+- Also fixed: discard routes, VRF lookup, recursive routes, traffic to the
+  device's own address, undefined ACLs, unknown port names, service object
+  groups, nested groups and application sets, PAN-OS intrazone default, Junos
+  global and default policies. Tests: `tests/test_policy_oracle_regressions.py`.
+- Found while reading the code, not by Batfish: the backup fallback in
+  `services/route_table.py` hid every PAN-OS, Junos and NX-OS static route
+  behind a swallowed `AttributeError`.
+
+## pyATS / Genie
+
+`scripts/dev/pyats_cross_check.py` compares our `show` parsers with Genie
+26.11 on the sample outputs published with genieparser (Apache 2.0). pyATS
+does not run on Windows, so the Genie half runs in a container without
+network; the samples stay outside the repo.
+
+Fixed: IOS and NX-OS routes, NX-OS ARP and MAC flags, VLAN names, interface
+status without a media type, wrapped port-channel members, NX-OS CDP and LLDP
+neighbors (none was read before). Tests: `tests/test_show_parsers.py`.
+
+Differences left, on purpose unless noted:
+
+- MAC rows on CPU, router, supervisor or Drop are not hosts: skipped.
+- LLDP neighbors that do not advertise a name are skipped.
+- IPv6 routes are not read.
+- One IOS CDP sample still differs: an empty port id is "Unknown" for us and
+  an empty string for Genie.
+
+## Effect on the topology map
+
+The map is built from the CDP and LLDP sections of the backups, so it inherits
+the parser fixes. Following the data up to the map found more defects, now
+fixed (tests: `tests/test_show_parsers.py`):
+
+- The triage ran no neighbor command on `cisco_nxos` devices, so there was
+  nothing to parse. It now collects CDP, LLDP, port-channel summary and
+  interface status, under the tags the IOS parsers already read.
+- NX-OS announces `hostname(serial)` via CDP: the name matched no inventoried
+  device and drew a duplicate node.
+- A configured LLDP port description replaced the port name on the cable.
+- CDP neighbors printed without a dashed line between them: only the first
+  was read.
+- One neighbor seen by CDP and LLDP could count twice on a shared port.
+- An uplink with a different port-channel id at each end was marked on the
+  wrong port-channel of one of the two switches.
+- MAC rows with several ports, or wrapped, lost some; CBS rows on a LAG got
+  the interface `dynamic`.
+
+## Where to resume
+
+Known limits, not started:
+
+1. PAN-OS rules with an application, or `application-default`, answer `PERMIT`
+   by port only. They should say the application was not checked.
+2. FortiOS traffic to the firewall's own address is judged by the policies,
+   not by local-in.
+3. PAN-OS membership of interfaces in virtual routers is not parsed.
+4. Never compared: NAT/VIP and VDOMs.
+
+Batfish and pyATS stay out of the product: they would require Docker on every
+customer installation.
