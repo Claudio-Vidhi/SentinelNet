@@ -10,6 +10,13 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-22
+
+### Fixed
+
+- Network Blueprint: the draft bar no longer stays on screen when there is no
+  draft.
+
 ## [0.76.0] - 2026-12-22
 
 ### Added

@@ -5777,6 +5777,8 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   border: var(--seam) solid var(--lamp-warn-ink); background: var(--lamp-warn-wash);
 }
+/* The class sets display, which would beat [hidden]: no draft, no bar. */
+.bp-draft-bar[hidden] { display: none; }
 .bp-btn-danger-gap { margin-left: 18px; }
 .bp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 1400px) { .bp-grid { grid-template-columns: minmax(0, 1fr); } }
