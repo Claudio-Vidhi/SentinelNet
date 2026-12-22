@@ -226,18 +226,45 @@ _CLI_ROW_CBS = re.compile(
     r'^\s*(?P<vlan>\d+)\s+(?P<mac>' + _MAC_TOK + r')\s+(?P<port>\S+)\s+(?P<type>[A-Za-z]+)\s*$')
 
 
+# One entry of the ports column: an interface or a system destination.
+_PORT_TOK = re.compile(r'^(?:[A-Za-z][A-Za-z-]*\d+(?:[/.:]\d+)*|cpu|router|drop|switch)$', re.I)
+
+
+def _join_wrapped_ports(text: str) -> list:
+    """Lines of the table, with a ports column that wrapped onto indented
+    lines brought back onto the row of its MAC."""
+    lines: list = []
+    open_row = False
+    for line in text.splitlines():
+        toks = re.split(r'[,\s]+', line.strip(' \t,'))
+        if open_row and line[:1].isspace() and all(_PORT_TOK.match(t) for t in toks):
+            lines[-1] = lines[-1].rstrip(' \t,') + ' ' + ' '.join(toks)
+            continue
+        open_row = bool(re.search(_MAC_TOK, line))
+        lines.append(line)
+    return lines
+
+
 def parse_cli_mac_table(text: str) -> list:
     out = []
     if not text:
         return out
-    for line in text.splitlines():
+    for line in _join_wrapped_ports(text):
         # A gateway MAC of the switch itself, not an endpoint: 'sup-eth1(R)'.
         if "(R)" in line:
             continue
-        m = _CLI_ROW.match(line) or _CLI_ROW_CBS.match(line)
+        m = _CLI_ROW.match(line)
+        # A CBS row on a LAG ('Po1  dynamic') also fits the IOS layout, swapped.
+        if not m or m.group('port').lower() in ('dynamic', 'static'):
+            m = _CLI_ROW_CBS.match(line)
         if not m:
             continue
         port = m.group('port')
+        # The ports column is the run of port names closing the row.
+        for tok in reversed(line[m.end('type'):m.start('port')].split()):
+            if not all(_PORT_TOK.match(t) for t in tok.strip(',').split(',')):
+                break
+            port = tok.strip(',') + ',' + port
         if port.lower() == "peer-link":
             port = "vPC Peer-Link"
         from collectors.industrial_oui import lookup_industrial_oui

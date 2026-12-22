@@ -247,6 +247,14 @@ TRIAGE_EXTRA_COMMANDS = {
         ("show lldp info remote-device detail", "--- SHOW LLDP NEIGHBORS DETAIL ---"),
         ("show vlans",                          "--- SHOW VLANS ---"),
     ],
+    # Same tags as IOS, so the map and the port-channel report read them with
+    # the same parsers; only the names of two commands differ.
+    'cisco_nxos': [
+        ("show cdp neighbors detail",  "--- SHOW CDP NEIGHBORS DETAIL ---"),
+        ("show lldp neighbors detail", "--- SHOW LLDP NEIGHBORS DETAIL ---"),
+        ("show port-channel summary",  "--- SHOW ETHERCHANNEL SUMMARY ---"),
+        ("show interface status",      "--- SHOW INTERFACES STATUS ---"),
+    ],
     # Catalyst 9800 is IOS-XE: it answers the switch commands, and
     # 'show chassis' is where an HA pair names both of its members.
     'cisco_9800': [
@@ -316,7 +324,7 @@ TRIAGE_EXTRA_COMMANDS = {
 }
 # read_timeout per vendor; absent = netmiko's default. Windows pays the .NET
 # runtime start on the first `powershell -Command`.
-TRIAGE_EXTRA_TIMEOUT = {'cisco': 30, 'cisco_ie': 30, 'cisco_9800': 30, 'cisco_wlc': 30, 'paloalto': 30, 'windows': 45}
+TRIAGE_EXTRA_TIMEOUT = {'cisco': 30, 'cisco_ie': 30, 'cisco_nxos': 30, 'cisco_9800': 30, 'cisco_wlc': 30, 'paloalto': 30, 'windows': 45}
 # `hostname` comes out as a bare name: it is written in the form
 # `hostname <name>` so extract_hostname_from_config recognizes it
 # without a dedicated parser (the Linux prompt
@@ -1507,10 +1515,14 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         content, re.DOTALL | re.IGNORECASE
     )
     cdp_detail_body = cdp_detail_section.group(1) if cdp_detail_section else content
-    for block in re.split(r'-{15,}', cdp_detail_body):
+    # Some releases print no dashed line between neighbors.
+    for block in re.split(r'(?im)-{15,}|^(?=[ \t]*Device ID:)', cdp_detail_body):
         dev_m = re.search(r'Device ID:\s*([^\n\r]+)', block, re.IGNORECASE)
         if not dev_m:
             continue
+        # NX-OS announces 'hostname(serial)': with the serial the name matches
+        # neither the inventory nor the same neighbor seen via LLDP.
+        device_id  = re.sub(r'(?<=.)\([0-9A-Z]{11}\)$', '', dev_m.group(1).strip())
         # The management address is what identifies the device in the inventory;
         # the interface address is only the fallback.
         mgmt_m     = re.search(r'M(?:ana)?ge?m(?:en)?t address\(es\):(.*)', block, re.IGNORECASE | re.DOTALL)
@@ -1528,7 +1540,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         capabilities = plat_m.group(2).strip() if plat_m else None
         ver_text     = ver_m.group(1).strip() if ver_m else None
         neighbors.append({
-            "neighbor_id": dev_m.group(1).strip(),
+            "neighbor_id": device_id,
             "neighbor_ip": ip_m.group(1).strip() if ip_m else None,
             "local_port":  iface_m.group(1).strip() if iface_m else "Unknown",
             "remote_port": (iface_m.group(2).strip() if iface_m else "") or "Unknown",
@@ -1695,10 +1707,15 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
                 continue
 
             remote_port = "Unknown"
-            if port_desc_m and port_desc_m.group(1).strip() != "null":
+            port_id = port_id_m.group(1).strip() if port_id_m else ""
+            # The description is free text once someone configures it ('to core'):
+            # a port id that is an interface name wins. A MAC or an index does not.
+            if re.fullmatch(r'[A-Za-z][A-Za-z-]*\d+(?:[/.:]\d+)*', port_id) and not _mac_key(port_id):
+                remote_port = port_id
+            elif port_desc_m and port_desc_m.group(1).strip() != "null":
                 remote_port = port_desc_m.group(1).strip()
-            elif port_id_m:
-                remote_port = port_id_m.group(1).strip()
+            elif port_id:
+                remote_port = port_id
 
             neighbors.append({
                 "neighbor_id": sys_name_m.group(1).strip(),
@@ -1720,7 +1737,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         neigh_id = str(n.get("neighbor_id") or "")
         local_port = str(n.get("local_port") or "")
         base_id  = neigh_id.split('.')[0] if '.' in neigh_id else neigh_id
-        key      = (local_port.lower(), base_id.lower())
+        key      = (_normalize_iface(local_port), base_id.lower())
 
         if key not in merged:
             merged[key] = dict(n)
@@ -1768,7 +1785,8 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         cdp = [e for e in group if e.get("_cdp")]
         ips = [e["neighbor_ip"] for e in cdp if e.get("neighbor_ip")]
         if len(cdp) > 1 and len(ips) == len(cdp) == len(set(ips)):
-            final.extend(group)
+            # LLDP may repeat one of them under another name: same IP, no extra node.
+            final.extend(e for e in group if e.get("_cdp") or e.get("neighbor_ip") not in ips)
             continue
         if len(group) == 1:
             final.append(group[0])
@@ -1839,6 +1857,7 @@ _IFACE_ALIASES = {
     'ethernet': 'et', 'eth': 'et', 'et': 'et',
     'gigabitethernet': 'gi', 'gigabit': 'gi', 'gig': 'gi', 'gi': 'gi', 'ge': 'gi',
     'tengigabitethernet': 'te', 'tengige': 'te', 'tengig': 'te', 'te': 'te',
+    'twogigabitethernet': 'tw', 'tw': 'tw', 'fivegigabitethernet': 'fi', 'fi': 'fi',
     'twentyfivegige': 'twe', 'twe': 'twe',
     'fortygigabitethernet': 'fo', 'fortygige': 'fo', 'fo': 'fo',
     'hundredgige': 'hu', 'hu': 'hu',

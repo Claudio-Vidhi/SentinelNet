@@ -1215,7 +1215,7 @@ def stats(tenants=None) -> dict:
 # Port-channels: CDP/LLDP announce neighbors on the physical member ports,
 # never on the aggregated interface, so a MAC learned on Po10 stays
 # is_uplink=0 and looks like an access port. Here it is recomputed against
-# the topology, where the Port-channel has a name (pc_name) and we know
+# the topology, where the Port-channel has a name per end and we know
 # where it goes.
 #
 # Local imports of core_engine: it owns the network map, and this module is
@@ -1254,18 +1254,17 @@ def topology_uplinks():
         src, tgt = l.get("source"), l.get("target")
         tgt_infra = node_type.get(tgt) in _INFRA_TYPES
         src_infra = node_type.get(src) in _INFRA_TYPES
-        pc = l.get("pc_name")
+        # Each end has its own aggregate id: Po1 here may be Po4 over there.
+        src_pc, tgt_pc = l.get("local_pc"), l.get("remote_pc")
         # src's local ports go toward tgt: they are uplinks only if tgt is infra.
         if tgt_infra:
             for p in l.get("local_ports", []):
                 add(src, p, tgt)
-            if pc:
-                add(src, pc, tgt)
+            add(src, src_pc, tgt)
         if src_infra:
             for p in l.get("remote_ports", []):
                 add(tgt, p, src)
-            if pc:
-                add(tgt, pc, src)
+            add(tgt, tgt_pc, src)
     return uplink_map, known_switches
 
 def reclassify_sightings(rows, uplink_map=None, known_switches=None):

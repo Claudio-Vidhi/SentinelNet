@@ -7,9 +7,15 @@ Found by scripts/dev/pyats_cross_check.py against Genie; the text here is
 synthetic. No pyATS needed.
 """
 
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("SENTINELNET_DATA_DIR", tempfile.mkdtemp(prefix="sentinelnet_show_"))
 
 from ai.config_analyzer import parse_show_vlan
+from collectors import mac_history
 from collectors.arp_collector import parse_arp_output
 from collectors.mac_collector import parse_cli_mac_table
 from core import core_engine as ce
@@ -57,6 +63,23 @@ class Tables(unittest.TestCase):
             "G    -     0011.2233.4477   static   -         F      F    sup-eth1(R)\n")
         self.assertEqual([(r["vlan"], r["interface"]) for r in rows],
                          [("10", "Ethernet1/1"), ("20", "Port-channel5")])
+
+    def test_mac_row_with_several_ports(self):
+        rows = parse_cli_mac_table(
+            "* 10   0011.2233.4455    STATIC      Gi1/0/8 Gi1/0/9\n"
+            "                                     Vl101\n"
+            "*  102  0011.2233.4466    static  Yes          -   Gi1/2,Gi1/4\n"
+            "                                                   Gi1/9,Gi1/10\n"
+            "                                                   Router,Switch\n"
+            "Total Mac Addresses for this criterion: 2\n")
+        self.assertEqual([(r["vlan"], r["interface"]) for r in rows], [
+            ("10", "GigabitEthernet1/0/8"), ("10", "GigabitEthernet1/0/9"), ("10", "Vl101"),
+            ("102", "GigabitEthernet1/2"), ("102", "GigabitEthernet1/4"),
+            ("102", "GigabitEthernet1/9"), ("102", "GigabitEthernet1/10")])
+
+    def test_mac_row_cbs_on_a_lag(self):
+        rows = parse_cli_mac_table("    1    00:11:22:33:44:55    Po1    dynamic\n")
+        self.assertEqual([(r["port_channel"], r["type"]) for r in rows], [("Port-channel1", "dynamic")])
 
     def test_vlan_names(self):
         self.assertEqual(parse_show_vlan(backup("SHOW VLAN", (
@@ -108,6 +131,84 @@ class Neighbors(unittest.TestCase):
         self.assertEqual({(n["neighbor_id"], n["local_port"], n["remote_port"]) for n in found},
                          {("switch-02", "Eth1/2", "Ethernet1/2"),
                           ("switch-03", "Eth1/3", "Ethernet1/3")})
+
+    def test_cdp_nxos_serial_is_not_part_of_the_name(self):
+        found = ce.parse_cdp_lldp_neighbors(
+            backup("SHOW CDP NEIGHBORS DETAIL", self.CDP.format(n=2).replace(
+                "switch-02", "switch-02.example.com(ABC12345678)"))
+            + backup("SHOW LLDP NEIGHBORS DETAIL", (
+                "Chassis id: 0011.2233.4402\nPort id: Ethernet1/2\nLocal Port id: Eth1/1\n"
+                "Port Description: to core\nSystem Name: switch-02\n")))
+        self.assertEqual([(n["neighbor_id"], n["remote_port"], n.get("name_options")) for n in found],
+                         [("switch-02.example.com", "Ethernet1/2", None)])
+
+    def test_cdp_without_separators(self):
+        found = ce.parse_cdp_lldp_neighbors(backup("SHOW CDP NEIGHBORS DETAIL", "\n".join(
+            f"Device ID: switch-0{n}\nEntry address(es):\nIP address: 192.0.2.{n}\n"
+            f"Interface: GigabitEthernet0/{n}, Port ID (outgoing port): GigabitEthernet0/1\n"
+            for n in (2, 3))))
+        self.assertEqual([(n["neighbor_id"], n["neighbor_ip"]) for n in found],
+                         [("switch-02", "192.0.2.2"), ("switch-03", "192.0.2.3")])
+
+    def test_lldp_port_id_beats_a_configured_description(self):
+        def remote(port_id, description):
+            return ce.parse_cdp_lldp_neighbors(backup("SHOW LLDP NEIGHBORS DETAIL", (
+                f"Local Intf: Gi1/0/1\nPort id: {port_id}\nPort Description: {description}\n"
+                "System Name: switch-02\n")))[0]["remote_port"]
+        self.assertEqual(remote("Gi1/0/24", "uplink"), "Gi1/0/24")
+        self.assertEqual(remote("0011.2233.4455", "SW PORT"), "SW PORT")
+        self.assertEqual(remote("a123.4567.8901", "eth0"), "eth0")
+        self.assertEqual(remote("513", "ge-0/0/1"), "ge-0/0/1")
+
+    def test_two_devices_on_one_port_seen_by_cdp_and_lldp(self):
+        text = self.CDP.format(n=2) + self.CDP.format(n=3)
+        lldp = "".join(
+            f"Chassis id: 0011.2233.440{n}\nPort id: Ethernet1/{n}\nLocal Port id: Eth1/1\n"
+            f"System Name: {name}\nManagement Address: 192.0.2.{n}\n\n"
+            for n, name in ((2, "switch-02"), (3, "renamed-03")))
+        found = ce.parse_cdp_lldp_neighbors(
+            backup("SHOW CDP NEIGHBORS DETAIL", text) + backup("SHOW LLDP NEIGHBORS DETAIL", lldp))
+        self.assertEqual(sorted(n["neighbor_id"] for n in found), ["switch-02", "switch-03"])
+
+
+class Map(unittest.TestCase):
+    """Two backups through generate_network_map, not one parser at a time."""
+
+    def _map(self, backups):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, ip, text in backups:
+                with open(os.path.join(folder, f"{name}-{ip}.txt"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            devices = [{"IP": ip, "Vendor": "cisco_nxos", "Group": "t", "Hostname": name}
+                       for name, ip, _ in backups]
+            with patch.object(ce, "BACKUP_FOLDER", folder), \
+                    patch.object(ce, "get_all_devices", return_value=devices):
+                return ce._generate_network_map()
+
+    def _pair(self):
+        def one(name, port, po, other, other_port):
+            return (f"hostname {name}\ninterface {port}\n  channel-group {po} mode active\n\n"
+                    + backup("SHOW CDP NEIGHBORS DETAIL", (
+                        f"Device ID:{other}(ABC12345678)\nInterface address(es):\n"
+                        "    IPv4 Address: 198.51.100.9\nPlatform: N9K-EXAMPLE, Capabilities: Router Switch\n"
+                        f"Interface: {port}, Port ID (outgoing port): {other_port}\n")))
+        return self._map([
+            ("switch-01", "192.0.2.1", one("switch-01", "Ethernet1/1", 1, "switch-02", "Ethernet1/2")),
+            ("switch-02", "192.0.2.2", one("switch-02", "Ethernet1/2", 4, "switch-01", "Ethernet1/1"))])
+
+    def test_nexus_pair_is_one_link_between_inventoried_nodes(self):
+        data = self._pair()
+        self.assertEqual({n["id"] for n in data["nodes"]}, {"192.0.2.1", "192.0.2.2"})
+        self.assertEqual(len(data["links"]), 1)
+
+    def test_each_end_of_a_bundle_marks_its_own_port_channel(self):
+        data = self._pair()
+        for n in data["nodes"]:
+            n["device_type"] = "switch"
+        with patch.object(ce, "generate_network_map", return_value=data):
+            ups, _ = mac_history.topology_uplinks()
+        self.assertEqual({ip: set(p) for ip, p in ups.items()},
+                         {"192.0.2.1": {"et1/1", "po1"}, "192.0.2.2": {"et1/2", "po4"}})
 
 
 if __name__ == "__main__":

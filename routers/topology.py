@@ -298,7 +298,6 @@ async def _attach_live_state(report: list) -> None:
     """
     if not report:
         return
-    from collectors.mac_collector import expand_iface
     # Joining the newest id per entity beats "id IN (subquery)": the latter made
     # SQLite scan every interface.state row to test membership, while the join
     # resolves the handful of winners by rowid. With idx_events_type_entity this
@@ -315,7 +314,7 @@ async def _attach_live_state(report: list) -> None:
             attrs = json.loads(r["attrs_json"] or "{}")
         except (ValueError, TypeError):
             continue
-        live[(r["device_ip"], expand_iface(r["interface"] or ""))] = {
+        live[(r["device_ip"], core_engine._normalize_iface(r["interface"] or ""))] = {
             "link": attrs.get("link"), "admin_status": attrs.get("admin_status"),
             "ts": r["ts"]}
 
@@ -324,7 +323,7 @@ async def _attach_live_state(report: list) -> None:
         for po in device.get("portchannels") or []:
             states = {}
             for member in po.get("members") or []:
-                state = live.get((device["ip"], expand_iface(member)))
+                state = live.get((device["ip"], core_engine._normalize_iface(member)))
                 if state:
                     states[member] = state
                     seen = True

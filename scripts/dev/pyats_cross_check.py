@@ -96,7 +96,8 @@ def genie_rows(folder: str, data: dict, iface) -> set:
             ips = list(n.get("management_addresses", {})) + list(n.get("entry_addresses", {})) + list(
                 n.get("interface_addresses", {}))
             ip = next((a for a in ips if re.fullmatch(r"[\d.]+", a)), "")
-            rows.add((n["device_id"], iface(n.get("local_interface", "")), iface(n.get("port_id", "")), ip))
+            name = re.sub(r"\([0-9A-Z]{11}\)$", "", n["device_id"])  # we drop the NX-OS serial
+            rows.add((name, iface(n.get("local_interface", "")), iface(n.get("port_id", "")), ip))
     elif folder == "ShowLldpNeighborsDetail":
         for i, v in data.get("interfaces", {}).items():
             for p in v.get("port_id", {}).values():
