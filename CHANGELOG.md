@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.73.4] - 2026-12-22
+
 ### Added
 
 - Inventory, tenant actions: "Which customer am I connected to?" reads the SSH
