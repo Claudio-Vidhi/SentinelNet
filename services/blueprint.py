@@ -62,6 +62,22 @@ def checks(org: str) -> dict:
     return {"findings": blueprint_checks.run(view, observed), "observed_at": observed.get("observed_at")}
 
 
+def link_states(org: str) -> list:
+    """The organization's links with the state its stored snapshot gives them,
+    for the map. No connection is opened."""
+    with inventory_manager._db() as conn:
+        view = blueprint_model.org_view(*_tables(conn), org)
+        obs = blueprint_store.get_observation(conn, org)
+    if not view["links"]:
+        return []
+    devices = [d for d in inventory_manager.get_all_devices() if d.get("Group") == org]
+    tunnels = {ip: e["tunnels"] for ip, e in (obs["data"] if obs else {}).items() if e.get("tunnels")}
+    states = blueprint_checks.link_states(view, tunnels, devices)
+    return [{"id": k, "a": v["a"], "b": v["b"], "kind": v["kind"], "state": states[k],
+             "at": obs["at"] if obs and states[k] != "unknown" else None}
+            for k, v in sorted(view["links"].items())]
+
+
 def _with_unique_refs(existing: list, new: list) -> list:
     """Rename the refs the new operations define when the draft already uses
     them (two presets both start at «+1»)."""

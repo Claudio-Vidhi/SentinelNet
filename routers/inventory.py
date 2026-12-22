@@ -644,6 +644,8 @@ def reassign_device(payload: DeviceReassignSchema, current_user = Depends(requir
 
     old_group = target.get('Group', '')
     target['Group'] = payload.new_group
+    if target.get('Location') != payload.new_location.strip():
+        target['Area'] = ''
     target['Location'] = payload.new_location.strip()
     try:
         inventory_manager.write_devices(devices)

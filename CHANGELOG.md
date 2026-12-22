@@ -10,6 +10,34 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-22
+
+### Added
+
+- The 2D map is split in pages. An organization opens on its locations, with
+  headquarters on top and the VPN, MPLS, WAN and LAN links declared in the
+  Network Blueprint; a location opens on its areas (buildings, floors,
+  departments, offices, racks, nested as needed); an area opens on its devices.
+  Cables that leave a page end on a connector that leads to the other page.
+- Map: navigator on the left with search by area, device or IP, path of the
+  page on top, address of the page in the URL, "Unreachable only" filter, and
+  "All devices" for the whole drawing as before.
+- Map, Edit panel: create, rename, nest and delete areas, move devices, and
+  copy the areas of one location to others, with a preview; devices are sorted
+  by the words in their hostname. The CSV import accepts an `Area` column.
+
+### Changed
+
+- Map toolbar: the menus became two side panels, Filters (what is shown) and
+  Edit (structure, core, segments, layout). The legend starts closed.
+- On the pages of the map, long Schema rows wrap by default, and a page too
+  wide to be read opens on its top row at a readable zoom.
+
+### Fixed
+
+- Map: switching tenant could reuse the positions of the previous one instead
+  of the saved ones.
+
 ## [0.73.6] - 2026-12-22
 
 ### Fixed

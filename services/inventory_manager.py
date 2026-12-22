@@ -192,6 +192,7 @@ _CSV_ALIASES: Dict[str, str] = {
     "organization": "Group", "organizzazione": "Group", "org": "Group",
     "probe": "Probe", "sonda": "Probe", "site": "Probe",  # check-site-name: ok
     "location": "Location", "sede": "Location",
+    "area": "Area",
     "vendor": "Vendor", "marca": "Vendor", "produttore": "Vendor",
     "brand": "Vendor",
     # Colonne canoniche restanti: senza questi alias un round-trip
@@ -415,7 +416,7 @@ def _merged_row(devices, get_location, ip, vendor, profile, username, password, 
                 probe=None, ssh_port=None, transports=None, snmp_community=None,
                 snmp_disabled=None, location=None, require_location=True, hostname=None,
                 purdue_level=None, process_criticality=None, maintenance_window=None,
-                service_ports=None) -> dict:
+                service_ports=None, area=None) -> dict:
     # Validazione IP robusta
     match = IP_PATTERN.match(ip)
     if not match or not all(0 <= int(octet) <= 255 for octet in match.groups()):
@@ -519,6 +520,10 @@ def _merged_row(devices, get_location, ip, vendor, profile, username, password, 
         resolved_services = (existing.get('Service Ports') if existing else '') or ''
     else:
         resolved_services = normalize_service_ports(service_ports)
+    # An area belongs to one location: a device that changes location leaves it.
+    if area is None:
+        same = existing is not None and existing.get('Location') == resolved_location
+        area = (existing.get('Area') if existing and same else '') or ''
     new_device = {
         'IP': ip, 'Vendor': vendor.lower(), 'Profile': profile,
         'Username': username, 'Password': enc_password, 'Enable Secret': enc_secret,
@@ -533,6 +538,7 @@ def _merged_row(devices, get_location, ip, vendor, profile, username, password, 
         'Process Criticality': resolved_crit,
         'Maintenance Window': resolved_window,
         'Service Ports': resolved_services,
+        'Area': area,
     }
     if existing_hostname:
         new_device['Hostname'] = existing_hostname

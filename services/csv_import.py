@@ -9,10 +9,10 @@ writes its new + update rows in one go, so the two cannot disagree."""
 import functools
 import ipaddress
 
-from services import inventory_manager, location_manager, probe_manager
+from services import area_manager, inventory_manager, location_manager, probe_manager
 
 _SECRET = ("Password", "Enable Secret")
-_COMPARED = ("Hostname", "Vendor", "Username", "Password", "Enable Secret", "Probe", "Location")
+_COMPARED = ("Hostname", "Vendor", "Username", "Password", "Enable Secret", "Probe", "Location", "Area")
 
 
 def _credentials_note(username, password, probe_id, get_probe) -> str:
@@ -50,6 +50,7 @@ def _valid_ip(ip) -> bool:
 def classify(csv_text, default_org, default_location, decisions, scope) -> dict:
     parsed = inventory_manager._read_inventory_csv(csv_text)   # ValueError: unreadable file
     locs = {l["id"]: l for l in location_manager.list_locations()}
+    areas = {a["id"]: a for a in area_manager.list_areas()}
     active = {(d["Group"], d["IP"]): d for d in inventory_manager.get_all_devices()}
     retired = {(d["Group"], d["IP"]) for d in inventory_manager.get_decommissioned_devices()}
     # ponytail: per-call memo; each lookup re-reads its table (~2 ms/row on 2000 rows).
@@ -94,6 +95,10 @@ def classify(csv_text, default_org, default_location, decisions, scope) -> dict:
             fail(f"Sede '{loc_value or ''}' inesistente o non appartenente a '{org}'")
             continue
         r["location"] = loc_id
+        area_text = (rec.get("Area") or "").strip()
+        r["_area"] = area_manager.find_path(loc_id, area_text, areas) if area_text else ""
+        if area_text and not r["_area"]:
+            r["warnings"].append(f"area '{area_text}' inesistente nella sede: apparato da assegnare")
         probe = (rec.get("Probe") or "").strip()
         if probe and not get_probe(probe):
             fail(f"Sonda '{probe}' inesistente")
@@ -123,7 +128,7 @@ def classify(csv_text, default_org, default_location, decisions, scope) -> dict:
             incoming = {"Hostname": r["hostname"], "Vendor": r["vendor"] if rec.get("Vendor") else "",
                         "Username": username, "Password": password,
                         "Enable Secret": rec.get("Enable Secret", ""), "Probe": probe,
-                        "Location": loc_id}
+                        "Location": loc_id, "Area": r["_area"]}
             for f in _COMPARED:
                 new = incoming[f]
                 if not new:
@@ -132,6 +137,9 @@ def classify(csv_text, default_org, default_location, decisions, scope) -> dict:
                     r["changes"][f] = ["", "changed"]
                 elif new != existing.get(f, ""):
                     r["changes"][f] = [existing.get(f, ""), new]
+                    if f == "Area":   # ids mean nothing to the reader of the preview
+                        r["changes"][f] = [" / ".join(area_manager.path(i, areas)) if i in areas else ""
+                                           for i in r["changes"][f]]
             # What apply will write: an empty cell keeps the stored value.
             if not rec.get("Vendor"):
                 r["vendor"] = existing["Vendor"]
@@ -160,7 +168,7 @@ def apply(csv_text, default_org, default_location, decisions, scope) -> dict:
                             username=rec.get("Username", ""), password=rec.get("Password", ""),
                             enable_secret=rec.get("Enable Secret", ""), group=r["org"],
                             probe=(rec.get("Probe") or "").strip() or None,
-                            location=r["location"], hostname=r["hostname"] or None,
+                            location=r["location"], area=r["_area"] or None, hostname=r["hostname"] or None,
                             purdue_level=(rec.get("Purdue Level") or "").strip() or None,
                             service_ports=(rec.get("Service Ports") or "").strip() or None))
     if entries:

@@ -618,7 +618,7 @@ class TestTopologyTabRestyle(unittest.TestCase):
         # legend lives inside its tab body, still inside the graph wrapper,
         # and keeps its overlay positioning class untouched.
         self.assertIn('id="networkLegend"', tab_html)
-        self.assertIn('class="network-legend" id="networkLegend"', tab_html)
+        self.assertIn('class="network-legend is-closed" id="networkLegend"', tab_html)
         self.assertIn('id="legendBody"', tab_html)
 
 

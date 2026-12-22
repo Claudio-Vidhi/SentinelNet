@@ -988,9 +988,8 @@
         <button class="btn btn-secondary ti-subtab active" data-switch-tab="tab-map-interactive" data-i18n="tabInteractive"></button>
       </div>
 
-      <!-- Map toolbar: one row. Filters, view options, export and the reset
-           each open a popover (<details class="map-pop">); topology.js keeps
-           one open at a time and closes it on an outside click or Esc. -->
+      <!-- Map toolbar: tenant, path of the page shown, view, and the two side
+           panels (filters, editing). map-pages.js fills the path. -->
       <div class="panel map-toolbar" id="mapToolbar" role="toolbar" aria-label="Controlli mappa" data-i18n-aria-label="ariaMapToolbar">
         <!-- Nessuna Sede preselezionata: la mappa si disegna solo su scelta esplicita -->
         <select id="interactiveGroupSelect" aria-label="Tenant della mappa interattiva" data-i18n-aria-label="ariaInteractiveTenant">
@@ -998,6 +997,8 @@
           <option value="all" data-i18n="optFilterAll">Filtra per Sede: Tutte</option>
         </select>
 
+        <button type="button" id="mapNavToggle" class="map-tb-btn map-tb-icon" aria-controls="mapNav" aria-expanded="false" aria-label="Sedi e aree" data-i18n-aria-label="mpNavTitle" title="Sedi e aree" data-i18n-title="mpNavTitle"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i></button>
+        <nav id="mapCrumbs" class="map-crumbs" aria-label="Percorso" data-i18n-aria-label="mpPath"></nav>
         <div class="map-seg" role="group" aria-label="Vista mappa" data-i18n-aria-label="ariaMapViewSwitch">
           <button type="button" id="mapViewMinimalBtn" class="map-view-btn" data-i18n="btnMapMinimal">Schema</button>
           <button type="button" id="mapViewLayeredBtn" class="map-view-btn" data-i18n="btnMapLayered">Gerarchia</button>
@@ -1005,109 +1006,163 @@
         </div>
         <!-- Shown when the site is mostly dual-homed to a core pair (schemaLadderPlan). -->
         <button type="button" id="mapLadderHint" class="map-tb-btn map-ladder-hint" hidden><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> <span></span></button>
-        <span class="map-tb-sep" aria-hidden="true"></span>
+        <button type="button" id="mapFilterBtn" class="map-tb-btn" data-mp-side="filter" aria-controls="mapSide" aria-expanded="false"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <span data-i18n="mpFilters">Filtri</span></button>
+        <button type="button" id="mapEditBtn" class="map-tb-btn" data-mp-side="edit" aria-controls="mapSide" aria-expanded="false"><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i> <span data-i18n="mpEdit">Modifica</span> <span id="mapEditBadge" class="map-seg-badge" hidden></span></button>
 
-        <!-- Selettore categorie da mostrare nella mappa -->
-        <details id="mapCatMenu" class="map-pop">
-          <summary class="map-tb-btn"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span data-i18n="lblMapCategories">Categorie</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div id="mapCatList" class="map-pop-panel"></div>
+        <details id="mapExportMenu" class="map-pop map-pop-end">
+          <summary class="map-tb-btn"><i class="fa-solid fa-download" aria-hidden="true"></i> <span data-i18n="lblMapExport">Esporta</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+          <div class="map-pop-panel map-menu" role="menu">
+            <button type="button" role="menuitem" class="map-menu-item" id="btnDownloadTopology"><i class="fa-solid fa-image" aria-hidden="true"></i><span><span data-i18n="mapExportPng">Immagine PNG</span><small data-i18n="mapExportPngHint">Alta risoluzione, con cartiglio</small></span></button>
+            <button type="button" role="menuitem" class="map-menu-item" id="btnExportPdfMap"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span><span data-i18n="mapExportPdf">PDF</span><small data-i18n="mapExportPdfHint">Pagina singola, con cartiglio</small></span></button>
+            <div class="map-menu-sep" role="separator"></div>
+            <p class="map-view-h" data-i18n="lblMapEditable">Modificabili</p>
+            <button type="button" role="menuitem" class="map-menu-item" id="btnExportVisioMap"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span data-i18n="mapExportVisio">Visio (.vsdx)</span></button>
+            <button type="button" role="menuitem" class="map-menu-item" id="btnExportDrawioMap"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span data-i18n="mapExportDrawio">draw.io (.drawio)</span></button>
+          </div>
         </details>
 
-        <!-- Core by hand, for both views: up to two per location (a core
-             pair). The deduced core (border or best connected device) may
-             not be the real one; rows are redone from the chosen ones.
-             Filled by topology.js fillMapCoreMenu(). -->
-        <details id="mapCoreMenu" class="map-pop">
-          <summary class="map-tb-btn"><i class="fa-solid fa-sitemap" aria-hidden="true"></i> <span data-i18n="lblMapCore">Core</span> <span id="mapCoreCount" class="map-tb-count"></span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div id="mapCoreList" class="map-core-list map-pop-panel"></div>
-        </details>
+        <button type="button" class="map-tb-btn map-tb-icon" id="btnRefreshInteractiveMap" aria-label="Aggiorna vista" data-i18n-aria-label="ariaMapRefresh"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
+      </div>
 
-        <!-- Elenco dispositivi della Sede selezionata: spunta/deseleziona per
-             escludere singoli apparati (e i relativi link) dalla mappa. Filtro
-             applicato prima del render, quindi vale per entrambe le viste. -->
-        <details id="deviceFilterMenu" class="map-pop">
-          <summary class="map-tb-btn"><i class="fa-solid fa-list-check" aria-hidden="true"></i> <span data-i18n="lblDeviceFilter">Dispositivi</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div class="map-pop-panel map-dev-panel">
+      <div class="map-shell" id="mapShell">
+        <nav class="map-nav" id="mapNav" aria-label="Sedi e aree" data-i18n-aria-label="mpNavTitle" hidden>
+          <input type="search" id="mapSearch" class="map-pop-search" placeholder="Cerca area, apparato o IP" data-i18n-placeholder="mpSearch" aria-label="Cerca area, apparato o IP" data-i18n-aria-label="mpSearch">
+          <div id="mapTree" class="map-nav-tree"></div>
+        </nav>
+
+        <div class="map-main">
+          <div id="mapSummary" class="map-summary" tabindex="-1" aria-live="polite"></div>
+          <div id="mapOverview" class="map-overview"></div>
+      <div id="networkGraphWrapper" style="position: relative; flex-grow: 1; overflow: hidden;">
+        <!-- La mappa è un canvas: senza queste due proprietà chi naviga da
+             tastiera non ha modo di scegliere un apparato. Frecce = nodo
+             precedente/successivo, Invio = apre il pannello. -->
+        <div id="networkGraphContainer" tabindex="0" role="application" aria-label="Mappa di rete" data-i18n-aria-label="lblNetworkMap"></div>
+        <div class="map-zoombar" role="toolbar" aria-label="Zoom mappa" data-i18n-aria-label="lblMapZoomBar">
+          <button type="button" id="mapZoomOut" aria-label="Riduci zoom" data-i18n-aria-label="lblMapZoomOut"><i class="fa-solid fa-minus"></i></button>
+          <span id="mapZoomLevel">100%</span>
+          <button type="button" id="mapZoomIn" aria-label="Aumenta zoom" data-i18n-aria-label="lblMapZoomIn"><i class="fa-solid fa-plus"></i></button>
+          <span class="map-zoombar-sep"></span>
+          <button type="button" id="mapZoomFit" aria-label="Adatta alla vista" data-i18n-aria-label="lblMapZoomFit"><i class="fa-solid fa-expand"></i></button>
+        </div>
+        <div class="network-legend is-closed" id="networkLegend">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted);" data-i18n="legendTitle">Legenda</span>
+            <!-- Schema only: cable colours by type or by medium and speed (same setting as View → Cable colours). -->
+            <div id="legendCableMode" class="map-seg" role="group" aria-label="Colore cavi" data-i18n-aria-label="lblSchemaCableColors" hidden style="margin-left:auto;">
+              <button type="button" data-cable-colors="type" data-i18n="optCableColorsType">Tipo di collegamento</button>
+              <button type="button" data-cable-colors="media" data-i18n="optCableColorsMedia">Mezzo e velocità</button>
+            </div>
+            <button id="legendToggleBtn" aria-expanded="false" title="Legenda" data-i18n-title="titleLegend" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:13px;"><i class="fa-solid fa-chevron-up"></i></button>
+          </div>
+          <div id="legendBody" style="display:none; flex-direction:column; gap:8px;">
+            <!-- Schema view: only what the schema draws, filled by topology.js renderMinimalLegend(). -->
+            <div id="legendSchema" style="display:none; flex-wrap:wrap; gap:8px 14px; width:100%;"></div>
+            <div id="legendHierarchy" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="legend-item"><span class="led led-online"></span><span data-i18n="legendOnline">Dispositivo Online</span></div>
+            <div class="legend-item"><span class="led led-offline"></span><span data-i18n="legendOffline">Dispositivo Offline</span></div>
+            <div class="legend-item"><span class="led led-auth_failed"></span><span data-i18n="legendAuthFailed">Autenticazione Fallita</span></div>
+            <div class="legend-item"><span class="led led-discovered"></span><span data-i18n="legendDiscovered">Vicino Discoperto (CDP/LLDP)</span></div>
+            <div class="legend-item"><span style="width:16px; height:0; border-top:2px dashed var(--warning); display:inline-block;"></span><span data-i18n="legendPortChannel">Link Port-Channel / LAG</span></div>
+            <div id="deviceTypeLegend" style="display:flex; flex-wrap:wrap; gap:10px 14px; width:100%; margin-top:8px; padding-top:8px; border-top:1px solid var(--border);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sliding Node Inspector Drawer -->
+        <aside id="topologyNodeDrawer" class="topology-node-drawer" role="dialog" aria-labelledby="drawerNodeHostname" aria-label="Device Inspector">
+          <div class="drawer-header">
+            <div class="drawer-title-wrap">
+              <span class="drawer-eyebrow" data-i18n="lblSelectedNode">Dispositivo Selezionato</span>
+              <h3 id="drawerNodeHostname" class="drawer-title" tabindex="-1">—</h3>
+            </div>
+            <button type="button" id="btnCloseNodeDrawer" class="drawer-close-btn" aria-label="Chiudi"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="drawer-body">
+            <!-- Device Specs -->
+            <div class="drawer-section">
+              <!-- Another inventoried device answers to the same name (topology.js). -->
+              <div id="drawerTwinWarn" class="drawer-twin" hidden></div>
+              <div class="drawer-kpi-grid">
+                <div class="drawer-kpi"><span class="kpi-label">IP Management</span><strong id="drawerNodeIp">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label">Vendor / Model</span><strong id="drawerNodeModel">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label">Stato</span><span id="drawerNodeStatus" class="badge">—</span></div>
+                <div class="drawer-kpi"><span class="kpi-label">Uptime / Backup</span><strong id="drawerNodeUptime">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerTenant">Sede / Tipo</span><strong id="drawerNodeTenant">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerSerial">Seriale / MAC</span><strong id="drawerNodeSerial">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerSoftware">Software</span><strong id="drawerNodeSoftware">—</strong></div>
+                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerMgmtVlan">VLAN Mgmt / VTP</span><strong id="drawerNodeMgmtVlan">—</strong></div>
+              </div>
+              <div id="drawerStackInfo" class="drawer-list" style="display:none; margin-top:10px;"></div>
+              <!-- Hierarchy view only: the card's level on the map (topology.js, renderDrawerLevel). -->
+              <div id="drawerLevelBox" hidden style="margin-top:12px; padding:10px; border:1px solid var(--border); background:var(--surface-2);">
+                <label for="drawerLevelSelect" class="kpi-label" data-i18n="lblDrawerLevel">Livello sulla mappa</label>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                  <button type="button" id="drawerLevelUp" class="btn btn-secondary btn-small" style="width:auto; margin:0;" aria-label="Un livello su" data-i18n-aria-label="topoLevelUp"><i class="fa-solid fa-chevron-up"></i></button>
+                  <select id="drawerLevelSelect" style="flex:1; margin:0;"></select>
+                  <button type="button" id="drawerLevelDown" class="btn btn-secondary btn-small" style="width:auto; margin:0;" aria-label="Un livello giù" data-i18n-aria-label="topoLevelDown"><i class="fa-solid fa-chevron-down"></i></button>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; margin-top:6px; font-size:12px; color:var(--text-muted);">
+                  <span id="drawerLevelState"></span>
+                  <button type="button" id="drawerLevelAuto" class="btn btn-secondary btn-small" style="width:auto; margin:0;" hidden></button>
+                </div>
+              </div>
+            </div>
+            <!-- Vicini CDP/LLDP -->
+            <div class="drawer-section">
+              <h4 class="drawer-section-title"><i class="fa-solid fa-diagram-project" style="color:var(--primary); margin-right:6px;"></i><span data-i18n="lblDrawerNeighbors">Vicini &amp; Collegamenti</span><span id="drawerNeighborCount" class="drawer-count"></span></h4>
+              <div id="drawerNeighborList" class="drawer-list drawer-list-scroll" tabindex="0" role="group" aria-label="Neighbors" data-i18n-aria-label="lblDrawerNeighbors">—</div>
+            </div>
+            <!-- Port-Channel & Links -->
+            <div class="drawer-section">
+              <h4 class="drawer-section-title"><i class="fa-solid fa-network-wired" style="color:var(--primary); margin-right:6px;"></i><span data-i18n="lblDrawerPortChannels">Port-Channel &amp; Interfacce</span><span id="drawerPortChannelCount" class="drawer-count"></span></h4>
+              <div id="drawerPortChannelList" class="drawer-list drawer-list-scroll" tabindex="0" role="group" aria-label="Port-Channels" data-i18n-aria-label="lblDrawerPortChannels">—</div>
+            </div>
+            <!-- Active VLANs -->
+            <div class="drawer-section">
+              <h4 class="drawer-section-title"><i class="fa-solid fa-layer-group" style="color:var(--accent); margin-right:6px;"></i><span data-i18n="lblDrawerVlans">VLAN Attive</span></h4>
+              <div id="drawerVlanTags" class="drawer-tags">—</div>
+            </div>
+          </div>
+          <div class="drawer-footer">
+            <!-- Compare solo se il nodo scelto sta dentro un gruppo aperto:
+                 su touch il doppio click non è una via praticabile. -->
+            <button type="button" id="drawerBtnCollapseGroup" class="btn btn-secondary btn-small" style="display:none; width:auto; margin:0;"><i class="fa-solid fa-compress"></i> <span data-i18n="btnLayeredCollapseOne">Richiudi gruppo</span></button>
+            <!-- Vista "A livelli": il core dedotto puo' non essere quello vero.
+                 Il testo lo scrive topology.js (segna/togli). -->
+            <button type="button" id="drawerBtnSetCore" class="btn btn-secondary btn-small" style="display:none; width:auto; margin:0;"><i class="fa-solid fa-crown"></i> <span>Segna come core</span></button>
+            <button type="button" id="drawerBtnAnalyzer" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-file-code"></i> Config Analyzer</button>
+            <button type="button" id="drawerBtnTriage" class="btn btn-primary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-stethoscope"></i> Triage SSH</button>
+          </div>
+        </aside>
+      </div>
+        </div>
+
+        <!-- One panel at a time: what the map shows, or what changes it. The
+             sections marked data-device-page work on devices: an overview hides them. -->
+        <section class="map-side" id="mapSide" aria-label="Pannello mappa" data-i18n-aria-label="mpPanel" hidden>
+          <div id="mapSideFilter">
+            <h2 class="map-side-h"><span data-i18n="mpFilters">Filtri</span><button type="button" class="map-tb-btn map-tb-icon" data-mp-side="filter" aria-label="Chiudi" data-i18n-aria-label="mpClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></h2>
+            <label class="map-opt map-side-top" for="mapOnlyDown"><input type="checkbox" id="mapOnlyDown"> <span data-i18n="mpOnlyDown">Solo non raggiungibili</span></label>
+            <p class="map-view-hint map-overview-only" data-i18n="mpFilterHint">Categorie, dispositivi e aspetto si scelgono nelle pagine che mostrano apparati.</p>
+            <details id="mapCatMenu" class="map-acc" data-device-page open>
+              <summary><i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span data-i18n="lblMapCategories">Categorie</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+              <div id="mapCatList" class="map-acc-body"></div>
+            </details>
+            <details id="deviceFilterMenu" class="map-acc" data-device-page>
+              <summary><i class="fa-solid fa-list-check" aria-hidden="true"></i> <span data-i18n="lblDeviceFilter">Dispositivi</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+          <div class="map-acc-body">
             <!-- Narrows the list below by name or IP; filled by topology.js. -->
             <input type="search" id="deviceFilterSearch" class="map-pop-search" placeholder="Cerca nome o IP" data-i18n-placeholder="phMapDeviceSearch" aria-label="Cerca dispositivo" data-i18n-aria-label="ariaMapDeviceSearch">
             <div id="deviceFilterList" class="map-pop-scroll"></div>
             <p id="deviceFilterEmpty" class="map-view-hint" hidden data-i18n="mapDeviceSearchNone">Nessun dispositivo corrisponde.</p>
           </div>
-        </details>
-
-        <span class="map-tb-grow"></span>
-
-        <!-- Network segments (plan 2026-11-03), per tenant: list and editor.
-             Stays open while editing so devices can be picked on the map. -->
-        <details id="mapSegMenu" class="map-pop map-pop-end">
-          <summary class="map-tb-btn"><i class="fa-solid fa-object-group" aria-hidden="true"></i> <span data-i18n="lblMapSegments">Segmenti</span> <span id="mapSegBadge" class="map-seg-badge" hidden></span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div class="map-pop-panel map-view-panel">
-            <section class="map-view-sec">
-              <p class="map-view-hint" data-i18n="mapSegHint">Reti separate nello stesso sito.</p>
-              <p id="mapSegNeedTenant" class="map-view-hint" data-i18n="mapSegNeedTenant">Scegli un tenant: i segmenti sono per tenant.</p>
-              <div id="mapSegList" class="map-seg-list"></div>
-              <div class="map-view-actions"><button type="button" id="mapSegNewBtn" class="map-tb-btn" data-i18n="btnMapSegNew">Nuovo segmento</button></div>
-            </section>
-            <!-- Findings: cables between segments that miss a gateway, one
-                 decision each (segment_links). Hidden while editing. -->
-            <section id="mapSegFindings" class="map-view-sec" hidden>
-              <h3 id="mapSegFindingsTitle" class="map-view-h"></h3>
-              <p class="map-view-hint" data-i18n="mapSegFindingsHint">Un cavo tra segmenti che non arriva su un gateway: possibile bypass del firewall.</p>
-              <div id="mapSegFindingList" class="map-seg-list"></div>
-            </section>
-            <!-- IEC 62443 / Purdue IT/OT boundary violations and rogue OT MAC alerts -->
-            <section id="mapSegOtSection" class="map-view-sec" hidden>
-              <h3 id="mapSegOtTitle" class="map-view-h"></h3>
-              <div id="mapSegOtList" class="map-seg-list"></div>
-            </section>
-            <section id="mapSegEditor" class="map-view-sec" hidden>
-              <h3 id="mapSegEditorTitle" class="map-view-h"></h3>
-              <label for="mapSegName" class="map-view-h" data-i18n="lblMapSegName">Nome</label>
-              <input type="text" id="mapSegName" class="map-pop-search" maxlength="60" placeholder="es. OT Produzione" data-i18n-placeholder="phMapSegName">
-              <fieldset class="map-seg-colors">
-                <legend class="map-view-h" data-i18n="lblMapSegColor">Colore</legend>
-                <div id="mapSegColors" class="map-seg-swatches"></div>
-              </fieldset>
-              <label for="mapSegSuggest" class="map-view-h" data-i18n="lblMapSegSuggest">Parti da un segmento rilevato</label>
-              <select id="mapSegSuggest"></select>
-              <label for="mapSegSubnets" class="map-view-h" data-i18n="lblMapSegSubnets">Subnet, una per riga</label>
-              <textarea id="mapSegSubnets" class="map-ai-note" rows="2" placeholder="10.20.0.0/24"></textarea>
-              <label for="mapSegPurdue" class="map-view-h" data-i18n="lblMapSegPurdue">Livello Purdue</label>
-              <select id="mapSegPurdue" aria-label="Livello Purdue del segmento" data-i18n-aria-label="ariaMapSegPurdue">
-                <option value="" data-i18n="optPurdueNone">— Nessuno —</option>
-                <option value="L4" data-i18n="optPurdueL4">L4 · Enterprise IT</option>
-                <option value="L3.5" data-i18n="optPurdueL35">L3.5 · DMZ IT/OT</option>
-                <option value="L3" data-i18n="optPurdueL3">L3 · Site Operations</option>
-                <option value="L2" data-i18n="optPurdueL2">L2 · Supervisione (SCADA)</option>
-                <option value="L1" data-i18n="optPurdueL1">L1 · Controllo (PLC/RTU)</option>
-                <option value="L0" data-i18n="optPurdueL0">L0 · Campo / Sensori</option>
-              </select>
-              <label for="mapSegOtVlans" class="map-view-h" data-i18n="lblMapSegOtVlans">VLAN OT protette (es. 100, 110)</label>
-              <input type="text" id="mapSegOtVlans" class="map-pop-search" placeholder="es. 100, 110" data-i18n-placeholder="phMapSegOtVlans" aria-label="VLAN OT protette" data-i18n-aria-label="ariaMapSegOtVlans">
-              <label for="mapSegCoreL" class="map-view-h" data-i18n="lblMapSegCoreL">Core sinistro</label>
-              <select id="mapSegCoreL" data-seg-core="0"></select>
-              <label for="mapSegCoreR" class="map-view-h" data-i18n="lblMapSegCoreR">Core destro</label>
-              <select id="mapSegCoreR" data-seg-core="1"></select>
-              <p id="mapSegCoreHint" class="map-view-hint" aria-live="polite"></p>
-              <label class="map-opt" for="mapSegPick"><input type="checkbox" id="mapSegPick" checked> <span data-i18n="lblMapSegPick">Clic su un apparato della mappa lo aggiunge o lo toglie</span></label>
-              <p id="mapSegCount" class="map-view-h"></p>
-              <input type="search" id="mapSegSearch" class="map-pop-search" placeholder="Cerca nome o IP" data-i18n-placeholder="phMapSegSearch" aria-label="Cerca nome o IP" data-i18n-aria-label="phMapSegSearch">
-              <div id="mapSegMembers" class="map-pop-scroll map-seg-members"></div>
-              <p id="mapSegMoves" class="map-view-hint" aria-live="polite"></p>
-              <p id="mapSegErr" class="map-view-hint map-seg-err" role="alert"></p>
-              <div class="map-view-actions">
-                <button type="button" id="mapSegSaveBtn" class="map-tb-btn" data-i18n="btnMapSegSave">Salva</button>
-                <button type="button" id="mapSegCancelBtn" class="map-tb-btn" data-i18n="btnMapSegCancel">Annulla</button>
-              </div>
-            </section>
-          </div>
-        </details>
-
-        <!-- View options. Sections for one view only are shown by
-             updateMapViewButtons() in topology.js. -->
-        <details id="mapViewMenu" class="map-pop map-pop-end">
-          <summary class="map-tb-btn"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <span data-i18n="lblMapViewOptions">Vista</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div class="map-pop-panel map-view-panel">
+            </details>
+            <!-- View options. Sections for one view only are shown by
+                 updateMapViewButtons() in topology.js. -->
+            <details id="mapViewMenu" class="map-acc" data-device-page>
+              <summary><i class="fa-solid fa-eye" aria-hidden="true"></i> <span data-i18n="mpLook">Aspetto</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+          <div class="map-acc-body">
             <section class="map-view-sec">
               <h3 class="map-view-h" data-i18n="lblMapOnMap">Sulla mappa</h3>
               <!-- Dispositivi scoperti (CDP/LLDP): nascosti di default -->
@@ -1117,13 +1172,6 @@
               <!-- Tooltip al passaggio: solo Schema, dove le etichette
                    Port-Channel sono già sempre visibili sul disegno -->
               <label id="minimalHoverWrap" class="map-opt" for="toggleMinimalHover" style="display:none;"><input type="checkbox" id="toggleMinimalHover"> <span data-i18n="lblHoverInfo">Info al passaggio</span></label>
-            </section>
-
-            <!-- Every view: saves this arrangement and the map choices on the
-                 server for this user (topology.js saveMapLayout). -->
-            <section class="map-view-sec">
-              <button type="button" id="mapLayoutSaveBtn" class="map-tb-btn map-tb-full" data-i18n="btnMapLayoutSave">Salva disposizione</button>
-              <p id="mapLayoutHint" class="map-view-hint" role="status" aria-live="polite"></p>
             </section>
 
             <!-- Schema readability: two presets and four controls. -->
@@ -1222,6 +1270,111 @@
               </div>
             </section>
 
+            <!-- Link types (color-picker legend, built from MINIMAL_LINK_TYPES)
+                 and custom link categories: Schema only. -->
+            <section id="mapViewLinks" class="map-view-sec" hidden>
+              <h3 class="map-view-h" data-i18n="lblMapLinks">Collegamenti</h3>
+              <div id="minimalLegendWrap" style="display:none; align-items:center; gap:10px 14px; flex-wrap:wrap;"></div>
+              <!-- Categorie personalizzate (nome + colore + tratteggio), assegnate
+                   a un cavo col click destro sulla mappa. -->
+              <details id="minimalCustomCatMenu" style="display:none;">
+                <summary class="map-view-link"><i class="fa-solid fa-tags" aria-hidden="true"></i> <span data-i18n="lblCustomCats">Categorie link</span></summary>
+                <div id="minimalCustomCatList"></div>
+              </details>
+            </section>
+          </div>
+            </details>
+          </div>
+
+          <div id="mapSideEdit" hidden>
+            <h2 class="map-side-h"><span data-i18n="mpEdit">Modifica</span><button type="button" class="map-tb-btn map-tb-icon" data-mp-side="edit" aria-label="Chiudi" data-i18n-aria-label="mpClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></h2>
+            <!-- Areas of the page shown: filled by map-pages.js mpRenderStructure(). -->
+            <details id="mapStructMenu" class="map-acc" open>
+              <summary><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> <span data-i18n="mpStructure">Struttura</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+              <div id="mapStructBody" class="map-acc-body"></div>
+            </details>
+            <!-- Core by hand, for both views: up to two per location (a core
+                 pair). The deduced core (border or best connected device) may
+                 not be the real one; rows are redone from the chosen ones.
+                 Filled by topology.js fillMapCoreMenu(). -->
+            <details id="mapCoreMenu" class="map-acc" data-device-page>
+              <summary><i class="fa-solid fa-sitemap" aria-hidden="true"></i> <span data-i18n="lblMapCore">Core</span> <span id="mapCoreCount" class="map-tb-count"></span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+              <div id="mapCoreList" class="map-core-list map-acc-body"></div>
+            </details>
+            <!-- Network segments (plan 2026-11-03), per tenant: list and editor. -->
+            <details id="mapSegMenu" class="map-acc" data-device-page>
+              <summary><i class="fa-solid fa-object-group" aria-hidden="true"></i> <span data-i18n="lblMapSegments">Segmenti</span> <span id="mapSegBadge" class="map-seg-badge" hidden></span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+          <div class="map-acc-body">
+            <section class="map-view-sec">
+              <p class="map-view-hint" data-i18n="mapSegHint">Reti separate nello stesso sito.</p>
+              <p id="mapSegNeedTenant" class="map-view-hint" data-i18n="mapSegNeedTenant">Scegli un tenant: i segmenti sono per tenant.</p>
+              <div id="mapSegList" class="map-seg-list"></div>
+              <div class="map-view-actions"><button type="button" id="mapSegNewBtn" class="map-tb-btn" data-i18n="btnMapSegNew">Nuovo segmento</button></div>
+            </section>
+            <!-- Findings: cables between segments that miss a gateway, one
+                 decision each (segment_links). Hidden while editing. -->
+            <section id="mapSegFindings" class="map-view-sec" hidden>
+              <h3 id="mapSegFindingsTitle" class="map-view-h"></h3>
+              <p class="map-view-hint" data-i18n="mapSegFindingsHint">Un cavo tra segmenti che non arriva su un gateway: possibile bypass del firewall.</p>
+              <div id="mapSegFindingList" class="map-seg-list"></div>
+            </section>
+            <!-- IEC 62443 / Purdue IT/OT boundary violations and rogue OT MAC alerts -->
+            <section id="mapSegOtSection" class="map-view-sec" hidden>
+              <h3 id="mapSegOtTitle" class="map-view-h"></h3>
+              <div id="mapSegOtList" class="map-seg-list"></div>
+            </section>
+            <section id="mapSegEditor" class="map-view-sec" hidden>
+              <h3 id="mapSegEditorTitle" class="map-view-h"></h3>
+              <label for="mapSegName" class="map-view-h" data-i18n="lblMapSegName">Nome</label>
+              <input type="text" id="mapSegName" class="map-pop-search" maxlength="60" placeholder="es. OT Produzione" data-i18n-placeholder="phMapSegName">
+              <fieldset class="map-seg-colors">
+                <legend class="map-view-h" data-i18n="lblMapSegColor">Colore</legend>
+                <div id="mapSegColors" class="map-seg-swatches"></div>
+              </fieldset>
+              <label for="mapSegSuggest" class="map-view-h" data-i18n="lblMapSegSuggest">Parti da un segmento rilevato</label>
+              <select id="mapSegSuggest"></select>
+              <label for="mapSegSubnets" class="map-view-h" data-i18n="lblMapSegSubnets">Subnet, una per riga</label>
+              <textarea id="mapSegSubnets" class="map-ai-note" rows="2" placeholder="10.20.0.0/24"></textarea>
+              <label for="mapSegPurdue" class="map-view-h" data-i18n="lblMapSegPurdue">Livello Purdue</label>
+              <select id="mapSegPurdue" aria-label="Livello Purdue del segmento" data-i18n-aria-label="ariaMapSegPurdue">
+                <option value="" data-i18n="optPurdueNone">— Nessuno —</option>
+                <option value="L4" data-i18n="optPurdueL4">L4 · Enterprise IT</option>
+                <option value="L3.5" data-i18n="optPurdueL35">L3.5 · DMZ IT/OT</option>
+                <option value="L3" data-i18n="optPurdueL3">L3 · Site Operations</option>
+                <option value="L2" data-i18n="optPurdueL2">L2 · Supervisione (SCADA)</option>
+                <option value="L1" data-i18n="optPurdueL1">L1 · Controllo (PLC/RTU)</option>
+                <option value="L0" data-i18n="optPurdueL0">L0 · Campo / Sensori</option>
+              </select>
+              <label for="mapSegOtVlans" class="map-view-h" data-i18n="lblMapSegOtVlans">VLAN OT protette (es. 100, 110)</label>
+              <input type="text" id="mapSegOtVlans" class="map-pop-search" placeholder="es. 100, 110" data-i18n-placeholder="phMapSegOtVlans" aria-label="VLAN OT protette" data-i18n-aria-label="ariaMapSegOtVlans">
+              <label for="mapSegCoreL" class="map-view-h" data-i18n="lblMapSegCoreL">Core sinistro</label>
+              <select id="mapSegCoreL" data-seg-core="0"></select>
+              <label for="mapSegCoreR" class="map-view-h" data-i18n="lblMapSegCoreR">Core destro</label>
+              <select id="mapSegCoreR" data-seg-core="1"></select>
+              <p id="mapSegCoreHint" class="map-view-hint" aria-live="polite"></p>
+              <label class="map-opt" for="mapSegPick"><input type="checkbox" id="mapSegPick" checked> <span data-i18n="lblMapSegPick">Clic su un apparato della mappa lo aggiunge o lo toglie</span></label>
+              <p id="mapSegCount" class="map-view-h"></p>
+              <input type="search" id="mapSegSearch" class="map-pop-search" placeholder="Cerca nome o IP" data-i18n-placeholder="phMapSegSearch" aria-label="Cerca nome o IP" data-i18n-aria-label="phMapSegSearch">
+              <div id="mapSegMembers" class="map-pop-scroll map-seg-members"></div>
+              <p id="mapSegMoves" class="map-view-hint" aria-live="polite"></p>
+              <p id="mapSegErr" class="map-view-hint map-seg-err" role="alert"></p>
+              <div class="map-view-actions">
+                <button type="button" id="mapSegSaveBtn" class="map-tb-btn" data-i18n="btnMapSegSave">Salva</button>
+                <button type="button" id="mapSegCancelBtn" class="map-tb-btn" data-i18n="btnMapSegCancel">Annulla</button>
+              </div>
+            </section>
+          </div>
+            </details>
+            <details id="mapAiMenu" class="map-acc" data-device-page>
+              <summary><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="mpLayout">Disposizione</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
+              <div class="map-acc-body">
+            <!-- Every view: saves this arrangement and the map choices on the
+                 server for this user (topology.js saveMapLayout). -->
+            <section class="map-view-sec">
+              <button type="button" id="mapLayoutSaveBtn" class="map-tb-btn map-tb-full" data-i18n="btnMapLayoutSave">Salva disposizione</button>
+              <p id="mapLayoutHint" class="map-view-hint" role="status" aria-live="polite"></p>
+            </section>
+
             <!-- AI layout, both views (ai/map_layout.py): the provider gets
                  device types and cables as tokens, never a name, IP or port. -->
             <section id="mapAiSec" class="map-view-sec">
@@ -1252,147 +1405,11 @@
               </div>
               <p id="mapAiStatus" class="map-view-hint" role="status" aria-live="polite"></p>
             </section>
-
-            <!-- Link types (color-picker legend, built from MINIMAL_LINK_TYPES)
-                 and custom link categories: Schema only. -->
-            <section id="mapViewLinks" class="map-view-sec" hidden>
-              <h3 class="map-view-h" data-i18n="lblMapLinks">Collegamenti</h3>
-              <div id="minimalLegendWrap" style="display:none; align-items:center; gap:10px 14px; flex-wrap:wrap;"></div>
-              <!-- Categorie personalizzate (nome + colore + tratteggio), assegnate
-                   a un cavo col click destro sulla mappa. -->
-              <details id="minimalCustomCatMenu" style="display:none;">
-                <summary class="map-view-link"><i class="fa-solid fa-tags" aria-hidden="true"></i> <span data-i18n="lblCustomCats">Categorie link</span></summary>
-                <div id="minimalCustomCatList"></div>
-              </details>
-            </section>
-          </div>
-        </details>
-
-        <button type="button" class="map-tb-btn map-tb-icon" id="btnRefreshInteractiveMap" aria-label="Aggiorna vista" data-i18n-aria-label="ariaMapRefresh"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
-
-        <details id="mapExportMenu" class="map-pop map-pop-end">
-          <summary class="map-tb-btn"><i class="fa-solid fa-download" aria-hidden="true"></i> <span data-i18n="lblMapExport">Esporta</span> <i class="fa-solid fa-chevron-down map-tb-caret" aria-hidden="true"></i></summary>
-          <div class="map-pop-panel map-menu" role="menu">
-            <button type="button" role="menuitem" class="map-menu-item" id="btnDownloadTopology"><i class="fa-solid fa-image" aria-hidden="true"></i><span><span data-i18n="mapExportPng">Immagine PNG</span><small data-i18n="mapExportPngHint">Alta risoluzione, con cartiglio</small></span></button>
-            <button type="button" role="menuitem" class="map-menu-item" id="btnExportPdfMap"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span><span data-i18n="mapExportPdf">PDF</span><small data-i18n="mapExportPdfHint">Pagina singola, con cartiglio</small></span></button>
-            <div class="map-menu-sep" role="separator"></div>
-            <p class="map-view-h" data-i18n="lblMapEditable">Modificabili</p>
-            <button type="button" role="menuitem" class="map-menu-item" id="btnExportVisioMap"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span data-i18n="mapExportVisio">Visio (.vsdx)</span></button>
-            <button type="button" role="menuitem" class="map-menu-item" id="btnExportDrawioMap"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span data-i18n="mapExportDrawio">draw.io (.drawio)</span></button>
-          </div>
-        </details>
-
-        <!-- Destructive reset lives behind ⋯, kept apart from the export menu. -->
-        <details id="mapMoreMenu" class="map-pop map-pop-end map-tb-isolated">
-          <summary class="map-tb-btn map-tb-icon" aria-label="Altre azioni" data-i18n-aria-label="ariaMapMore"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
-          <div class="map-pop-panel map-menu" role="menu">
-            <button type="button" role="menuitem" class="map-menu-item map-menu-danger" id="btnResetInteractiveTopology" data-i18n="btnResetTopology"><i class="fa-solid fa-trash-can"></i> Reset Topologia</button>
-          </div>
-        </details>
-      </div>
-
-      <div id="networkGraphWrapper" style="position: relative; flex-grow: 1; overflow: hidden;">
-        <!-- La mappa è un canvas: senza queste due proprietà chi naviga da
-             tastiera non ha modo di scegliere un apparato. Frecce = nodo
-             precedente/successivo, Invio = apre il pannello. -->
-        <div id="networkGraphContainer" tabindex="0" role="application" aria-label="Mappa di rete" data-i18n-aria-label="lblNetworkMap"></div>
-        <div class="map-zoombar" role="toolbar" aria-label="Zoom mappa" data-i18n-aria-label="lblMapZoomBar">
-          <button type="button" id="mapZoomOut" aria-label="Riduci zoom" data-i18n-aria-label="lblMapZoomOut"><i class="fa-solid fa-minus"></i></button>
-          <span id="mapZoomLevel">100%</span>
-          <button type="button" id="mapZoomIn" aria-label="Aumenta zoom" data-i18n-aria-label="lblMapZoomIn"><i class="fa-solid fa-plus"></i></button>
-          <span class="map-zoombar-sep"></span>
-          <button type="button" id="mapZoomFit" aria-label="Adatta alla vista" data-i18n-aria-label="lblMapZoomFit"><i class="fa-solid fa-expand"></i></button>
-        </div>
-        <div class="network-legend" id="networkLegend">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted);" data-i18n="legendTitle">Legenda</span>
-            <!-- Schema only: cable colours by type or by medium and speed (same setting as View → Cable colours). -->
-            <div id="legendCableMode" class="map-seg" role="group" aria-label="Colore cavi" data-i18n-aria-label="lblSchemaCableColors" hidden style="margin-left:auto;">
-              <button type="button" data-cable-colors="type" data-i18n="optCableColorsType">Tipo di collegamento</button>
-              <button type="button" data-cable-colors="media" data-i18n="optCableColorsMedia">Mezzo e velocità</button>
-            </div>
-            <button id="legendToggleBtn" title="Legenda" data-i18n-title="titleLegend" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:13px;"><i class="fa-solid fa-chevron-down"></i></button>
-          </div>
-          <div id="legendBody" style="display:flex; flex-direction:column; gap:8px;">
-            <!-- Schema view: only what the schema draws, filled by topology.js renderMinimalLegend(). -->
-            <div id="legendSchema" style="display:none; flex-wrap:wrap; gap:8px 14px; width:100%;"></div>
-            <div id="legendHierarchy" style="display:flex; flex-direction:column; gap:8px;">
-            <div class="legend-item"><span class="led led-online"></span><span data-i18n="legendOnline">Dispositivo Online</span></div>
-            <div class="legend-item"><span class="led led-offline"></span><span data-i18n="legendOffline">Dispositivo Offline</span></div>
-            <div class="legend-item"><span class="led led-auth_failed"></span><span data-i18n="legendAuthFailed">Autenticazione Fallita</span></div>
-            <div class="legend-item"><span class="led led-discovered"></span><span data-i18n="legendDiscovered">Vicino Discoperto (CDP/LLDP)</span></div>
-            <div class="legend-item"><span style="width:16px; height:0; border-top:2px dashed var(--warning); display:inline-block;"></span><span data-i18n="legendPortChannel">Link Port-Channel / LAG</span></div>
-            <div id="deviceTypeLegend" style="display:flex; flex-wrap:wrap; gap:10px 14px; width:100%; margin-top:8px; padding-top:8px; border-top:1px solid var(--border);"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sliding Node Inspector Drawer -->
-        <aside id="topologyNodeDrawer" class="topology-node-drawer" role="dialog" aria-labelledby="drawerNodeHostname" aria-label="Device Inspector">
-          <div class="drawer-header">
-            <div class="drawer-title-wrap">
-              <span class="drawer-eyebrow" data-i18n="lblSelectedNode">Dispositivo Selezionato</span>
-              <h3 id="drawerNodeHostname" class="drawer-title" tabindex="-1">—</h3>
-            </div>
-            <button type="button" id="btnCloseNodeDrawer" class="drawer-close-btn" aria-label="Chiudi"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <div class="drawer-body">
-            <!-- Device Specs -->
-            <div class="drawer-section">
-              <!-- Another inventoried device answers to the same name (topology.js). -->
-              <div id="drawerTwinWarn" class="drawer-twin" hidden></div>
-              <div class="drawer-kpi-grid">
-                <div class="drawer-kpi"><span class="kpi-label">IP Management</span><strong id="drawerNodeIp">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label">Vendor / Model</span><strong id="drawerNodeModel">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label">Stato</span><span id="drawerNodeStatus" class="badge">—</span></div>
-                <div class="drawer-kpi"><span class="kpi-label">Uptime / Backup</span><strong id="drawerNodeUptime">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerTenant">Sede / Tipo</span><strong id="drawerNodeTenant">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerSerial">Seriale / MAC</span><strong id="drawerNodeSerial">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerSoftware">Software</span><strong id="drawerNodeSoftware">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerMgmtVlan">VLAN Mgmt / VTP</span><strong id="drawerNodeMgmtVlan">—</strong></div>
               </div>
-              <div id="drawerStackInfo" class="drawer-list" style="display:none; margin-top:10px;"></div>
-              <!-- Hierarchy view only: the card's level on the map (topology.js, renderDrawerLevel). -->
-              <div id="drawerLevelBox" hidden style="margin-top:12px; padding:10px; border:1px solid var(--border); background:var(--surface-2);">
-                <label for="drawerLevelSelect" class="kpi-label" data-i18n="lblDrawerLevel">Livello sulla mappa</label>
-                <div style="display:flex; gap:6px; margin-top:6px;">
-                  <button type="button" id="drawerLevelUp" class="btn btn-secondary btn-small" style="width:auto; margin:0;" aria-label="Un livello su" data-i18n-aria-label="topoLevelUp"><i class="fa-solid fa-chevron-up"></i></button>
-                  <select id="drawerLevelSelect" style="flex:1; margin:0;"></select>
-                  <button type="button" id="drawerLevelDown" class="btn btn-secondary btn-small" style="width:auto; margin:0;" aria-label="Un livello giù" data-i18n-aria-label="topoLevelDown"><i class="fa-solid fa-chevron-down"></i></button>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px; margin-top:6px; font-size:12px; color:var(--text-muted);">
-                  <span id="drawerLevelState"></span>
-                  <button type="button" id="drawerLevelAuto" class="btn btn-secondary btn-small" style="width:auto; margin:0;" hidden></button>
-                </div>
-              </div>
-            </div>
-            <!-- Vicini CDP/LLDP -->
-            <div class="drawer-section">
-              <h4 class="drawer-section-title"><i class="fa-solid fa-diagram-project" style="color:var(--primary); margin-right:6px;"></i><span data-i18n="lblDrawerNeighbors">Vicini &amp; Collegamenti</span><span id="drawerNeighborCount" class="drawer-count"></span></h4>
-              <div id="drawerNeighborList" class="drawer-list drawer-list-scroll" tabindex="0" role="group" aria-label="Neighbors" data-i18n-aria-label="lblDrawerNeighbors">—</div>
-            </div>
-            <!-- Port-Channel & Links -->
-            <div class="drawer-section">
-              <h4 class="drawer-section-title"><i class="fa-solid fa-network-wired" style="color:var(--primary); margin-right:6px;"></i><span data-i18n="lblDrawerPortChannels">Port-Channel &amp; Interfacce</span><span id="drawerPortChannelCount" class="drawer-count"></span></h4>
-              <div id="drawerPortChannelList" class="drawer-list drawer-list-scroll" tabindex="0" role="group" aria-label="Port-Channels" data-i18n-aria-label="lblDrawerPortChannels">—</div>
-            </div>
-            <!-- Active VLANs -->
-            <div class="drawer-section">
-              <h4 class="drawer-section-title"><i class="fa-solid fa-layer-group" style="color:var(--accent); margin-right:6px;"></i><span data-i18n="lblDrawerVlans">VLAN Attive</span></h4>
-              <div id="drawerVlanTags" class="drawer-tags">—</div>
-            </div>
+            </details>
+            <button type="button" class="map-tb-btn map-menu-danger map-side-reset" id="btnResetInteractiveTopology" data-i18n="btnResetTopology"><i class="fa-solid fa-trash-can"></i> Reset Topologia</button>
           </div>
-          <div class="drawer-footer">
-            <!-- Compare solo se il nodo scelto sta dentro un gruppo aperto:
-                 su touch il doppio click non è una via praticabile. -->
-            <button type="button" id="drawerBtnCollapseGroup" class="btn btn-secondary btn-small" style="display:none; width:auto; margin:0;"><i class="fa-solid fa-compress"></i> <span data-i18n="btnLayeredCollapseOne">Richiudi gruppo</span></button>
-            <!-- Vista "A livelli": il core dedotto puo' non essere quello vero.
-                 Il testo lo scrive topology.js (segna/togli). -->
-            <button type="button" id="drawerBtnSetCore" class="btn btn-secondary btn-small" style="display:none; width:auto; margin:0;"><i class="fa-solid fa-crown"></i> <span>Segna come core</span></button>
-            <button type="button" id="drawerBtnAnalyzer" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-file-code"></i> Config Analyzer</button>
-            <button type="button" id="drawerBtnTriage" class="btn btn-primary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-stethoscope"></i> Triage SSH</button>
-          </div>
-        </aside>
+        </section>
       </div>
     </div>
 

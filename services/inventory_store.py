@@ -15,7 +15,7 @@ import threading
 HOST_FIELDS = ['IP', 'Vendor', 'Profile', 'Username', 'Password', 'Enable Secret', 'Group',
                'Hostname', 'Probe', 'Location', 'SSH Port', 'Transports', 'SNMP Community',
                'SNMP Disabled', 'Purdue Level', 'Process Criticality', 'Maintenance Window',
-               'Service Ports']
+               'Service Ports', 'Area']
 DECOM_FIELDS = ['Decommissioned', 'Decommissioned By']
 _FIELDS = {"hosts": HOST_FIELDS, "decommissioned_hosts": HOST_FIELDS + DECOM_FIELDS}
 
@@ -40,6 +40,12 @@ _SCHEMA = "\n".join([
     "org TEXT NOT NULL REFERENCES organizations(key), name TEXT NOT NULL, "
     "role TEXT NOT NULL, subnets TEXT NOT NULL DEFAULT '[]', "
     "probe TEXT NOT NULL DEFAULT 'central', gateway TEXT);",
+    # Areas of a location (services/area_manager): the pages of the map. A
+    # host names its area in a plain column, like the other optional ones.
+    "CREATE TABLE IF NOT EXISTS areas (id TEXT PRIMARY KEY, "
+    "location TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, "
+    "parent TEXT REFERENCES areas(id) ON DELETE CASCADE, "
+    "name TEXT NOT NULL, kind TEXT NOT NULL);",
     # Links between two locations of one organization (spec 2026-10-11
     # network-blueprint). Stored ordered, so A-B and B-A are one row; a deleted
     # location takes its links with it.
@@ -107,7 +113,7 @@ def connect(path: str) -> sqlite3.Connection:
             for tbl in ("hosts", "decommissioned_hosts"):
                 tbl_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})")}
                 for col in ("Purdue Level", "Process Criticality", "Maintenance Window",
-                            "Service Ports"):
+                            "Service Ports", "Area"):
                     if col not in tbl_cols:
                         conn.execute(f'ALTER TABLE {tbl} ADD COLUMN "{col}" TEXT NOT NULL DEFAULT \'\'')
             _ready.add(path)

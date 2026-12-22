@@ -1901,9 +1901,9 @@ async function appInit() {
 // I vendor restano in bundle con il modulo che li consuma (vis-network
 // prima di topology.js: async=false conserva l'ordine di esecuzione).
 const LAZY_TAB_SCRIPTS = {
-    'tab-map': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js'],
-    'tab-map-interactive': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js'],
-    'tab-categories': ['/static/js/topology.js'],
+    'tab-map': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js', '/static/js/map-pages.js'],
+    'tab-map-interactive': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js', '/static/js/map-pages.js'],
+    'tab-categories': ['/static/js/topology.js', '/static/js/map-pages.js'],
     'tab-flows': ['/static/js/flow-analytics.js', '/static/js/observability.js'],
     // vis-network: the Routing sub-tab draws its route map with it.
     'tab-config': ['/static/vendor/vis/vis-network.min.js', '/static/js/config-analyzer.js', '/static/js/device-summary-pdf.js'],

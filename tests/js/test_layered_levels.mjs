@@ -148,7 +148,7 @@ assert.equal(levels['192.0.2.1'], 0);
 // for the moved card is forgotten (it would pin the card to its old row).
 {
     const st = (0, eval)(`(function () {
-        const layeredGroup = 'tenant-a';
+        const layeredGroup = 'tenant-a', mapPosKey = () => layeredGroup;
         const layeredLevels = { 'tenant-a': { 'switch-03': 4 } };
         const layeredFreePos = { 'tenant-a': { 'switch-01': { x: 1, y: 2 }, 'switch-09': { x: 3, y: 4 } } };
         const layeredAssigned = { 'switch-01': 1, 'switch-02': 0, 'switch-03': 4 };
@@ -218,7 +218,7 @@ assert.equal(levels['192.0.2.1'], 0);
         new Function('st', 'free', 'pos', `
             const networkInstance = { getPositions: () => pos,
                 body: { data: { nodes: { get: id => id === undefined ? st.nodes : st.nodes.find(n => n.id === id) } } } };
-            const layeredGroup = 'acme', layeredLevels = st.levels, layeredFreePos = st.freePos, layeredFree = free;
+            const layeredGroup = 'acme', mapPosKey = () => layeredGroup, layeredLevels = st.levels, layeredFreePos = st.freePos, layeredFree = free;
             const mapAiZoneOf = nd => nd.zone;
             const saveLayeredLevels = () => { st.saved++; }, saveLayeredFreePos = () => {}, redrawInteractiveMap = () => { st.redrawn++; };
             ${constant('LAYERED_SEPARATION')}

@@ -111,6 +111,10 @@ def enrich_map_nodes(data: dict) -> dict:
 
     versions = inventory_manager.get_detected_versions()
     entries = ap_store.read_all()
+    from services import area_manager
+    areas = {a["id"]: a for a in area_manager.list_areas()}
+    placed = {inventory_manager.device_pair(d): (d.get("Location") or "", area_manager.area_of(d, areas))
+              for d in inventory_manager.get_all_devices()}
     dev_purdue = {
         d.get("IP"): (d.get("Purdue Level") or "")
         for d in inventory_manager.get_all_devices()
@@ -119,6 +123,8 @@ def enrich_map_nodes(data: dict) -> dict:
     for node in data.get("nodes") or []:
         discovered = node.get("status") == "discovered"
         node["display_ip"] = (node.get("reported_ip") or "") if discovered else node["id"]
+        # Location and area: the pages of the map. Empty on a discovered node.
+        node["location"], node["area"] = placed.get((node.get("group"), node["id"]), ("", ""))
         if not node.get("purdue_level"):
             node["purdue_level"] = dev_purdue.get(node["id"]) or dev_purdue.get(node["display_ip"]) or ""
         if node.get("serial"):

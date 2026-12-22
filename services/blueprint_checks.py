@@ -253,6 +253,18 @@ def _vpn_checks(locs: dict, links: dict, tunnels: dict, devices: list) -> list:
     return out
 
 
+def link_states(view: dict, tunnels: dict, devices: list) -> dict:
+    """link id -> "up", "down" or "unknown". Only a VPN whose gateway's tunnels
+    were read has a state: nothing here measures an MPLS or WAN line."""
+    out = {k: "up" if v["kind"] == "vpn" else "unknown" for k, v in view["links"].items()}
+    for f in _vpn_checks(view["locations"], view["links"], tunnels, devices):
+        if f["code"] == "vpn_link_down":
+            lid = f["subject"]["link"]
+            if out[lid] != "down":
+                out[lid] = "down" if f["severity"] == "error" else "unknown"
+    return out
+
+
 def run(view: dict, observed: dict) -> list:
     from services import purdue_model
     locs, links = view["locations"], view["links"]
