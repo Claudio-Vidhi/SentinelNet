@@ -10,14 +10,6 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
-### Fixed
-
-- A backup of a single device now says how it ended: done with the configuration
-  unchanged, done with a new version archived, or refused. Before, a success
-  showed nothing.
-- Config Drift no longer archives a new version of a Cisco AireOS WLC each time
-  the controller hears a different rogue client.
-
 ## [0.76.4] - 2026-12-24
 
 ### Fixed
@@ -28,6 +20,11 @@ happened — `git log --grep="chore(release)"` is the record for those.
   position now stay where they are. Same for the Blueprint and Routing maps.
 - Events queued just before a stop could stay unwritten, if the stop came before
   the database writer had started.
+- A backup of a single device now says how it ended: done with the configuration
+  unchanged, done with a new version archived, or refused. Before, a success
+  showed nothing. A triage of several devices ends with the counts.
+- Config Drift no longer archives a new version of a Cisco AireOS WLC each time
+  the controller hears a different rogue client.
 
 ### Security
 

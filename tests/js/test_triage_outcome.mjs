@@ -43,4 +43,31 @@ assert.deepEqual([r.toasts, r.alerts], [[], ['alertTriageFailedtimeout']]);
 r = await run({ ok: false, status: 500 });
 assert.deepEqual([r.toasts, r.apiErrors], [[], 1]);
 
+// The end of a group triage gives the counts.
+const pStart = src.indexOf('    async function pollTriageStatus(');
+const pBody = src.slice(pStart, src.indexOf('\n    }\n', pStart) + 6);
+async function finish(results) {
+    const toasts = [];
+    const deps = {
+        apiFetch: async () => ({ ok: true, json: async () => ({ status: 'complete', results }) }),
+        document: { getElementById: () => ({ style: {} }) },
+        refreshInventory: () => {}, orgLabel: t => t,
+        tr: (k, p) => `${k}:${p.ips || [p.ok, p.changed, p.failed]}`,
+        showToast: (m, kind) => toasts.push([m, kind]),
+    };
+    await new Function(...Object.keys(deps),
+        `let isTriagePolling = true, wasTriageRunning = true; ${pBody}; return pollTriageStatus();`)(...Object.values(deps));
+    return toasts;
+}
+const done = (ip, result) => ({ ip, tenant: 't1', result });
+assert.deepEqual(await finish([
+    done('192.0.2.1', { status: 'success', config_changed: true }),
+    done('192.0.2.2', { status: 'success', config_changed: false }),
+]), [['triageDone:2,1,0', '']]);
+assert.deepEqual(await finish([
+    done('192.0.2.1', { status: 'success', config_changed: false }),
+    done('192.0.2.2', { status: 'error', message: 'timeout' }),
+    done('192.0.2.3', { status: 'error', code: 'host_key_new' }),
+]), [['triageDone:1,0,2', 'warning'], ['triageIdentityBlocked:t1 192.0.2.3', 'error']]);
+
 console.log('triage_outcome: ok');

@@ -1206,7 +1206,12 @@
                 if (wasTriageRunning) {
                     wasTriageRunning = false;
                     refreshInventory();
-                    const blocked = (statusData.results || []).filter(r => r.result && r.result.code).map(r => `${orgLabel(r.tenant)} ${r.ip}`);
+                    const results = statusData.results || [];
+                    const succeeded = results.filter(r => r.result && r.result.status === 'success');
+                    const failed = results.length - succeeded.length;
+                    showToast(tr('triageDone', { ok: succeeded.length, failed,
+                        changed: succeeded.filter(r => r.result.config_changed).length }), failed ? 'warning' : '');
+                    const blocked = results.filter(r => r.result && r.result.code).map(r => `${orgLabel(r.tenant)} ${r.ip}`);
                     if (blocked.length) showToast(tr('triageIdentityBlocked', { ips: blocked.join(', ') }), 'error');
                 }
             }
