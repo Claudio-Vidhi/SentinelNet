@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.5] - 2026-12-24
+
 ### Removed
 
 - The three buttons inside the firewall audit report (Scarica PDF, Stampa,
