@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.6] - 2026-12-24
+
 ### Fixed
 
 - The 2D map did not take the whole width while the locations panel was closed:
