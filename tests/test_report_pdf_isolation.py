@@ -172,6 +172,16 @@ class TestReportClientScripts(unittest.TestCase):
         self.assertNotIn("<base href", src)
         self.assertIn("/static/js/report-paginate.js", src)
 
+    def test_a_report_without_compliance_data_offers_no_word_export(self):
+        # The audit checklist report opens in the same window: its Word export
+        # failed, or carried the last compliance report under its name.
+        src = self._read("static/js/netsec-audit.js")
+        modal = src[src.index("function openAuditReportModal"):src.index("function closeAuditReportModal")]
+        self.assertIn("docBtn.hidden = !payload", modal)
+        word = src[src.index("async function downloadModalDocx"):src.index("window.downloadModalDocx")]
+        self.assertIn("JSON.stringify(_currentAuditPayload)", word)
+        self.assertNotIn("_auditRules", word)
+
     def test_pdf_send_path_strips_scripts_and_base(self):
         src = self._read("static/js/netsec-audit.js")
         body = src[src.index("async function downloadModalPdf"):]

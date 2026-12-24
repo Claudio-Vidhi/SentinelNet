@@ -10,6 +10,18 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Removed
+
+- The three buttons inside the firewall audit report (Scarica PDF, Stampa,
+  Scarica HTML): the browser blocked them and they did nothing. The preview
+  window keeps its own, which work.
+- html2pdf.js, used only by the first of them.
+
+### Fixed
+
+- The preview of the firewall audit report no longer offers the Word export: it
+  failed, or exported the last compliance report instead.
+
 ## [0.76.4] - 2026-12-24
 
 ### Fixed

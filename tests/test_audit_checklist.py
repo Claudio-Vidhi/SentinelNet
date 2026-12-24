@@ -141,6 +141,11 @@ class TestAuditChecklist(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers["content-type"], "text/html; charset=utf-8")
         self.assertIn("Relazione Audit Manutenzione Firewall", res.text)
+        # The CSP blocks inline handlers and scripts: a button inside the
+        # report would be dead. The preview window has the working ones.
+        for dead in ("<script", "onclick=", "<button"):
+            self.assertNotIn(dead, res.text)
+
     def test_04_template_item_crud(self):
         """Aggiunta, modifica ed eliminazione di una domanda del template."""
         tpl_id = audit_checklist.seed_default_template()

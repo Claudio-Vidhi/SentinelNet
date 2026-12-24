@@ -12,10 +12,9 @@
 
 // --- Vendored libraries (static/vendor), loaded via <script src>. ---
 // `var` and not `const`: they are UMD and register themselves on window, so
-// code reaches them both as `html2pdf` and as `window.html2pdf`.
+// code reaches them both as `vis` and as `window.vis`.
 declare var vis: any;
 declare var Chart: any;
-declare var html2pdf: any;
 declare var Terminal: any;
 declare var FitAddon: any;
 
@@ -66,7 +65,6 @@ declare var clearUploadedConfig: any;
 declare var closeAuditReportModal: any;
 declare var deleteAuditRun: any;
 declare var downloadModalDocx: any;
-declare var ensureHtml2Pdf: any;
 declare var exportAuditReport: any;
 declare var loadAuditHistory: any;
 declare var loadNetSecAuditTab: any;

@@ -1939,7 +1939,7 @@ const LAZY_TAB_SCRIPTS = {
     // has to load together with the tab that contains it. The FortiGate module
     // renders the advisor section of a FortiOS backup scan, and observability.js
     // owns the Firewall Hygiene sub-tab moved here.
-    'tab-netsec-audit': ['/static/vendor/html2pdf/html2pdf.bundle.min.js', '/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js', '/static/js/observability.js'],
+    'tab-netsec-audit': ['/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js', '/static/js/observability.js'],
     'tab-policy-test': ['/static/js/policy-test.js'],
     'tab-ip-investigation': ['/static/js/ip-investigation.js'],
     'tab-fw-live': ['/static/js/fortigate-management.js'],
@@ -2055,7 +2055,7 @@ window.addEventListener('popstate', () => {
 async function switchTab(tabId, clickedBtn, opts = {}) {
     // Swap the visible panel FIRST, then await the module. Awaiting up here
     // meant a cold tab looked frozen for the whole download of its script
-    // (vis-network, the html2pdf bundle): no active class, no panel change.
+    // (vis-network): no active class, no panel change.
     // Only the data-loading dispatch below actually needs the module.
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
