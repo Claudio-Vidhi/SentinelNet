@@ -116,6 +116,15 @@ class TestDb(unittest.TestCase):
         conn.close()
         self.assertEqual(n, 50)
 
+    def test_stop_before_the_writer_thread_runs_still_drains(self):
+        # stop_writer() can win the race against a thread that has not run
+        # yet: the queued row stayed there and landed in the next database.
+        db.migrate()
+        _enqueue_syslog()
+        db._stop_event.set()
+        db._writer_supervisor()
+        self.assertTrue(db._write_queue.empty())
+
     def test_async_read(self):
         db.start_writer()
         _enqueue_syslog()
