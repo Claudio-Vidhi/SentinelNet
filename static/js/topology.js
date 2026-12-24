@@ -1176,7 +1176,9 @@
     // Nessuna Sede scelta: la mappa resta vuota. Disegnare d'ufficio TUTTE le
     // sedi mescolava reti di tenant diversi appena si apriva la tab, oltre a
     // interrogare il backend per dati che nessuno aveva chiesto.
-    function showMapPlaceholder() {
+    // Also the wait for another tenant's map, and its failure.
+    function showMapPlaceholder(txt = tr('topoChooseATenantTo2')) {
+        lastMapGroup = null;
         if (networkInstance) { networkInstance.destroy(); networkInstance = null; }
         cachedTopologyNodes = [];
         cachedTopologyLinks = [];
@@ -1184,7 +1186,6 @@
         const container = document.getElementById("networkGraphContainer");
         if (!container) return;
         container.style.background = '';
-        const txt = tr('topoChooseATenantTo2');
         ['mapShell', 'mapToolbar'].forEach(id => document.getElementById(id).classList.remove('is-overview'));
         ['mapCrumbs', 'mapSummary'].forEach(id => { document.getElementById(id).innerHTML = ''; });
         ['mapNav', 'mapSide'].forEach(id => { document.getElementById(id).hidden = true; });
@@ -1209,6 +1210,7 @@
         const groupSelect = document.getElementById('interactiveGroupSelect');
         const selectedGroup = groupSelect ? groupSelect.value : '';
         if (!selectedGroup) { showMapPlaceholder(); return; }
+        if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('epiLoading'));
         await (mapLayoutSync = mapLayoutSync || syncMapLayout());
         const fromCache = !!(opts && opts.fromCache) && lastMapPayload
                           && lastMapGroup === selectedGroup;
@@ -1234,7 +1236,10 @@
         let data = lastMapPayload;
         if (!fromCache) {
             const [res] = await Promise.all([apiFetch("/api/network-map?group=" + encodeURIComponent(selectedGroup)), mapPagesFetch(selectedGroup)]);
-            if (!res || !res.ok) return;
+            if (!res || !res.ok) {
+                if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('mpMapError'));
+                return;
+            }
             data = await res.json();
             lastMapPayload = data;
             lastMapGroup = selectedGroup;

@@ -120,6 +120,23 @@ class TestLayeredMapView(unittest.TestCase):
         # Il ridimensionamento manuale resta.
         self.assertIn("resize: vertical", block)
 
+    def test_map_takes_the_wide_column_with_the_navigator_hidden(self):
+        # Placed automatically, the map fell into the navigator's `auto` column
+        # and shrank to its content: 285px of 1589 before a tenant was chosen.
+        css = open(os.path.join(_REPO_ROOT, "static", "css", "dashboard.css"),
+                   encoding="utf-8").read()
+        self.assertTrue("\n.map-main { grid-column: 2;" in css)
+        # One column on a narrow window: a second one would come back otherwise.
+        self.assertTrue("\n  .map-main { grid-column: auto; }" in css)
+
+    def test_another_tenant_never_leaves_the_old_drawing_or_message(self):
+        load = self.src[self.src.index("async function loadInteractiveMap("):]
+        load = load[:load.index("data = await res.json()")]
+        waiting = "if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('epiLoading'));"
+        self.assertTrue(waiting in load, "no loading message")
+        self.assertLess(load.index(waiting), load.index("apiFetch("))
+        self.assertTrue("showMapPlaceholder(tr('mpMapError'))" in load, "a failed load says nothing")
+
     def test_kpi_values_do_not_break_mid_word(self):
         # break-all spezzava "AIR-AP2802I-E-K9" e "1 min ago" a meta' parola.
         css = open(os.path.join(_REPO_ROOT, "static", "css", "dashboard.css"),

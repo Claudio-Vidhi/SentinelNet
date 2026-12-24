@@ -10,6 +10,15 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- The 2D map did not take the whole width while the locations panel was closed:
+  a strip before a tenant was chosen, with the legend over the zoom bar, and an
+  empty band on the right with a tenant open.
+- After choosing a tenant, the map kept asking to choose one, or kept showing
+  the previous tenant's drawing, until the new one arrived. It now says it is
+  loading, and says so if the map cannot be loaded.
+
 ## [0.76.5] - 2026-12-24
 
 ### Removed

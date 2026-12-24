@@ -3966,7 +3966,7 @@ span.map-nav-twist { cursor: default; }
 .map-nav-down, .map-sum-down { color: var(--lamp-fault-ink); }
 :is(.map-nav-twist, .map-nav-name):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-.map-main { display: flex; flex-direction: column; min-width: 0; }
+.map-main { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
 .map-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; min-height: 30px; padding: 7px 16px; font-size: 13px; color: var(--text-muted); border-bottom: var(--seam) solid var(--border); }
 .map-summary:empty { display: none; }
 .map-summary:focus { outline: none; }
@@ -4026,6 +4026,7 @@ span.map-nav-twist { cursor: default; }
 .map-copy-list b { display: block; color: var(--text); }
 @media (max-width: 1000px) {
   .map-shell { grid-template-columns: minmax(0, 1fr); }
+  .map-main { grid-column: auto; }
   .map-nav, .map-side { width: auto; border: 0; border-bottom: var(--seam) solid var(--border); }
   .map-nav-tree { flex: none; max-height: 46vh; min-height: 0; }
   .map-side { order: -1; min-height: 0; max-height: 60vh; }
