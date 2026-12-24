@@ -12,6 +12,9 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Fixed
 
+- A backup of a single device now says how it ended: done with the configuration
+  unchanged, done with a new version archived, or refused. Before, a success
+  showed nothing.
 - Config Drift no longer archives a new version of a Cisco AireOS WLC each time
   the controller hears a different rogue client.
 

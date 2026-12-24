@@ -2195,11 +2195,16 @@
                     if (data.version) globalVersions[key].version = data.version;
                     const dev = findDevice(ip, tenant);
                     if (dev && data.hostname) dev.Hostname = data.hostname;
+                    const outcome = data.config_changed === true ? 'triageOkChanged'
+                        : data.config_changed === false ? 'triageOkUnchanged' : 'triageOk';
+                    showToast(tr(outcome, { name: data.hostname || ip }));
                 } else {
                     setDeviceStatus(key, data.inventory_status || "offline");
                     if (data.code) refused = data;
                     failure = data.message || tr('devUnknownError');
                 }
+            } else {
+                await toastApiError(res);
             }
         } catch (e) {
             setDeviceStatus(key, "offline");

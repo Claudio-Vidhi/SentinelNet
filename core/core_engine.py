@@ -260,9 +260,10 @@ def _fortigate_backup_and_triage(device, accept_serial=""):
     file_path = save_backup(device, sys_name, config_out)
     # The single point every collected config flows through: no second
     # scheduler and no separate collection path for drift.
+    config_changed = None  # None = history not written, so not known
     try:
         from services.config_drift import history
-        history.record_version(device, config_out)
+        config_changed = history.record_version(device, config_out)
     except Exception as e:
         # History is an observer. A failure here must never fail a backup
         # that succeeded.
@@ -271,7 +272,7 @@ def _fortigate_backup_and_triage(device, accept_serial=""):
               f"(Firmware: '{version}', fonte config: {cfg['source']}).")
     return {"status": "success", "version": version, "hostname": sys_name,
             "file": file_path, "source": cfg["source"],
-            "model": fg_model, "serial": fg_serial}
+            "model": fg_model, "serial": fg_serial, "config_changed": config_changed}
 
 # Quanto si aspetta la configurazione completa. Non e' un comando come gli
 # altri: e' l'intero file, su apparati che lo producono lentamente (AireOS lo
@@ -653,9 +654,10 @@ def _run_backup_and_triage(device, accept_serial=""):
             file_path = save_backup(device, sys_name, config_out)
             # The single point every collected config flows through: no second
             # scheduler and no separate collection path for drift.
+            config_changed = None  # None = history not written, so not known
             try:
                 from services.config_drift import history
-                history.record_version(device, config_out)
+                config_changed = history.record_version(device, config_out)
             except Exception as e:
                 # History is an observer. A failure here must never fail a backup
                 # that succeeded.
@@ -677,7 +679,7 @@ def _run_backup_and_triage(device, accept_serial=""):
 
             log_audit(f"Triage e backup completati con successo per dispositivo '{ip}' (Firmware: '{version}').")
             return {"status": "success", "version": version, "hostname": sys_name, "file": file_path,
-                    "model": model, "serial": serial}
+                    "model": model, "serial": serial, "config_changed": config_changed}
 
     except net_ssh.DeviceHostKeyError as e:
         return _host_key_refusal(device, e)
