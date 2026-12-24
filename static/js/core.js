@@ -232,6 +232,21 @@ if (document.readyState === 'loading') {
     initUiVariant();
 }
 
+// vis.js scales a drawing with its container: opening a side panel or resizing
+// the window changed the zoom, and not back to the same value. Same size
+// before and after = scale and centre stay as they are.
+function visKeepZoom(net) {
+    const setCamera = net.canvas._setCameraState;
+    net.canvas._setCameraState = function () {
+        const cam = this.cameraState;
+        if (cam.previousWidth > 0 && cam.previousHeight > 0) {
+            cam.previousWidth = this.frame.canvas.width / this.pixelRatio;
+            cam.previousHeight = this.frame.canvas.height / this.pixelRatio;
+        }
+        setCamera.call(this);
+    };
+}
+
 // Canvas e librerie esterne (vis.js, xterm.js) vogliono un colore vero: una
 // stringa 'var(--x)' non la sanno risolvere. Qui il token viene letto dallo
 // stile calcolato, così anche la mappa e il terminale seguono la resa attiva.

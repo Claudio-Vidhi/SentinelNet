@@ -427,6 +427,7 @@
         const idx = arr.indexOf(key);
         if (idx === -1) arr.push(key); else arr.splice(idx, 1);
         saveLayeredExpanded();
+        if (getMapView() === 'minimal') schemaRetidy = 'group';
         redrawInteractiveMap();
     }
     // Free move: cards go anywhere and stay there, per site:
@@ -1824,6 +1825,7 @@
             node.y = Number(y);
             net.body.emitter.emit('_requestRedraw');
         };
+        visKeepZoom(net);
         // Overlay disegnato in coordinate rete (ctx già trasformato da vis.js):
         // usato dalla vista minimalista per i fasci Port-Channel/vPC in stile Visio.
         if (typeof afterDraw === 'function') {
@@ -1939,7 +1941,6 @@
                 return;
             }
             if (id.startsWith(GROUP_PREFIX)) {
-                schemaRetidy = getMapView() === 'minimal';
                 toggleLayeredGroup(layeredGroup, id);
                 return;
             }
@@ -1951,7 +1952,6 @@
             if (!p.nodes || !p.nodes.length) return;
             const key = layeredGroupOfChild[p.nodes[0]];
             if (!key) return;
-            schemaRetidy = getMapView() === 'minimal';
             toggleLayeredGroup(layeredGroup, key);
         });
         networkInstance.on('deselectNode', () => {
@@ -1987,10 +1987,14 @@
         // The ladder is laid out from the plan on every render, never from saved positions.
         if (isMinimal && (!allKnown || schemaRetidy || schemaLadderActive())) {
             const full = schemaRetidy || !!schemaLadderActive();
+            // A new layout was asked for: the old view says nothing about it.
+            const keep = schemaRetidy === true ? null : keepView;
             schemaRetidy = false;
             networkInstance.once('afterDrawing', () => {
                 const known = nodes.filter(nd => prevPos && prevPos[nd.id]).map(nd => nd.id);
-                if (known.length && !full) placeNewSchemaNodes(known); else packSchemaRows();
+                if (!known.length || full) { packSchemaRows(keep); return; }
+                placeNewSchemaNodes(known);
+                if (keep) networkInstance.moveTo({ ...keep, animation: false });
             });
         } else if (isMinimal) {
             // A saved layout whose boxes overlap (saved by an older build under
@@ -1998,9 +2002,9 @@
             // A few boxes grown into a neighbour (wider port labels, a taller
             // AP column) are only pushed apart: a full tidy drops every manual move.
             networkInstance.once('afterDrawing', () => {
-                fitMap(1);
+                if (keepView) networkInstance.moveTo({ ...keepView, animation: false }); else fitMap(1);
                 const over = schemaBoxesOverlap();
-                if (over.length > networkInstance.body.nodeIndices.length / 2) packSchemaRows();
+                if (over.length > networkInstance.body.nodeIndices.length / 2) packSchemaRows(keepView);
                 else if (over.length) { resolveNodeOverlaps(over); saveSchemaPositions(); }
             });
         }
@@ -3937,7 +3941,8 @@
         networkInstance.redraw();
     }
     const SCHEMA_WRAP_MIN = 8;   // rows longer than this wrap when "Wrap rows" is on
-    function packSchemaRows() {
+    // view: the zoom and position to keep; without it the new layout is fitted.
+    function packSchemaRows(view = null) {
         if (!networkInstance) return;
         const wrap = schemaWraps();
         const ds = networkInstance.body.data.nodes;
@@ -4071,7 +4076,8 @@
                                                           : ladderPositions(lad, box, base));
         Object.entries(pos).forEach(([id, p]) => networkInstance.moveNode(id, p.x, p.y));
         saveSchemaPositions();
-        setTimeout(() => networkInstance && fitMap(1), 50);
+        if (view) networkInstance.moveTo({ ...view, animation: false });
+        else setTimeout(() => networkInstance && fitMap(1), 50);
     }
 
     // Draws the ladder's own cables (see drawMinimalOverlay) and returns the
@@ -6413,6 +6419,8 @@
     }
     // Set before a redraw whose new boxes need the full tidy (AP mode, a group
     // opened or closed): placed at the end of their row they land far away.
+    // 'group' keeps the zoom, true fits the new layout.
+    /** @type {boolean|'group'} */
     let schemaRetidy = false;
     // Preferences: storage can throw (private window, blocked site data).
     function schemaPref(key, fallback) {

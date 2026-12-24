@@ -171,6 +171,43 @@ class TestLayeredMapView(unittest.TestCase):
         self.assertEqual('[{"a":{"x":3,"y":4,"shape":{"boundingBox":{"left":2,"right":4,"top":3,"bottom":5}}}},'
                          '["_requestRedraw"]]', out.strip())
 
+    @unittest.skipUnless(shutil.which("node"), "node non disponibile")
+    def test_container_resize_keeps_the_zoom(self):
+        # vis.js scales the drawing with its container: opening the filter
+        # panel zoomed the map out. Real vendor method, wrapped by ours.
+        with open(os.path.join(_REPO_ROOT, "static", "vendor", "vis", "vis-network.min.js"),
+                  encoding="utf-8") as f:
+            vendor = f.read()
+        start = vendor.index("_setCameraState(){")
+        method = vendor[start:vendor.index("}_prepareValue(", start) + 1]
+        js = {}
+        for name in ("core", "topology", "blueprint", "config-analyzer"):
+            with open(os.path.join(_REPO_ROOT, "static", "js", name + ".js"), encoding="utf-8") as f:
+                js[name] = f.read()
+            if name != "core":   # every vis.js drawing goes through it
+                self.assertEqual(js[name].count("new vis.Network("), js[name].count("visKeepZoom("), name)
+        start = js["core"].index("function visKeepZoom(net) {")
+        wrap = js["core"][start:js["core"].index("\n}", start) + 2]
+        script = ("class C {" + method + "DOMtoCanvas(p) { const v = this.body.view;"
+                  " return { x: (p.x - v.translation.x) / v.scale, y: (p.y - v.translation.y) / v.scale }; } }"
+                  "const c = new C(); c.pixelRatio = 1;"
+                  "c.body = { view: { scale: 1.3, translation: { x: 0, y: 0 } } };"
+                  "c.frame = { canvas: { width: 550, height: 400, clientWidth: 550, clientHeight: 400 } };"
+                  "c.cameraState = { previousWidth: 870, previousHeight: 560, scale: 1.3, position: { x: 120, y: 80 } };"
+                  "const net = { canvas: c };" + wrap + "visKeepZoom(net);"
+                  "net.canvas._setCameraState(); const m = c.DOMtoCanvas({ x: 275, y: 200 });"
+                  "console.log(JSON.stringify([c.body.view.scale, Math.round(m.x), Math.round(m.y)]));")
+        proc = subprocess.run([shutil.which("node"), "-e", script], capture_output=True, text=True)
+        self.assertEqual("[1.3,120,80]", proc.stdout.strip(), proc.stderr)
+
+    def test_schema_redraw_keeps_the_view(self):
+        # Hierarchy and Purdue kept zoom and position on a redraw, Schema
+        # fitted the whole site again at every filter or refresh.
+        body = self.src[self.src.index("if (isMinimal && (!allKnown"):self.src.index("if (isMinimal && schemaPlaceColumns)")]
+        self.assertIn("const keep = schemaRetidy === true ? null : keepView;", body)
+        self.assertIn("packSchemaRows(keep)", body)
+        self.assertIn("if (keepView) networkInstance.moveTo({ ...keepView, animation: false }); else fitMap(1);", body)
+
     def test_device_table_is_written_once(self):
         # innerHTML += per row re-parses the whole table at every device.
         with open(os.path.join(_REPO_ROOT, "static", "js", "devices.js"),

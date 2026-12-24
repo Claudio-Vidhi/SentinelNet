@@ -109,3 +109,10 @@ from services import nvd  # noqa: E402
 def _empty_nvd_cache():
     """The NVD answer cache is module state: a test must not see another's response."""
     nvd._cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_device_ip_cache():
+    """Same for the IP -> device cache: filled from one test's patched inventory,
+    it told the next one that its IP belongs to two tenants."""
+    inventory_manager.invalidate_device_ip_cache()

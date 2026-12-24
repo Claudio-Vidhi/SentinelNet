@@ -648,6 +648,7 @@
             interaction: { dragView: true, zoomView: true },
             edges: { font: { color: nodeInk, size: 12, strokeWidth: 0, background: cssVar('--surface-2', '#181e23') } }
         });
+        visKeepZoom(network);
         let frozen = false;
         const freeze = () => { if (!frozen) { frozen = true; network.setOptions({ physics: false }); } };
         network.once('stabilizationIterationsDone', freeze);

@@ -324,6 +324,7 @@
             edges: { smooth: { enabled: true, type: 'continuous', roundness: 0.4 } },
             interaction: { hover: true, tooltipDelay: 150 },
         });
+        visKeepZoom(bpNetwork);
         // Freeze once laid out: cards stay where the admin drags them.
         bpNetwork.once('stabilizationIterationsDone', () => {
             bpNetwork.setOptions({ physics: false });

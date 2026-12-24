@@ -10,6 +10,13 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- The topology map changed zoom by itself. Opening a side panel or resizing the
+  window scaled the drawing, in every view; a filter or a refresh in Schema
+  fitted the whole site again, and so did opening or closing a group. Zoom and
+  position now stay where they are. Same for the Blueprint and Routing maps.
+
 ## [0.76.3] - 2026-12-22
 
 ### Fixed
