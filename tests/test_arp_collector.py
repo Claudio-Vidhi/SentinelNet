@@ -267,6 +267,9 @@ class DevicePositionsTest(unittest.TestCase):
         # Il numero non deve DIPENDERE dagli IP chiesti: quanto sia in
         # assoluto (init_db piu' le due letture) e' un dettaglio, che cresca
         # con la flotta no.
+        # The first call also fills the network map cache, whatever the IPs: run
+        # alone, this test counted that connection too.
+        count_for(["10.0.10.10"])
         one = count_for(["10.0.10.10"])
         many = count_for([f"10.0.10.{i}" for i in range(2, 60)] + ["10.0.10.10"])
         self.assertEqual(one, many, f"{one} connessioni con 1 IP, {many} con 59")
