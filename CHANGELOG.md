@@ -10,6 +10,11 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- Config Drift no longer archives a new version of a Cisco AireOS WLC each time
+  the controller hears a different rogue client.
+
 ## [0.76.4] - 2026-12-24
 
 ### Fixed

@@ -33,6 +33,14 @@ _IOS = (
     re.compile(r"^\s*!\s*Time:\s.*$", re.IGNORECASE),
 )
 
+# AireOS writes the rogue clients it hears on the air into its own config, one
+# line per MAC. Only those two automatic states: "rogue client contain <mac>"
+# and the rogue rules and settings are decisions someone took.
+_AIREOS = _IOS + (
+    re.compile(r"^\s*rogue client (?:alert|unknown)\s+(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\s*$",
+               re.IGNORECASE),
+)
+
 _FORTIOS = (
     re.compile(r"^\s*#config-version=.*$", re.IGNORECASE),
     re.compile(r"^\s*#conf_file_ver=.*$", re.IGNORECASE),
@@ -56,7 +64,7 @@ _BY_VENDOR = {
     "cisco_ie": _IOS,
     "cisco_9800": _IOS,
     "cisco_cbs": _IOS,
-    "cisco_wlc": _IOS,
+    "cisco_wlc": _AIREOS,
     "fortinet": _FORTIOS,
     "siemens_scalance": _INDUSTRIAL_COMMON,
     "hirschmann": _INDUSTRIAL_COMMON,
