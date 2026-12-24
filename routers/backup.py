@@ -392,7 +392,7 @@ async def proxy_enisa_search(request: Request, current_user = Depends(get_curren
         # piattaforme usciva dalle tre schede mostrate. Una euristica non deve
         # mai seppellire il ritrovamento piu' grave; il modello scioglie i
         # pari merito e l'etichetta "altro modello" lascia giudicare a chi legge.
-        _scope_rank = {"model": 2, "generic": 1, "other": 0}
+        _scope_rank: dict[str | None, int] = {"model": 2, "generic": 1, "other": 0}
         items.sort(key=lambda x: (bool(x.get("exploited")),
                                   x.get("score") or 0,
                                   _scope_rank.get(x.get("modelScope"), 1),

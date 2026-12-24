@@ -10,12 +10,28 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.4] - 2026-12-24
+
 ### Fixed
 
 - The topology map changed zoom by itself. Opening a side panel or resizing the
   window scaled the drawing, in every view; a filter or a refresh in Schema
   fitted the whole site again, and so did opening or closing a group. Zoom and
   position now stay where they are. Same for the Blueprint and Routing maps.
+- Events queued just before a stop could stay unwritten, if the stop came before
+  the database writer had started.
+
+### Security
+
+- Dependencies updated, among them the ones with recent advisories: FastAPI
+  0.168.4 with Starlette 1.11.2, websockets 17.4, pysnmp 7.1.38 and pydantic
+  2.14.4. Also cryptography 51, bcrypt 5.1, uvicorn 0.58 and paramiko 5.1,
+  which offers a post-quantum key exchange to devices that support it.
+- html2pdf.js 0.14.0, with jsPDF 4 in place of 2.3.1.
+
+### Changed
+
+- The minimum Python version is 3.11.5.
 
 ## [0.76.3] - 2026-12-22
 

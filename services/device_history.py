@@ -139,7 +139,7 @@ def backfill_from_audit(lines: list, inventory: list, live: list) -> list:
     plus one 'baseline' entry for every device in ``inventory`` that neither
     the log nor the live events ever saw arrive."""
     before = min((e["ts"] for e in live), default=time.time())
-    out = []
+    out: list[dict] = []
     known = {}    # (tenant, ip) -> snapshot, as far as the log tells
     tenant_of = {}  # ip -> last tenant seen, for lines that do not name one
     current = {(r.get("Group") or "", r.get("IP")): r for r in inventory}

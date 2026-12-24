@@ -168,7 +168,7 @@ Detailed map with responsibilities: [docs/architecture.md](docs/architecture.md)
 
 ## Requirements and installation
 
-Python **3.11+** (`requires-python` in `pyproject.toml` is authoritative). The
+Python **3.11.5+** (`requires-python` in `pyproject.toml` is authoritative). The
 Docker image ships 3.11; development happens on 3.14.
 
 **Operating systems.** The central server runs on Linux, Windows or Docker.

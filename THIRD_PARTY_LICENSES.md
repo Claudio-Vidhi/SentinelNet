@@ -16,6 +16,15 @@ SentinelNet includes or depends on open source software components. This documen
 - **License**: MIT
 - **Copyright**: (c) 2017-2024 Microsoft Corporation
 
+### html2pdf.js 0.14.0
+- **Source**: https://github.com/eKoopmans/html2pdf.js
+- **License**: MIT
+- **Copyright**: (c) 2017-2026 Erik Koopmans
+- **Bundles**: jsPDF 4 (MIT), html2canvas 1.4.1 (MIT), canvg (MIT),
+  core-js (MIT), DOMPurify 3.3.1 (Apache-2.0 or MPL-2.0, used here under
+  Apache-2.0). Their notices are in
+  `static/vendor/html2pdf/html2pdf.bundle.min.js.LICENSE.txt`.
+
 ### FontAwesome Free
 - **Source**: https://fontawesome.com
 - **License**:

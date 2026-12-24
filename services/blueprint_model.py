@@ -166,7 +166,7 @@ def apply_ops(org: str, locations: dict, links: dict, ops: list, probes=None):
                 _set_link_fields(lnks, k, {"note": op.get("note"), "check_ip": op.get("check_ip")})
             elif kind in ("remove_link", "update_link"):
                 k = op.get("id")
-                if k not in lnks or lnks[k]["org"] != org:
+                if k is None or k not in lnks or lnks[k]["org"] != org:
                     raise ValueError(f"collegamento '{k}' inesistente")
                 if kind == "remove_link":
                     del lnks[k]
