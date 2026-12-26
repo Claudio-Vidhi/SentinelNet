@@ -202,7 +202,7 @@
                        : caView === 'routing' ? caRenderRouting(dev, L, en, idx)
                        : caView === 'acl' ? caRenderAcls(dev, L, en)
                        : caRenderIfaces(dev, L, en);
-            return `<details class="mac-switch" data-ca-idx="${idx}" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''} ontoggle="caOnToggle(this, ${idx})">
+            return `<details class="mac-switch" data-ca-idx="${idx}" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
                 <summary style="cursor:pointer; padding:12px 14px; display:flex; align-items:center; gap:10px; list-style:none;">
                     <i class="fa-solid fa-chevron-right mac-chev" style="font-size:11px;"></i>
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
@@ -433,6 +433,13 @@
 
     // Le mappe route (vis.js) si creano solo quando l'accordion del device viene
     // aperto e vengono distrutte alla chiusura, per evitare leak di canvas.
+    // 'toggle' does not bubble: listen in the capture phase. Never an inline
+    // ontoggle, which the page's CSP refuses to run.
+    document.addEventListener('toggle', e => {
+        const el = /** @type {HTMLDetailsElement} */ (e.target);
+        if (el.matches?.('#caResults details[data-ca-idx]')) caOnToggle(el, Number(el.dataset.caIdx));
+    }, true);
+
     function caOnToggle(detailsEl, idx) {
         if (caView !== 'routing') return;
         const dev = caList[idx];
@@ -743,7 +750,13 @@
         const v = dev.validation || {};
         const sections = [];
         let total = 0;
+        const defects = v.policy_findings || [];
+        if (defects.length) {
+            total += defects.length;
+            sections.push(caPolicyDefectsSection(defects, L));
+        }
         Object.keys(v).forEach(key => {
+            if (key === 'policy_findings') return;
             const lbl = caMvValLabels[key] ? caMvValLabels[key][tr('cfaEn')] : key;
             const val = v[key];
             if (Array.isArray(val) && val.length) {
@@ -771,7 +784,12 @@
         info: { color: 'var(--text-muted)', wash: 'var(--surface-2)', icon: 'fa-circle-info' },
     };
 
+    // Firewall policies belong to no ACL: drop the "ACL" prefix.
     function caDefectLine(f, L) {
+        return caDefectText(f, L).replace(/^ACL (firewall_policy)?: ./, m => m.slice(-1).toUpperCase());
+    }
+
+    function caDefectText(f, L) {
         const p = f.params || {};
         const acl = f.acl_name || p.acl || '';
         const rule = f.rule_id || p.rule_id || '';
@@ -824,7 +842,8 @@
             ? `<div style="padding:7px 10px; font-size:12px;">${escapeHtml(L.caUnresolvedRules.replace('{rules}', split.rules.join(', ')))}</div>
                <div style="padding:0 10px 4px; font-size:11px; color:var(--text-muted);">${escapeHtml(L.caUnresolvedLegend)}</div>`
             : '';
-        return `<h4 style="font-size:12px; margin:10px 0 4px; color:var(--danger);">${L.titleCaPolicyDefects}</h4><div>${rows}${unresolved}</div>`;
+        const worst = CA_DEFECT_LAMP[(sorted[0] || {}).severity] || CA_DEFECT_LAMP.info;
+        return `<h4 style="font-size:12px; margin:10px 0 4px; color:${worst.color};">${L.titleCaPolicyDefects}</h4><div>${rows}${unresolved}</div>`;
     }
 
     function caRenderValidation(dev, L, en) {

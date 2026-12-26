@@ -15,7 +15,7 @@ const app = new Function('els', `
     const document = { getElementById: id => (els[id] ||= els.make()), querySelectorAll: () => [], activeElement: null };
     const window = { addEventListener() {} }, location = { search: '', href: 'http://x/' }, innerWidth = 1400;
     const tr = (k, v) => v ? k + JSON.stringify(v) : k, orgLabel = o => o, escapeHtml = String;
-    const globalVersions = {}, scanKey = id => id, currentLang = 'en', isAdminRole = () => true, currentRole = 'admin';
+    const globalVersions = {}, scanKey = id => id, mapNodeStatus = n => n.status || 'unknown', currentLang = 'en', isAdminRole = () => true, currentRole = 'admin';
     const topoZoneOwn = () => null, layeredRoots = {}, networkInstance = null;
     ${src}
     return {

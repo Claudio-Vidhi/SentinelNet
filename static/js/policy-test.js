@@ -665,7 +665,7 @@
                             <span class="badge badge-warning">${escapeHtml(L.ptNotParsed)}</span>
                         </div>
                         ${ex.raw_text ? `<div style="font-family:var(--font-data); font-size:11px; background:var(--surface); padding:6px 8px; border:1px solid var(--border); margin-bottom:8px; word-break:break-all;">${escapeHtml(ex.raw_text)}</div>` : ''}
-                        <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(ex.near_miss_reason || L.ptCoverageUnknown)}</div>
+                        <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(ptNearMissText(ex.near_miss_reason) || L.ptCoverageUnknown)}</div>
                     </div>`;
                     return;
                 }
@@ -711,7 +711,7 @@
                             <code>${escapeHtml(nm.src_ip)}</code> &rarr; <code>${escapeHtml(nm.dst_ip)}${escapeHtml(nmDport)}</code> <span style="color:var(--text-muted);">(${escapeHtml(ptFlowProto(nm))})</span>
                         </div>` : ''}
 
-                        ${(!catchAll && ex.near_miss_reason) ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(ex.near_miss_reason)}</div>` : ''}
+                        ${(!catchAll && ex.near_miss_reason) ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(ptNearMissText(ex.near_miss_reason))}</div>` : ''}
                     </div>
 
                     <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
@@ -1270,6 +1270,25 @@
         11: 'time-exceeded', 13: 'timestamp-request', 14: 'timestamp-reply',
         17: 'mask-request', 18: 'mask-reply', 30: 'traceroute',
     };
+
+    // Sentences of services/policy_test/examples.py, in the page's language.
+    /** @type {[RegExp, string][]} */
+    const PT_NEAR_MISS = [
+        [/^Destination port (.+) outside allowed ports$/, 'ptNmPort'],
+        [/^Destination IP (.+) outside target network$/, 'ptNmDst'],
+        [/^Source IP (.+) outside allowed source network$/, 'ptNmSrc'],
+        [/^Protocol (.+) does not match allowed protocol \((.+)\)$/, 'ptNmProto'],
+        [/^ICMP message type (.+) instead of (.+)$/, 'ptNmIcmp'],
+        [/^Connection is not established .*$/, 'ptNmEst'],
+        [/^Rule matches all traffic .*$/, 'ptNmAll'],
+    ];
+    function ptNearMissText(text) {
+        for (const [re, key] of PT_NEAR_MISS) {
+            const m = re.exec(text || '');
+            if (m) return tr(key, { a: m[1] || '', b: m[2] || '' });
+        }
+        return text || '';
+    }
 
     function ptFlowProto(flow) {
         const proto = String(flow.proto || 'tcp').toUpperCase();

@@ -67,6 +67,7 @@ function homeStatusInfo(status) {
     // not measurable, never a confirmed down. Reusing led-discovered (the
     // existing "not confirmed" grey/dashed lamp) rather than the red fault lamp.
     if (status === 'unknown')     return { cls: 'idle', led: 'led-discovered', key: 'homeStUnknown' };
+    if (status === 'never')       return { cls: 'idle', led: 'led-discovered', key: 'devStNever' };
     if (status === 'manual')      return { cls: 'idle', led: 'led-discovered', key: 'devStManual' };
     return { cls: 'bad', led: 'led-danger', key: 'homeStOffline' };
 }
@@ -138,6 +139,8 @@ async function loadHome() {
         // Uploaded by hand, never probed: outside both counters, like a
         // bastion-probe device, but not listed as "via bastion".
         if (d.manual || scan.status === 'manual') { notMeasurable++; return; }
+        // Never scanned and reachable from here: not a fault, nothing was measured.
+        if (!scan.status && d.icmp_reachable !== false) { notMeasurable++; return; }
         // A bastion-probe device has no measurable reachability: the bastion tunnel
         // carries no ICMP. It is neither online nor something to act on, so it
         // stays out of both counters and out of the percentage's denominator.
@@ -223,7 +226,9 @@ function renderHomeVerdicts(devs) {
     const reachEvidences = [];
     devs.forEach(d => {
         const scan = scanOf(d) || {};
-        if (d.icmp_reachable === false || scan.status === 'unknown') {
+        // Same devices the counters above leave out: uploaded by hand, behind a
+        // bastion, or never scanned.
+        if (d.manual || !scan.status || ['manual', 'unknown'].includes(scan.status) || d.icmp_reachable === false) {
             return;
         }
         if (scan.status === 'online') {
@@ -246,9 +251,11 @@ function renderHomeVerdicts(devs) {
     const eReach = document.getElementById('evidenceReachability');
     const ebReach = document.getElementById('evidenceReachBody');
     if (vReach && bReach && sReach) {
-        vReach.className = 'panel verdict-card ' + (offline > 0 ? 'state-crit' : (authFailed > 0 ? 'state-warn' : 'state-ok'));
-        bReach.className = 'status-badge ' + (offline > 0 ? 'crit' : (authFailed > 0 ? 'warn' : 'ok'));
-        bReach.textContent = offline > 0 ? 'CRIT' : (authFailed > 0 ? 'WARN' : 'OK');
+        // Nothing measured is not "all fine".
+        const reach = !measurable ? 'na' : offline > 0 ? 'crit' : authFailed > 0 ? 'warn' : 'ok';
+        vReach.className = 'panel verdict-card state-' + reach;
+        bReach.className = 'status-badge ' + reach;
+        bReach.textContent = { ok: 'OK', warn: 'WARN', crit: 'CRIT', na: 'N/A' }[reach];
         if (offline > 0 || authFailed > 0) {
             sReach.textContent = tr('homeDeviceSUnreachableAuthentication', {offline: offline, authFailed: authFailed});
             if (eReach && ebReach) {
@@ -256,7 +263,7 @@ function renderHomeVerdicts(devs) {
                 ebReach.innerHTML = reachEvidences.map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
             }
         } else {
-            sReach.textContent = tr('homeAllMeasurableDevicesAre', {online: online});
+            sReach.textContent = measurable ? tr('homeAllMeasurableDevicesAre', {online: online}) : tr('homeNothingMeasurable');
             if (eReach) eReach.style.display = 'none';
         }
     }
@@ -397,7 +404,7 @@ function renderFleetOneline(devs) {
         if (!bays.has(tenant)) bays.set(tenant, { total: 0, down: 0, warn: 0, idle: 0, unknown: 0 });
         const b = bays.get(tenant);
         b.total++;
-        const st = (scanOf(d) || {}).status;
+        const st = d.manual ? 'manual' : (scanOf(d) || {}).status || (d.icmp_reachable === false ? 'unknown' : '');
         if (!st) b.idle++;                                   // mai interrogato
         // 'unknown': bastion-probe device, no ICMP through the bastion — not
         // measurable, NOT a confirmed down. Its own bucket, not merged into
@@ -429,8 +436,8 @@ function renderFleetOneline(devs) {
     // - 'up': tutti gli apparati operativi (eccitato)
     const state = b => (!b || !b.total || b.idle === b.total) ? 'idle'
                      : (b.down === b.total) ? 'down'
-                     : (b.unknown === b.total) ? 'unknown'
-                     : (b.down > 0 || b.warn > 0 || b.unknown > 0) ? 'warn'
+                     : (b.unknown > 0 && b.unknown + b.idle === b.total) ? 'unknown'
+                     : (b.down > 0 || b.warn > 0 || b.unknown > 0 || b.idle > 0) ? 'warn'
                      : 'up';
     let html = shown.map(([name, b]) => `
         <button type="button" class="oneline-bay" data-state="${state(b)}"
@@ -443,6 +450,8 @@ function renderFleetOneline(devs) {
             <span class="oneline-sub">${b.down ? escapeHtml(`${b.down} ${L.homeBayDown}`)
                  : b.unknown ? escapeHtml(`${b.unknown} ${L.homeBayUnknown}`)
                  : (b.idle === b.total) ? escapeHtml(L.homeBayUnscanned)
+                 : b.idle ? escapeHtml(`${b.idle} ${L.homeBayUnscanned}`)
+                 : b.warn ? escapeHtml(`${b.warn} ${L.homeBayWarn}`)
                  : escapeHtml(L.homeBayAllUp)}</span>
           </span>
         </button>`).join('');

@@ -12,11 +12,12 @@
   --border-strong: #38bdf8;
 
   --text: #f8fafc;
-  --text-muted: #94a3b8;
+  --text-muted: #a9b6c9;
   --text-soft: #cbd5e1;
 
   --cta: #0284c7;
   --cta-text: #ffffff;
+  --cta-fill: #0369a1;
   --cta-press: #0369a1;
 
   --primary: #38bdf8;
@@ -24,6 +25,10 @@
   --lamp-warn: #f59e0b;
   --lamp-fault: #f43f5e;
   --lamp-idle: #64748b;
+  --lamp-up-ink: #34d399;
+  --lamp-warn-ink: #fbbf24;
+  --lamp-fault-ink: #fb7185;
+  --lamp-idle-ink: #94a3b8;
 
   --lamp-up-wash: rgba(16, 185, 129, 0.16);
   --lamp-warn-wash: rgba(245, 158, 11, 0.16);

@@ -125,7 +125,7 @@ class TestWlcClientSearchAndQuality(unittest.TestCase):
     def test_client_table_has_a_quality_column(self):
         head = self.html[self.html.index("wlcClientTableBody") - 900:
                          self.html.index("wlcClientTableBody")]
-        self.assertIn("Qualita'", head)
+        self.assertIn("Qualità", head)
         self.assertIn("wlcQuality(", self.src)
 
     def test_ap_table_has_a_column_per_radio(self):

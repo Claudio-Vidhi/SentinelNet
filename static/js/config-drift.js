@@ -74,7 +74,12 @@
         renderDriftTenantStats();
         renderDriftDeviceList();
         renderDriftPane();
+        // Open on the device furthest from its baseline, if any is.
+        const worst = driftTenantDevices().sort((a, b) => driftDeviations(b) - driftDeviations(a))[0];
+        if (!driftSelectedIp && driftView !== 'baseline' && worst && driftDeviations(worst)) await onDriftDeviceSelected(worst.ip);
     }
+
+    const driftDeviations = d => (Array.isArray(d.deviations) ? d.deviations.length : 0);
 
     // Proper names of config grammars: identical in every language.
     const DRIFT_PROFILE_LABELS = {
@@ -151,6 +156,7 @@
         const filterEl = document.getElementById('driftDeviceFilter');
         const q = (filterEl ? filterEl.value : '').trim().toLowerCase();
         const devs = q ? all.filter(d => `${d.hostname || ''} ${d.ip}`.toLowerCase().includes(q)) : all;
+        devs.sort((a, b) => driftDeviations(b) - driftDeviations(a));   // both are fresh arrays
         if (count) count.textContent = driftTenant ? String(all.length) : '';
         if (!driftTenant) {
             list.innerHTML = `<div class="drift-list-empty">${escapeHtml(tr('driftChooseTenant'))}</div>`;

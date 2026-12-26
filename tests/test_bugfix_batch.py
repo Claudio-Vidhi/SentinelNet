@@ -152,7 +152,7 @@ class TestOnelineBayOpensFilteredInventory(unittest.TestCase):
         # includes not-measurable devices, alongside down/warn — see
         # tests/test_bastion_probe.py::FleetOnelineBayIsNotPaintedDownForUnmeasurable.)
         self.assertIn("(b.down === b.total) ? 'down'", self.src)
-        self.assertIn("(b.down > 0 || b.warn > 0 || b.unknown > 0) ? 'warn'", self.src)
+        self.assertIn("(b.down > 0 || b.warn > 0 || b.unknown > 0 || b.idle > 0) ? 'warn'", self.src)
 
 
 class TestSortKeepsDetailRowsWithTheirParent(unittest.TestCase):

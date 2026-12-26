@@ -144,6 +144,9 @@ def _iface_state(item: dict, min_flaps: int) -> str:
     """
     if item.get("suppressed"):
         return "maint" if item.get("to_ts") is not None else "by_design"
+    # Shut down by whoever configured the switch: expected, not an outage.
+    if str(item.get("admin_status") or "").strip().lower() in LINK_DOWN:
+        return "by_design"
     if (item.get("transitions") or 0) >= min_flaps:
         return "flapping"
     link = str(item.get("link") or "").strip().lower()

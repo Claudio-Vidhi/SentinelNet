@@ -12,7 +12,7 @@ colors:
   cta-press: "#2563eb"
   text: "#f1f5f9"
   text-muted: "#94a3b8"
-  text-soft: "#64748b"
+  text-soft: "#8796ab"
   lamp-energised: "#10b981"
   lamp-caution: "#f59e0b"
   lamp-fault: "#ef4444"

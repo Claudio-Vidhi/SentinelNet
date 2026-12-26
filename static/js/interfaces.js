@@ -117,6 +117,9 @@
         setVal('ifCardErrors', _ifaces.filter(r => (_errOf(r) || {}).status === 'erroring').length);
     };
 
+    // What is broken comes first.
+    const _urgency = (r) => ({ outage: 0, flapping: 1, unknown: 2 }[_computeState(r)] ?? 3);
+
     const _getFilteredRows = () => {
         const q = _searchQuery.trim().toLowerCase();
         return _ifaces.filter(r => {
@@ -138,7 +141,7 @@
             const iface = (r.interface || '').toLowerCase();
             const note = (r.note || '').toLowerCase();
             return host.includes(q) || ip.includes(q) || iface.includes(q) || note.includes(q);
-        });
+        }).sort((a, b) => _urgency(a) - _urgency(b));   // stable: device order inside a state
     };
 
     const _renderTable = () => {

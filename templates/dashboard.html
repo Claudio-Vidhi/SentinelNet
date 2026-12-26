@@ -246,6 +246,7 @@
                   title="Comprimi o espandi la barra laterale"
                   data-i18n-title="titleSidebarToggle" data-i18n-aria-label="titleSidebarToggle">
             <i class="fa-solid fa-angles-left"></i>
+            <i class="fa-solid fa-bars" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -590,7 +591,7 @@
           <h3 style="margin:0; font-size:17px;" data-i18n="homeBastionTitle"><i class="fa-solid fa-shield-halved" style="color:var(--primary);"></i> Raggiungibili via bastione</h3>
           <span id="homeBastionCount" class="chip"></span>
         </div>
-        <p style="margin:0 0 8px; color:var(--text-muted); font-size:12px;" data-i18n="homeBastionHint">Nessun ICMP attraversa il tunnel: lo stato qui sotto e' l'esito dell'ultimo triage SSH, non un ping.</p>
+        <p style="margin:0 0 8px; color:var(--text-muted); font-size:12px;" data-i18n="homeBastionHint">Nessun ICMP attraversa il tunnel: lo stato qui sotto è l'esito dell'ultimo triage SSH, non un ping.</p>
         <div class="table-container">
           <table>
             <thead>
@@ -704,7 +705,7 @@
       <div class="page-head">
         <div class="page-head-text">
           <h2 data-i18n="dhTitle">Cronologia inventario</h2>
-          <p data-i18n="dhSubtitle">Quando ogni apparato e' entrato in un tenant, cosa e' cambiato e quando e' stato dismesso, con chi l'ha fatto e la configurazione che aveva.</p>
+          <p data-i18n="dhSubtitle">Quando ogni apparato è entrato in un tenant, cosa è cambiato e quando è stato dismesso, con chi l'ha fatto e la configurazione che aveva.</p>
         </div>
       </div>
       <div class="subtab-bar">
@@ -1018,7 +1019,7 @@
             <option value="" data-i18n="optSelectTenant">Scegli un Tenant…</option>
             <option value="all" data-i18n="optFilterAll">Filtra per Sede: Tutte</option>
           </select>
-          <button class="btn btn-danger btn-small" id="btnResetPortchannels" style="width: auto; margin: 0;" data-i18n="btnResetTopology">
+          <button class="btn btn-danger btn-small" id="btnResetPortchannels" disabled style="width: auto; margin: 0;" data-i18n="btnResetTopology">
             <i class="fa-solid fa-trash-can"></i> Reset Topologia
           </button>
         </div>
@@ -1945,7 +1946,7 @@
           <div class="requires-admin mac-retention">
             <label for="macRetentionDays" data-i18n="lblMacRetention">Retention (giorni):</label><input id="macRetentionDays" class="ui-input" type="number" min="1" max="3650">
             <button class="btn btn-secondary btn-small" id="btnSaveMacRetention" data-i18n="btnSave">Salva</button>
-            <label for="macSequentialLogins" data-i18n-title="titleMacSequentialLogins" title="Scan ARP e MAC: un login alla volta invece di 8 in parallelo. Piu' lento, ma il server TACACS/RADIUS non vede raffiche di login da bloccare."><input id="macSequentialLogins" type="checkbox"> <span data-i18n="lblMacSequentialLogins">Login uno alla volta (AAA)</span></label>
+            <label for="macSequentialLogins" data-i18n-title="titleMacSequentialLogins" title="Scan ARP e MAC: un login alla volta invece di 8 in parallelo. Più lento, ma il server TACACS/RADIUS non vede raffiche di login da bloccare."><input id="macSequentialLogins" type="checkbox"> <span data-i18n="lblMacSequentialLogins">Login uno alla volta (AAA)</span></label>
           </div>
         </div>
 
@@ -2005,18 +2006,18 @@
             <button type="button" class="btn btn-secondary btn-small" id="ptLegendBtn" aria-expanded="false" aria-controls="ptLegend"
                     aria-label="Legenda: cosa significano gli errori" data-i18n-aria-label="peLegendTitle">?</button>
             <div id="ptLegend" class="ep-pop-body" hidden>
-              <p data-i18n="peLegendBadge">Il numero nel riquadro rosso e' quanti errori sono cresciuti nella finestra scelta (scarti esclusi); l'etichetta e' la categoria piu' grave fra quelle cresciute. "Contatori in crescita" elenca ogni contatore col suo incremento: conta la crescita, non il totale accumulato dall'avvio. Un contatore di dettaglio (CRC, simbolo...) e' gia' compreso negli errori in ingresso o in uscita: dice il perche', non si somma.</p>
+              <p data-i18n="peLegendBadge">Il numero nel riquadro rosso è quanti errori sono cresciuti nella finestra scelta (scarti esclusi); l'etichetta è la categoria più grave fra quelle cresciute. "Contatori in crescita" elenca ogni contatore col suo incremento: conta la crescita, non il totale accumulato dall'avvio. Un contatore di dettaglio (CRC, simbolo...) è già compreso negli errori in ingresso o in uscita: dice il perché, non si somma.</p>
               <dl>
             <dt><span class="iferr iferr-bad" data-i18n="ifErrClass_physical">physical</span></dt>
             <dd data-i18n="peLegend_physical">CRC/FCS, allineamento/frame, errori di simbolo, runt, giant. Il segnale arriva corrotto: cavo o bretella danneggiati, connettore sporco, ottica/SFP difettosa o fuori specifica, interferenze. Controlla cavo e SFP (show interfaces transceiver: potenza rx/tx) e la porta all'altro capo.</dd>
             <dt><span class="iferr iferr-bad" data-i18n="ifErrClass_duplex">duplex</span></dt>
-            <dd data-i18n="peLegend_duplex">Collisioni tardive, collisioni eccessive, perdita di carrier. Quasi sempre un duplex mismatch (un lato full, l'altro half): velocita' e duplex vanno impostati uguali ai due capi, entrambi auto o entrambi fissi.</dd>
+            <dd data-i18n="peLegend_duplex">Collisioni tardive, collisioni eccessive, perdita di carrier. Quasi sempre un duplex mismatch (un lato full, l'altro half): velocità e duplex vanno impostati uguali ai due capi, entrambi auto o entrambi fissi.</dd>
             <dt><span class="iferr iferr-bad" data-i18n="ifErrClass_hardware">hardware</span></dt>
             <dd data-i18n="peLegend_hardware">Errori MAC interni in ricezione o trasmissione: li genera la porta stessa, non il cavo. Se continuano dopo aver cambiato cavo, sospetta la porta o la scheda.</dd>
             <dt><span class="iferr iferr-bad" data-i18n="ifErrClass_errors">errors</span></dt>
-            <dd data-i18n="peLegend_errors">Errori in ingresso o in uscita senza un contatore di dettaglio che dica il perche'. Guarda i dettagli sull'apparato (show interfaces).</dd>
+            <dd data-i18n="peLegend_errors">Errori in ingresso o in uscita senza un contatore di dettaglio che dica il perché. Guarda i dettagli sull'apparato (show interfaces).</dd>
             <dt><span class="iferr iferr-warn" data-i18n="ifErrClass_discards">discards</span></dt>
-            <dd data-i18n="peLegend_discards">Scarti in ingresso o in uscita: pacchetti validi buttati per code piene (congestione, microburst) o per policy/QoS. Non e' un guasto fisico; se crescono molto, la porta e' un collo di bottiglia.</dd>
+            <dd data-i18n="peLegend_discards">Scarti in ingresso o in uscita: pacchetti validi buttati per code piene (congestione, microburst) o per policy/QoS. Non è un guasto fisico; se crescono molto, la porta è un collo di bottiglia.</dd>
           </dl>
             </div>
           </span>
@@ -2113,7 +2114,7 @@
           <div class="table-wrap" style="max-height:300px; overflow-y:auto;">
             <table style="width:100%; border-collapse:collapse;">
               <thead style="position:sticky; top:0; background:var(--surface-2); font-size:12px;">
-                <tr><th data-i18n="thWlcClMac">MAC Client</th><th data-i18n="thWlcClIp">IP Address</th><th data-i18n="thWlcClAp">AP Collegato</th><th data-i18n="thWlcClWlan">WLAN / SSID</th><th data-i18n="thWlcClRssi">RSSI / SNR</th><th data-i18n="thWlcClQuality">Qualita'</th><th data-i18n="thWlcClActions">Azioni</th></tr>
+                <tr><th data-i18n="thWlcClMac">MAC Client</th><th data-i18n="thWlcClIp">IP Address</th><th data-i18n="thWlcClAp">AP Collegato</th><th data-i18n="thWlcClWlan">WLAN / SSID</th><th data-i18n="thWlcClRssi">RSSI / SNR</th><th data-i18n="thWlcClQuality">Qualità</th><th data-i18n="thWlcClActions">Azioni</th></tr>
               </thead>
               <tbody id="wlcClientTableBody">
                 <tr><td colspan="7" style="text-align:center; color:var(--text-muted);" data-i18n="wlcNoClients">Nessun client attivo.</td></tr>
@@ -2285,7 +2286,7 @@
         <span id="flowSiemScopeNote" style="display:none; font-size:12px; color:var(--text-muted);"></span>
       </div>
       <div class="panel" style="margin-bottom:18px;">
-        <h4 style="margin:0 0 10px; font-size:14px; color:var(--text-muted);"><i class="fa-solid fa-chart-bar"></i> Event Rate Histogram (Events / sec)</h4>
+        <h4 style="margin:0 0 10px; font-size:14px; color:var(--text-muted);"><i class="fa-solid fa-chart-bar"></i> <span data-i18n="flowHistTitle">Eventi al secondo</span></h4>
         <div style="position:relative; width:100%; height:100px; background:var(--surface-2); border:1px solid var(--border); border-radius:0; overflow:hidden;">
           <canvas id="flowSiemHistCanvas" style="width:100%; height:100%; display:block;"></canvas>
         </div>
@@ -2608,7 +2609,6 @@
     <div id="tab-mcp" class="tab-content" role="tabpanel" tabindex="0">
       <div class="page-head">
         <div class="page-head-text">
-          <div class="page-eyebrow" data-i18n="mcpEyebrow"><i class="fa-solid fa-plug"></i> Integrazioni</div>
           <h2 data-i18n="titleMcp">Integrazioni</h2>
           <p data-i18n="descMcp">SentinelNet è utilizzabile da client LLM esterni (Claude Desktop, LM Studio, Cline…) tramite il protocollo <strong>MCP</strong> (Model Context Protocol): il ponte <code>mcp_server.py</code> gira sulla macchina del client, si autentica con un account SentinelNet e inoltra le richieste all'API REST. Ruoli, tenant e blacklist comandi restano applicati lato server. Consiglio: crea un account dedicato (<em>viewer</em> per sola lettura, <em>operator</em> se servono i comandi CLI).</p>
         </div>
@@ -2952,7 +2952,7 @@
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px;">
-              <input type="checkbox" id="fgtPrevTokenVerifyTls" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;">
+              <input type="checkbox" checked id="fgtPrevTokenVerifyTls" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;">
               <label for="fgtPrevTokenVerifyTls" style="font-size:12px; cursor:pointer;" data-i18n="lblFgtTokenVerifyTls">Verifica certificato TLS (disabilitare solo per self-signed)</label>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3004,10 +3004,10 @@
         <button type="button" data-action="notify-goto-smtp" class="btn btn-secondary btn-small" style="margin-left:12px; width:auto; display:inline-block;" data-i18n="notifyGoToSmtpSettings">Configura SMTP in Impostazioni</button>
       </div>
 
-      <div class="subtabs" style="display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:8px;">
-        <button type="button" id="btnNotifyTabPrefs" class="btn btn-small btn-primary" style="width:auto; margin:0;" data-i18n="notifyTabPrefs">Le mie preferenze</button>
-        <button type="button" id="btnNotifyTabRules" class="btn btn-small btn-secondary requires-admin" style="width:auto; margin:0;" data-i18n="notifyTabRules">Regole</button>
-        <button type="button" id="btnNotifyTabLog" class="btn btn-small btn-secondary" style="width:auto; margin:0;" data-i18n="notifyTabLog">Storico</button>
+      <div class="subtab-bar">
+        <button type="button" id="btnNotifyTabPrefs" class="btn btn-secondary ti-subtab active" data-i18n="notifyTabPrefs">Le mie preferenze</button>
+        <button type="button" id="btnNotifyTabRules" class="btn btn-secondary ti-subtab requires-admin" data-i18n="notifyTabRules">Regole</button>
+        <button type="button" id="btnNotifyTabLog" class="btn btn-secondary ti-subtab" data-i18n="notifyTabLog">Storico</button>
       </div>
 
       <!-- SOTTO-TAB 1: Le mie preferenze -->
@@ -3300,15 +3300,15 @@
             <div style="font-weight:600; font-size:13px; margin-bottom:4px;"><i class="fa-solid fa-layer-group" style="color:var(--primary); margin-right:6px;"></i>Standard</div>
             <div style="font-size:11px; color:var(--text-muted);">SCADA Mimic board</div>
           </div>
-          <div data-action="apply-ui-variant" data-variant="design-1" style="cursor:pointer; padding:14px; border:1px solid rgba(56,189,248,0.3); border-radius:8px; background:rgba(19,31,55,0.7); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-1 palette it advertises -->
+          <div data-action="apply-ui-variant" data-variant="design-1" style="cursor:pointer; padding:14px; border:1px solid rgba(56,189,248,0.3); border-radius:8px; background:rgb(19,31,55); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-1 palette it advertises -->
             <div style="font-weight:600; font-size:13px; color:#38bdf8; margin-bottom:4px;"><i class="fa-solid fa-gem" style="margin-right:6px;"></i>Design 1</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-1 palette it advertises -->
             <div style="font-size:11px; color:#94a3b8;">Modern Blue Glass</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-1 palette it advertises -->
           </div>
-          <div data-action="apply-ui-variant" data-variant="design-2" style="cursor:pointer; padding:14px; border:1px solid rgba(139,92,246,0.3); border-radius:8px; background:rgba(18,25,41,0.7); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-2 palette it advertises -->
+          <div data-action="apply-ui-variant" data-variant="design-2" style="cursor:pointer; padding:14px; border:1px solid rgba(139,92,246,0.3); border-radius:8px; background:rgb(18,25,41); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-2 palette it advertises -->
             <div style="font-weight:600; font-size:13px; color:#c084fc; margin-bottom:4px;"><i class="fa-solid fa-bolt" style="margin-right:6px;"></i>Design 2</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-2 palette it advertises -->
             <div style="font-size:11px; color:#a78bfa;">Cyber Violet Synthwave</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-2 palette it advertises -->
           </div>
-          <div data-action="apply-ui-variant" data-variant="design-3" style="cursor:pointer; padding:14px; border:1px solid rgba(148,163,184,0.3); border-radius:8px; background:rgba(31,41,55,0.7); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-3 palette it advertises -->
+          <div data-action="apply-ui-variant" data-variant="design-3" style="cursor:pointer; padding:14px; border:1px solid rgba(148,163,184,0.3); border-radius:8px; background:rgb(31,41,55); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-3 palette it advertises -->
             <div style="font-weight:600; font-size:13px; color:#38bdf8; margin-bottom:4px;"><i class="fa-solid fa-snowflake" style="margin-right:6px;"></i>Design 3</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-3 palette it advertises -->
             <div style="font-size:11px; color:#cbd5e1;">Titanium Frost Slate</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-3 palette it advertises -->
           </div>
@@ -3330,7 +3330,7 @@
       <section class="panel requires-admin set-section" id="setSecTls">
         <div class="panel-head"><h3><span data-i18n="titleSelfSignedCert">Certificato TLS self-signed</span></h3></div>
         <p class="set-desc" data-i18n="descSelfSignedCert">
-          Genera certificato e chiave per questo host, con l'indirizzo nel subjectAltName. Vengono impostati subito come certificato TLS dell'applicazione: basta riavviarla perche' il pannello passi a HTTPS. Se SENTINELNET_SSL_CERTFILE / SENTINELNET_SSL_KEYFILE arrivano dall'ambiente restano loro a decidere, e le impostazioni non vengono toccate.
+          Genera certificato e chiave per questo host, con l'indirizzo nel subjectAltName. Vengono impostati subito come certificato TLS dell'applicazione: basta riavviarla perché il pannello passi a HTTPS. Se SENTINELNET_SSL_CERTFILE / SENTINELNET_SSL_KEYFILE arrivano dall'ambiente restano loro a decidere, e le impostazioni non vengono toccate.
         </p>
         <div class="set-inline">
           <div class="form-group">
@@ -3408,7 +3408,7 @@
             <span>
               <span class="set-option-title" data-i18n="ssoLblAutoProvision">Crea l'account al primo accesso</span>
               <span class="set-option-help warn" data-i18n="ssoAutoProvisionWarning">
-                Con questa opzione chiunque l'identity provider sappia autenticare ottiene un account: su una directory aziendale e' l'intera rubrica. Lasciala spenta e invita le persone che devono entrare.
+                Con questa opzione chiunque l'identity provider sappia autenticare ottiene un account: su una directory aziendale è l'intera rubrica. Lasciala spenta e invita le persone che devono entrare.
               </span>
             </span>
           </label>
@@ -3417,7 +3417,7 @@
             <span>
               <span class="set-option-title" data-i18n="ssoLblSyncRoles">Allinea il ruolo ad ogni accesso</span>
               <span class="set-option-help" data-i18n="ssoSyncRolesDesc">
-                I gruppi dell'IdP diventano la fonte di verita': un ruolo cambiato qui viene riscritto al login successivo.
+                I gruppi dell'IdP diventano la fonte di verità: un ruolo cambiato qui viene riscritto al login successivo.
               </span>
             </span>
           </label>
@@ -3469,7 +3469,7 @@
 
         <div class="set-note">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-          <span data-i18n="smtpTlsHelp">Con STARTTLS un server che non lo annuncia viene rifiutato invece di proseguire in chiaro. "Nessuna" e' ammessa solo per un relay interno senza utente: con le credenziali impostate l'invio si ferma.</span>
+          <span data-i18n="smtpTlsHelp">Con STARTTLS un server che non lo annuncia viene rifiutato invece di proseguire in chiaro. "Nessuna" è ammessa solo per un relay interno senza utente: con le credenziali impostate l'invio si ferma.</span>
         </div>
 
         <div class="set-actions">
@@ -3711,7 +3711,7 @@
           </label>
         </div>
         <p class="set-desc" data-i18n="cbDesc">
-          Copia i backup di configurazione su un host SFTP. L'archivio locale resta la fonte di verita': da qui si scrive soltanto.
+          Copia i backup di configurazione su un host SFTP. L'archivio locale resta la fonte di verità: da qui si scrive soltanto.
         </p>
 
         <div class="set-grid">
@@ -3746,7 +3746,7 @@
 
         <div class="set-note">
           <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-          <span data-i18n="cbFingerprintHelp">Finche' il campo resta vuoto si accetta qualunque host key al primo collegamento. Esegui "Prova connessione", verifica l'impronta mostrata e salvala qui: da quel momento un host diverso viene rifiutato prima di inviare le credenziali.</span>
+          <span data-i18n="cbFingerprintHelp">Finché il campo resta vuoto si accetta qualunque host key al primo collegamento. Esegui "Prova connessione", verifica l'impronta mostrata e salvala qui: da quel momento un host diverso viene rifiutato prima di inviare le credenziali.</span>
         </div>
 
         <div class="set-options">
@@ -3755,7 +3755,7 @@
             <span>
               <span class="set-option-title" data-i18n="cbLblEncrypt">Cifra i file prima di inviarli</span>
               <span class="set-option-help warn" data-i18n="cbEncryptWarning">
-                Senza cifratura le configurazioni arrivano in chiaro sull'host remoto. Con la cifratura la copia e' illeggibile senza la chiave di questo server: salvala altrove, offline.
+                Senza cifratura le configurazioni arrivano in chiaro sull'host remoto. Con la cifratura la copia è illeggibile senza la chiave di questo server: salvala altrove, offline.
               </span>
             </span>
           </label>
@@ -3782,7 +3782,7 @@
       <section class="panel requires-admin set-section" id="setSecRestart">
         <div class="panel-head"><h3><span data-i18n="titleRestartApp">Riavvio dell'applicazione</span></h3></div>
         <p class="set-desc" data-i18n="descRestartApp">
-          Applica le impostazioni che richiedono un riavvio senza aprire una shell. Il riavvio e' eseguito da una unit systemd dedicata: se fallisce, il processo attuale resta in piedi.
+          Applica le impostazioni che richiedono un riavvio senza aprire una shell. Il riavvio è eseguito da una unit systemd dedicata: se fallisce, il processo attuale resta in piedi.
         </p>
         <div class="set-actions">
           <button id="btnUpdateApp" class="btn btn-primary btn-small" style="width:auto;" data-i18n="btnUpdateApp">Aggiorna e riavvia</button>
@@ -3818,7 +3818,7 @@
         <div class="panel-head">
           <div>
             <h3><span data-i18n="titleFleetVersions">Versioni della flotta</span></h3>
-            <p class="panel-head-desc" data-i18n="descFleetVersions">Cosa sta girando in ogni pezzo: il centrale e ogni sonda agente. Serve a rispondere "l'aggiornamento e' arrivato ovunque?" senza aprire una shell.</p>
+            <p class="panel-head-desc" data-i18n="descFleetVersions">Cosa sta girando in ogni pezzo: il centrale e ogni sonda agente. Serve a rispondere "l'aggiornamento è arrivato ovunque?" senza aprire una shell.</p>
           </div>
         </div>
         <div class="table-wrap">
@@ -4226,7 +4226,7 @@
           </div>
         </div>
         <p style="margin:0 0 12px; color:var(--text-muted); font-size:12px;">
-          Le modifiche valgono per tutti gli audit che usano questo template. Una nuova domanda viene aggiunta anche agli audit gia' aperti; una domanda gia' valutata in un audit non puo' essere eliminata.
+          Le modifiche valgono per tutti gli audit che usano questo template. Una nuova domanda viene aggiunta anche agli audit già aperti; una domanda già valutata in un audit non può essere eliminata.
         </p>
         <div id="auditTemplateEditor" style="display:none;"></div>
       </div>
@@ -4255,7 +4255,7 @@
               <label for="auditCustomerName" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditCustomerName">Nome Cliente / Azienda *</label><input id="auditCustomerName" type="text" required style="width:100%; padding:8px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px;" placeholder="Es. ACME Corp S.p.A." data-i18n-placeholder="phAuditCustomerName">
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="auditModality" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditModality">Modalita' Audit</label><select id="auditModality" style="width:100%;">
+              <label for="auditModality" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditModality">Modalità Audit</label><select id="auditModality" style="width:100%;">
                 <option value="onsite" data-i18n="optAuditOnsite">On-Site (Presenza presso sede cliente)</option>
                 <option value="remote" data-i18n="optAuditRemote">Remoto (Interview / Config Review)</option>
               </select>
@@ -4295,7 +4295,7 @@
               <label for="tplItemTitle" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemTitle">Domanda / Controllo *</label><input id="tplItemTitle" type="text" required style="width:100%; padding:8px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px;">
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemWhy" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemWhy">Perche' e' importante</label><textarea id="tplItemWhy" rows="2" style="width:100%; padding:8px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; font-family:var(--font-main);"></textarea>
+              <label for="tplItemWhy" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemWhy">Perché è importante</label><textarea id="tplItemWhy" rows="2" style="width:100%; padding:8px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; font-family:var(--font-main);"></textarea>
             </div>
             <div class="form-group" style="margin-bottom:12px;">
               <label for="tplItemGood" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemGood">Cosa cercare</label><textarea id="tplItemGood" rows="2" style="width:100%; padding:8px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; font-family:var(--font-main);"></textarea>
@@ -4305,7 +4305,7 @@
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
               <div>
-                <label for="tplItemSeverity" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSeverity">Gravita' di default</label><select id="tplItemSeverity" style="width:100%;">
+                <label for="tplItemSeverity" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSeverity">Gravità di default</label><select id="tplItemSeverity" style="width:100%;">
                   <option value="critica" data-i18n="optTplSevCritica">Critica</option>
                   <option value="alta" data-i18n="optTplSevAlta">Alta</option>
                   <option value="media" selected data-i18n="optTplSevMedia">Media</option>
@@ -4391,7 +4391,7 @@
     <div class="page-head">
       <div class="page-head-text">
         <h2 data-i18n="rtTitle">Tabelle di routing</h2>
-        <p data-i18n="rtDesc">Le tabelle di routing di piu' apparati a confronto: un prefisso per riga, un apparato per colonna. Scrivi un indirizzo per vedere quale rotta lo prende su ciascuno. Sola lettura.</p>
+        <p data-i18n="rtDesc">Le tabelle di routing di più apparati a confronto: un prefisso per riga, un apparato per colonna. Scrivi un indirizzo per vedere quale rotta lo prende su ciascuno. Sola lettura.</p>
       </div>
       <div class="page-head-actions">
         <button type="button" id="btnRtExportCsv" class="btn btn-secondary btn-small" disabled>
@@ -4474,8 +4474,8 @@
         <span data-i18n="rtHolesOnly">Solo buchi</span>
       </button>
       <div class="rt-density-wrap">
-        <label for="rtDensitySelect" class="visually-hidden" data-i18n="rtDensity">Densita' tabella</label>
-        <select id="rtDensitySelect" class="rt-density-sel" aria-label="Densita' tabella" data-i18n-aria-label="rtDensity">
+        <label for="rtDensitySelect" class="visually-hidden" data-i18n="rtDensity">Densità tabella</label>
+        <select id="rtDensitySelect" class="rt-density-sel" aria-label="Densità tabella" data-i18n-aria-label="rtDensity">
           <option value="dense" data-i18n="rtDensityDense">Compatta</option>
           <option value="regular" selected data-i18n="rtDensityRegular">Normale</option>
           <option value="comfy" data-i18n="rtDensityComfy">Ampia</option>
@@ -4538,7 +4538,7 @@
           <h4 class="rt-trace-heading">
             <i class="fa-solid fa-route" aria-hidden="true"></i> <span data-i18n="rtTraceTitle">Analisi di percorso</span>
           </h4>
-          <p class="rt-trace-desc" data-i18n="rtTraceDesc">Dove finisce un indirizzo partendo da un apparato, e quale rotta vince su ogni salto. Calcolato sulle tabelle gia' raccolte: nessun pacchetto viene inviato.</p>
+          <p class="rt-trace-desc" data-i18n="rtTraceDesc">Dove finisce un indirizzo partendo da un apparato, e quale rotta vince su ogni salto. Calcolato sulle tabelle già raccolte: nessun pacchetto viene inviato.</p>
         </div>
         <div class="rt-trace-badges">
           <span id="rtTraceCacheBadge" class="badge" hidden data-i18n="rtTraceCached">Dalla cache RIB recente</span>
@@ -4608,7 +4608,7 @@
 
       <div id="rtProbeBox" class="rt-probe" style="display:none;">
         <div class="rt-probe-head">
-          <span data-i18n="rtProbeNote">La prova sul campo lancia un traceroute vero dall'apparato di partenza: e' l'unica azione di questa vista che manda pacchetti.</span>
+          <span data-i18n="rtProbeNote">La prova sul campo lancia un traceroute vero dall'apparato di partenza: è l'unica azione di questa vista che manda pacchetti.</span>
           <button type="button" id="btnRtProbe" class="btn btn-secondary" style="width:auto; margin:0;">
             <i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> <span data-i18n="rtProbeRun">Prova sul campo</span>
           </button>
@@ -5106,7 +5106,7 @@
           </button>
           <!-- Termina le sessioni che corrispondono ai filtri qui sopra.
                Senza filtri non parte: azzererebbe la tabella sessioni. -->
-          <button type="button" id="btnFgtSessionKill" class="btn btn-danger requires-write" style="width:auto;" data-i18n="btnFgtSessKill">
+          <button type="button" id="btnFgtSessionKill" class="btn btn-danger requires-write" disabled style="width:auto;" data-i18n="btnFgtSessKill">
             <i class="fa-solid fa-ban"></i> Termina sessioni
           </button>
           <button type="button" id="btnFgtSnifferCli" class="btn btn-secondary" style="width:auto;" data-i18n="btnFgtSnifferCli">
@@ -5905,7 +5905,7 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px;">
-          <input type="checkbox" id="fgtMgrVerifyTls" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;">
+          <input type="checkbox" checked id="fgtMgrVerifyTls" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;">
           <label for="fgtMgrVerifyTls" style="font-size:12px; cursor:pointer;" data-i18n="lblFgtTokenVerifyTls">Verifica certificato TLS (disabilitare solo per self-signed)</label>
         </div>
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px;">
@@ -6041,7 +6041,7 @@
         <button type="button" class="modal-close" data-close-modal="inviteUserModal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="set-desc" data-i18n="descInviteUser">
-        L'invitato sceglie la propria password da un link valido 24 ore: nessuna password iniziale da comunicare. L'account nasce quando l'invito viene accettato, con l'indirizzo come username, e resta in attesa finche' un amministratore non lo approva. Richiede il server di posta configurato.
+        L'invitato sceglie la propria password da un link valido 24 ore: nessuna password iniziale da comunicare. L'account nasce quando l'invito viene accettato, con l'indirizzo come username, e resta in attesa finché un amministratore non lo approva. Richiede il server di posta configurato.
       </p>
       <div class="form-group">
         <label for="inviteEmail" data-i18n="lblInviteEmail">Email</label><input id="inviteEmail" type="text" placeholder="mario.rossi@example.com" style="padding-left:12px;">
@@ -6100,7 +6100,7 @@
               <ul>
                 <li class="pro" data-i18n="jumpLimitsWorks">Funzionano: inventario, backup config, MAC/ARP, comandi CLI, audit.</li>
                 <li class="con" data-i18n="jumpLimitsPing">Nessun ping ICMP: lo stato online/offline resta "non misurabile".</li>
-                <li class="con" data-i18n="jumpLimitsScan">Nessuna scansione di subnet ne' discovery dal centrale.</li>
+                <li class="con" data-i18n="jumpLimitsScan">Nessuna scansione di subnet né discovery dal centrale.</li>
                 <li class="con" data-i18n="jumpLimitsUdp">Nessun syslog, flow o SNMP in ingresso.</li>
                 <li class="con" data-i18n="jumpLimitsRest">Nessuna API REST vendor (FortiGate): solo CLI.</li>
               </ul>
@@ -6160,7 +6160,7 @@
         </section>
 
         <section data-step="enroll" hidden>
-          <p data-i18n="descProbeEnroll">Il token e' mostrato una sola volta: copialo adesso. Chiudendo questa finestra non e' piu' recuperabile (si puo' solo rigenerare).</p>
+          <p data-i18n="descProbeEnroll">Il token è mostrato una sola volta: copialo adesso. Chiudendo questa finestra non è più recuperabile (si può solo rigenerare).</p>
           <h4><code>agent.json</code></h4>
           <pre id="probeEnrollConfig" class="enroll-block"></pre>
           <h4 data-i18n="lblProbeEnrollCommands">Comandi di installazione</h4>

@@ -2402,9 +2402,12 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
         node_copy = dict(n)
         nid = n.get("id")
         scan = detected_for(versions, nid, n.get("group"))
-        # Live status: continuous ping monitor is authoritative when available,
+        # A manual device is never probed: not measurable, whatever an older
+        # scan stored for it. Live status: continuous ping monitor is authoritative when available,
         # otherwise detected_versions, otherwise preserve discovered/parsed status.
-        if nid in pm_devices:
+        if n.get("status") == "manual":
+            pass
+        elif nid in pm_devices:
             # Tri-state: "up" is None for a bastion-probe device (bastion tunnel,
             # no ICMP) — not measurable, must not render as a false "offline".
             pm_up = pm_devices[nid].get("up")
@@ -2413,7 +2416,7 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
         elif scan.get("status"):
             node_copy["status"] = scan["status"]
         elif n.get("status") != "discovered":
-            node_copy["status"] = n.get("status", "offline")
+            node_copy["status"] = n.get("status", "unknown")
 
         if scan.get("version"):
             node_copy["version"] = scan["version"]
@@ -2553,7 +2556,8 @@ def _generate_network_map(group_filter=None) -> dict:
         pinfo  = parsed_devices.get(ip, {})
         label  = pinfo.get("hostname", ip)
         scan   = detected_for(versions, ip, d.get('Group'))
-        status = scan.get("status", "offline")
+        # Never scanned is not a fault: "unknown", not "offline".
+        status = "manual" if is_manual(d) else scan.get("status", "unknown")
         vendor = d.get('Vendor', 'cisco')
         # The vendor participates in classification: a Fortinet/Palo Alto device
         # is a firewall even if the hostname does not say so. If the node was

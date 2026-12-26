@@ -17,6 +17,7 @@
 
     let _rtRows = [];
     let _rtErrors = [];
+    let _rtFromBackup = false;   // last read asked for the backups only
     // Per device, from /api/routes: interface addresses, HA members, IPsec
     // tunnels. The route graph names next hops with it.
     let _rtContext = {};
@@ -624,11 +625,13 @@
             const data = await res.json();
             _rtRows = data.rows || [];
             _rtErrors = data.errors || [];
+            _rtFromBackup = !!backupOnly;
             _rtContext = data.context || {};
             _rtBackupTs = data.backup_ts || {};
         } catch (e) {
             _rtRows = []; _rtContext = {}; _rtBackupTs = {};
             _rtErrors = [{ device_ip: '', error: String(e) }];
+            _rtFromBackup = false;
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -651,11 +654,21 @@
         // vuota per tutti: senza dirlo, l'assenza delle sue rotte si legge
         // come "non ne ha".
         box.style.display = '';
-        box.innerHTML = `<div class="rt-partial">
-            <strong>${escapeHtml(tr('rtPartial', { n: _rtErrors.length }))}</strong>
-            <ul>${_rtErrors.map(e => `<li><span class="rt-code">${
+        // Backups were asked for: reading them is the answer, not a fault. Only
+        // the devices that gave nothing are worth listing.
+        const listed = _rtFromBackup ? _rtErrors.filter(e => !(e.device_ip in _rtBackupTs)) : _rtErrors;
+        const title = _rtFromBackup
+            ? tr(listed.length ? 'rtBackupReadSome' : 'rtBackupRead', { n: Object.keys(_rtBackupTs).length, missing: listed.length })
+            : tr('rtPartial', { n: listed.length });
+        if (!listed.length) {
+            box.innerHTML = `<div class="rt-partial is-note">${escapeHtml(title)}</div>`;
+            return;
+        }
+        box.innerHTML = `<details class="rt-partial${_rtFromBackup ? ' is-note' : ''}">
+            <summary>${escapeHtml(title)}</summary>
+            <ul>${listed.map(e => `<li><span class="rt-code">${
                     escapeHtml(e.device_ip || '?')}</span> &mdash; ${escapeHtml(e.error)}</li>`).join('')}</ul>
-          </div>`;
+          </details>`;
     }
 
     // --- Render ---------------------------------------------------------------

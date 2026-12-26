@@ -199,7 +199,7 @@ async function loadFgtDataset(key) {
     if (!ip) {
         const host = document.getElementById('fgtView-' + key);
         if (host) {
-            host.innerHTML = _fgtEmpty(L.msgFgtNoTarget || (tr('fgtNoTargetSelected')));
+            host.innerHTML = _fgtEmpty(fgtNoTargetText());
         }
         return;
     }
@@ -1361,7 +1361,7 @@ async function saveFgtPrevToken() {
         showToast(tr('fgtTokenSavedSuccessfullyEncrypted'), 'success');
         document.getElementById('fgtPrevTokenValue').value = '';
         document.getElementById('fgtPrevTokenPort').value = '443';
-        document.getElementById('fgtPrevTokenVerifyTls').checked = false;
+        document.getElementById('fgtPrevTokenVerifyTls').checked = true;
         document.getElementById('fgtPrevTokenDevice').value = '';
         if (st) st.textContent = '';
         await loadFgtPrevTokens();
@@ -1470,6 +1470,18 @@ function renderFgtTargetSelect() {
             return `<option value="${escapeHtml(t.ip)}" ${t.active ? 'selected' : ''}>${escapeHtml(label)}</option>`;
         }).join('');
     selects.forEach(sel => { sel.innerHTML = html; });
+    syncFgtKillButton();
+}
+
+// Ending sessions needs a firewall to end them on.
+function syncFgtKillButton() {
+    const kill = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnFgtSessionKill'));
+    if (kill) kill.disabled = !_fgtVal('fgtLiveTargetSelect');
+}
+
+// Empty view without a target: how to add the first one, or pick one.
+function fgtNoTargetText() {
+    return tr(fgtTargetsCache.length ? 'fgtNoTargetSelected' : 'fgtNoTargetYet');
 }
 
 async function onFgtTargetSelectChange(e) {
@@ -1479,6 +1491,7 @@ async function onFgtTargetSelectChange(e) {
         const el = document.getElementById(id);
         if (el && ip && el.value !== ip) el.value = ip;
     });
+    syncFgtKillButton();
     fgtConnectedTarget = '';
     fgtCurrentHwProfile = null;
     fgtDatasetRows = {};
@@ -1570,7 +1583,7 @@ function resetFgtMgrForm() {
     const ipSel = document.getElementById('fgtMgrIp');
     if (ipSel) { ipSel.value = ''; ipSel.disabled = false; }
     document.getElementById('fgtMgrPort').value = '443';
-    document.getElementById('fgtMgrVerifyTls').checked = false;
+    document.getElementById('fgtMgrVerifyTls').checked = true;
     document.getElementById('fgtMgrKeepalive').checked = false;
     const tokenInput = document.getElementById('fgtMgrToken');
     const L = (typeof i18n !== 'undefined' && i18n[currentLang]) || {};
@@ -1764,7 +1777,7 @@ async function renderFgtOverview() {
     if (!host) return;
     if (!ip) {
         host.style.display = 'block';
-        host.innerHTML = _fgtEmpty(L.msgFgtNoTarget || (tr('fgtNoTargetConfigured')));
+        host.innerHTML = _fgtEmpty(fgtNoTargetText());
         return;
     }
     if (!fgtConnectedTarget || fgtConnectedTarget !== ip) {

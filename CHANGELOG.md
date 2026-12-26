@@ -20,9 +20,35 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - The network status report took several seconds with a month of logs stored.
 - CVE summary and config drift no longer create a backup folder for every device
   they look at.
+- Devices with an uploaded config and devices never scanned are "not measurable"
+  on every page. The Situation page counted them as unreachable, the one-line
+  diagram as active and the map as online.
+- Config analysis: the Validation view printed raw JSON for FortiGate, and the
+  route map stayed empty.
+- On phones and narrow windows the menu is closed until opened. It used to push
+  every page a full screen down.
+- Routing tables read from backups no longer say that the devices did not answer.
+- Interfaces: a port shut down by the administrator is "down by design", not an
+  unexpected outage.
+- Endpoint ports: no green check when there are no counters to judge.
+- Hardening audit: five grades, A to E, instead of three. 4% and 55% were both C.
+- Text contrast raised to WCAG AA in the light and dark themes.
 - What-If on Cisco named ACLs saved without sequence numbers: disabling or
   tightening a rule always acted on the first one. The rules are now numbered as
   IOS does (10, 20, 30) and every page shows the number instead of "ext".
+- FortiGate: certificate verification is on by default when a token is added.
+  "End sessions" stays disabled until a firewall is chosen, and the empty views
+  say how to connect the first one.
+- Endpoint: times are local, as on the other pages. They were UTC, unlabelled.
+- Discovered devices: a device without a category showed the first one of the
+  list, usually "Access point". It now says "Not classified".
+- Traffic: with observability off the page no longer shows a green "live" badge,
+  and points to Settings instead of an environment variable.
+- Config drift opens on the device with most deviations, and interfaces list
+  what is down first.
+- Probes: the row commands no longer run off the right edge.
+- Form fields without a style of their own are no longer grey boxes; the open
+  sub-tab is announced to screen readers; Italian texts use real accents.
 
 ## [0.78.0] - 2026-12-26
 

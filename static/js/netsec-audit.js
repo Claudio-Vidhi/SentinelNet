@@ -320,8 +320,14 @@
         window.fgtAdvisorMount(body.querySelector('.fgt-adv'), recs, adv.summary);
     }
 
+    // 20-point steps: with three grades a 4% and a 55% read the same.
+    function _auditGrade(score) {
+        return tr('nsaGrade', { g: score >= 80 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : score >= 20 ? 'D' : 'E' });
+    }
+
     function renderAuditOverview() {
         const s = _auditSummary || { total: 0, passed: 0, failed: 0, warned: 0, unknown: 0 };
+        document.getElementById('netsecSubtabScan')?.classList.toggle('has-run', !!s.total);
         const unknown = s.unknown || 0;
         const score = _auditScore;
         const hasScore = (score !== null && score !== undefined);
@@ -337,7 +343,7 @@
                     : (tr('nsaNotAssessable'));
                 gradeEl.style.color = 'var(--text-muted)';
             } else {
-                const grade = score >= 80 ? 'GRADE A' : score >= 60 ? 'GRADE B' : 'GRADE C - RISK DETECTED';
+                const grade = _auditGrade(score);
                 // Un punteggio calcolato su meta' dei controlli non merita un
                 // "GRADE A" secco: senza questa qualifica una config parziale
                 // (3 regole su 6 valutabili, tutte PASS) mostrerebbe 100% GRADE A,
@@ -1733,7 +1739,7 @@ ${pagesHtml}
                 const scoreStr = hasScore ? `${r.score}%` : '—';
                 const gradeStr = !hasScore
                     ? (tr('nsaNotAssessable'))
-                    : (r.score >= 80 ? 'GRADE A' : r.score >= 60 ? 'GRADE B' : 'GRADE C - RISK DETECTED');
+                    : _auditGrade(r.score);
                 const gradeColor = !hasScore
                     ? 'var(--text-muted)'
                     : (r.score >= 80 ? 'var(--success)' : r.score >= 60 ? 'var(--warning)' : 'var(--danger)');

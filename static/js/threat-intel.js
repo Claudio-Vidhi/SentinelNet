@@ -295,7 +295,8 @@
     function tiUpdateKpis(k) {
         const box = document.getElementById('threatKpis');
         const hint = document.getElementById('threatQueryHint');
-        if (hint) hint.textContent = k.devices ? tr('tiQueryHint', { fw: k.firmware, n: k.devices }) : '';
+        if (hint) hint.textContent = k.devices
+            ? tr('tiQueryHint', { fw: k.firmware, n: k.devices }) + '. ' + tr('tiOnlyVersioned') : '';
         if (!box) return;
         const tile = (label, value, cls) => `
             <div class="ti-kpi"><span class="ti-kpi-label">${escapeHtml(label)}</span>

@@ -118,6 +118,7 @@ async function refreshWlcData() {
             return;
         }
         const data = await res.json();
+        document.getElementById('tab-wlc')?.classList.add('has-data');
         renderWlcStatus(data);
         renderWlcAps(data);
         renderWlcClients(data);

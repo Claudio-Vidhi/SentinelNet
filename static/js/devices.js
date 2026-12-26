@@ -214,6 +214,8 @@
         // triaged falls into offline and the "Offline: N" tab contradicts the row.
         if (jumpStatusIsUnmeasurable(d)) return 'unknown';
         const st = (scanOf(d) || {}).status;
+        // Never scanned: nothing was measured, so nothing is down.
+        if (!st) return 'unknown';
         return ['online', 'auth_failed', 'unknown'].includes(st) ? st : 'offline';
     }
 
@@ -382,10 +384,11 @@
 
             // Bastion probe: ICMP cannot cross the bastion tunnel, so "offline" there would
             // be a ping that never ran, not a real down: the bucket says "not measurable".
-            const info = homeStatusInfo(d.manual ? 'manual' : bucket);
+            const neverScanned = !d.manual && !(scanOf(d) || {}).status;
+            const info = homeStatusInfo(d.manual ? 'manual' : neverScanned && bucket === 'unknown' ? 'never' : bucket);
             const pillTitle = d.manual
                 ? tr('devConfigOf', { date: d.backup_ts ? new Date(d.backup_ts * 1000).toLocaleDateString() : '—' })
-                : (bucket === 'unknown' ? tr('jumpLimitsPing') : '');
+                : (bucket === 'unknown' && !neverScanned ? tr('jumpLimitsPing') : '');
             const statusLabel = tr(info.key);
             const selected = selectedDevices.has(selKey(d));
             const ipAttr = escapeHtml(d.IP);

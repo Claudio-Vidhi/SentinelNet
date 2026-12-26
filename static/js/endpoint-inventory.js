@@ -162,7 +162,12 @@ function _epFlag(f) {
 }
 
 function _epTime(iso) {
-    return String(iso || '').replace('T', ' ').slice(0, 16) || '—';
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    // Stored in UTC, read next to a wall clock: local time, in sortable form.
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 // Export lato client, come exportCategoriesCsv() in topology.js: il file si
@@ -552,7 +557,8 @@ async function loadPortErrorsPane() {
 
     if (!rows.length) {
         host.innerHTML = summary + `<div class="panel" style="padding:28px; text-align:center; color:var(--text-muted); font-size:13px;">
-            <i class="fa-solid fa-circle-check" style="margin-right:6px; color:var(--success);"></i>${escapeHtml(tr(all.length ? 'peNoBadPorts' : 'peNoData'))}</div>`;
+            ${all.length ? '<i class="fa-solid fa-circle-check" style="margin-right:6px; color:var(--success);"></i>'
+                         : '<span class="led led-discovered" style="margin-right:6px;"></span>'}${escapeHtml(tr(all.length ? 'peNoBadPorts' : 'peNoData'))}</div>`;
         return;
     }
 

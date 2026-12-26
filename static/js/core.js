@@ -30,11 +30,28 @@ function syncNavTooltips() {
 function applySidebarCollapsed(collapsed) {
     document.body.classList.toggle('sidebar-collapsed', collapsed);
     const btn = document.getElementById('sidebarToggle');
-    if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    // As a phone menu the same button answers for nav-open, not for the rail.
+    if (btn && !_navIsMenu.matches) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     syncNavTooltips();
 }
 
+// Below 1000px the sidebar is a closed menu above the page, not a rail.
+const _navIsMenu = window.matchMedia('(max-width: 1000px)');
+
+function setNavMenuOpen(open) {
+    document.body.classList.toggle('nav-open', open);
+    if (_navIsMenu.matches) document.getElementById('sidebarToggle')?.setAttribute('aria-expanded', String(open));
+}
+
+function syncNavMenu() {
+    setNavMenuOpen(false);
+    if (!_navIsMenu.matches) applySidebarCollapsed(document.body.classList.contains('sidebar-collapsed'));
+}
+_navIsMenu.addEventListener('change', syncNavMenu);
+syncNavMenu();
+
 function toggleSidebar() {
+    if (_navIsMenu.matches) { setNavMenuOpen(!document.body.classList.contains('nav-open')); return; }
     const collapsed = !document.body.classList.contains('sidebar-collapsed');
     try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (e) { }
     applySidebarCollapsed(collapsed);
@@ -349,6 +366,15 @@ function scanKey(ip, tenant) {
     return key in globalVersions ? key : ip;
 }
 const scanOf = d => globalVersions[scanKey(d.IP, d.Group)];
+
+// State of a device drawn on a map. The server marks a manual device 'manual'
+// (never probed, so not measurable) and no stored scan may override that.
+// A device never scanned is 'unknown', not 'offline'.
+function mapNodeStatus(n) {
+    if (n.status === 'manual') return 'manual';
+    const st = (globalVersions[scanKey(n.id, n.group)] || {}).status;
+    return (st && st !== 'unknown') ? st : (n.status || 'unknown');
+}
 
 // The ping monitor answers per IP: apply it to every device it can speak for,
 // not to one behind a bastion that shares the address with a reachable one.
@@ -2013,6 +2039,19 @@ function syncTablistState(activeBtn) {
     });
 }
 
+// The sub-tab bars mark the open view with the "active" class only: say it to
+// screen readers too, whoever moves the class.
+(function announceSubtabs() {
+    const sync = bar => bar.querySelectorAll('button').forEach(b => {
+        if (b.classList.contains('active')) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll(':is(.subtab-bar, .pt-seg-nav, .fgt-pills-container):not([role="tablist"])').forEach(bar => {
+        sync(bar);
+        new MutationObserver(() => sync(bar)).observe(bar, { subtree: true, attributeFilter: ['class'] });
+    });
+})();
+
 // Sul document e non sulla nav: querySelector rende un Element, e su Element
 // il gestore riceve Event senza .key (il type check lo segnala, giustamente).
 document.addEventListener('keydown', e => {
@@ -2060,6 +2099,8 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById(tabId).classList.add('active');
+    // Chosen from the open phone menu: close it, the page starts at the top.
+    if (document.body.classList.contains('nav-open')) { setNavMenuOpen(false); window.scrollTo(0, 0); }
     // Show a skeleton while the lazy module loads so the panel does not read as broken.
     const tabEl = document.getElementById(tabId);
     if (tabEl) tabEl.classList.add('tab-loading');

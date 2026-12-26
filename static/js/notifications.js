@@ -47,9 +47,9 @@ function _switchNotifySubtab(subtab) {
     const panelRules = document.getElementById('notifySubtabRules');
     const panelLog = document.getElementById('notifySubtabLog');
 
-    if (btnPrefs) btnPrefs.className = subtab === 'prefs' ? 'btn btn-small btn-primary' : 'btn btn-small btn-secondary';
-    if (btnRules) btnRules.className = subtab === 'rules' ? 'btn btn-small btn-primary' : 'btn btn-small btn-secondary';
-    if (btnLog) btnLog.className = subtab === 'log' ? 'btn btn-small btn-primary' : 'btn btn-small btn-secondary';
+    btnPrefs?.classList.toggle('active', subtab === 'prefs');
+    btnRules?.classList.toggle('active', subtab === 'rules');
+    btnLog?.classList.toggle('active', subtab === 'log');
 
     if (panelPrefs) panelPrefs.style.display = subtab === 'prefs' ? 'block' : 'none';
     if (panelRules) panelRules.style.display = subtab === 'rules' ? 'block' : 'none';

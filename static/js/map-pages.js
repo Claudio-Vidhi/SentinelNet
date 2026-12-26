@@ -141,8 +141,7 @@ function mpBelow(id) {
 }
 
 function mpStatusOf(id) {
-    const n = mpNodes.get(id), scan = globalVersions[scanKey(id, n.group)];
-    return (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'unknown');
+    return mapNodeStatus(mpNodes.get(id));
 }
 
 // Inventoried devices of a page: total, unreachable, never checked.
@@ -154,7 +153,7 @@ function mpStat(page) {
         if (st === 'discovered') return;
         s.n++;
         if (st === 'offline') s.down++;
-        else if (st === 'unknown') s.unknown++;
+        else if (st === 'unknown' || st === 'manual') s.unknown++;
     });
     return s;
 }

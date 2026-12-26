@@ -444,7 +444,7 @@
 
     function _renderSnippetDetails(item) {
         return `<details style="margin-top:6px;">
-            <summary style="cursor:pointer; font-size:11px; color:var(--primary); font-weight:600;">${escapeHtml(tr('trafHygDryRun'))} / ${escapeHtml(tr('trafHygRollback'))}</summary>
+            <summary style="cursor:pointer; font-size:11px; color:var(--text); font-weight:600;">${escapeHtml(tr('trafHygDryRun'))} / ${escapeHtml(tr('trafHygRollback'))}</summary>
             <div style="margin-top:6px; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <div>
                     <div style="font-size:10px; text-transform:uppercase; color:var(--text-muted); margin-bottom:2px;">${escapeHtml(tr('trafHygDryRun'))}</div>
@@ -483,7 +483,7 @@
                 <div style="font-size:12px; margin-top:4px; font-family:var(--font-code);">
                     ${escapeHtml(d.srcaddr || 'any')} &rarr; ${escapeHtml(d.dstaddr || 'any')} (${escapeHtml(d.service || 'ALL')})
                 </div>
-                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(tr('trafHygReason'))}: ${escapeHtml(d.reason || '')}</div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(tr('trafHygReason'))}: ${escapeHtml(TRAF_HYG_REASONS[d.reason] ? tr(TRAF_HYG_REASONS[d.reason]) : d.reason || '')}</div>
                 ${_renderSnippetDetails(d)}
             </div>`).join('')
             : `<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">${escapeHtml(tr('trafHygEmptyDead'))}</div>`;
@@ -618,6 +618,13 @@
 
     // Banner di stato: l'assenza di dati era silenziosa quando l'osservabilità
     // era spenta o nessun listener attivo. /health è solo-admin: 403 → nascosto.
+    // Fixed sentences of services/firewall_traffic.analyze_hygiene.
+    const TRAF_HYG_REASONS = {
+        '0 hits over 30d snapshot window': 'trafHygWhy30d',
+        '0 hits in recorded snapshots': 'trafHygWhySnaps',
+        'Counter never hit (0 hits / 0 B)': 'trafHygWhyNever',
+    };
+
     async function checkObsStatusBanner() {
         const banner = document.getElementById('flowsObsBanner');
         if (!banner) return;
@@ -627,6 +634,11 @@
             const h = await res.json();
             const listeners = h.listeners || {};
             const anyActive = Object.values(listeners).some(l => l && l.active);
+            const badge = document.getElementById('flowSiemStreamBadge');
+            if (badge && !(h.enabled && anyActive)) {
+                badge.className = 'status idle';
+                badge.innerHTML = `<span class="led led-discovered"></span>${escapeHtml(tr('obsNoSource'))}`;
+            }
             if (!h.enabled) {
                 banner.textContent = tr('obsObservabilityDisabledNoListener');
                 banner.style.display = 'block';

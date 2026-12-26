@@ -107,7 +107,7 @@
                 <td>${statusCell}</td>
                 <td style="font-size:12px;">${subnets}${unlocated}</td>
                 <td style="font-size:12px; color:var(--text-muted);">${last}</td>
-                <td style="white-space:nowrap;">${actions}</td>
+                <td style="min-width:260px; line-height:2.2;">${actions}</td>
             </tr>`;
         }).join('');
     }
@@ -1721,7 +1721,7 @@
         box.innerHTML = `
             <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
                 <span style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.lblNetHost)}:</span>
-                <span class="badge" style="font-size:11px; color:var(--primary); border:1px solid var(--primary); font-family:var(--font-code);">${escapeHtml(d.effective_host || '—')}</span>
+                <span class="badge" style="font-size:11px; color:var(--text); border:1px solid var(--primary); font-family:var(--font-code);">${escapeHtml(d.effective_host || '—')}</span>
                 <span style="font-size:12px; color:var(--text-muted); margin-left:16px;">${escapeHtml(L.lblNetPort)}:</span>
                 <span style="font-family:var(--font-code); font-size:12px;">${escapeHtml(d.port != null ? String(d.port) : '—')}</span>
             </div>

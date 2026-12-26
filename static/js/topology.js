@@ -18,6 +18,8 @@
     async function loadTopology() {
         const groupSelect = document.getElementById('topologyGroupSelect');
         const selectedGroup = groupSelect ? groupSelect.value : '';
+        const reset = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnResetPortchannels'));
+        if (reset) reset.disabled = !selectedGroup;
         loadPortchannelReport(selectedGroup);
     }
 
@@ -1058,6 +1060,7 @@
         else if (n.status === "offline") statusLed = `<span style="color: var(--lamp-fault-ink); font-weight: bold;">● OFFLINE</span>`;
         else if (n.status === "auth_failed") statusLed = `<span style="color: var(--lamp-warn-ink); font-weight: bold;">● AUTH FAILED</span>`;
         else if (n.status === "discovered") statusLed = `<span style="color: var(--lamp-idle-ink); font-weight: bold;">● DISCOVERED</span>`;
+        else if (n.status === "manual") statusLed = `<span style="color: var(--lamp-idle-ink); font-weight: bold;">● ${escapeHtml(tr('devStManual'))}</span>`;
         else if (n.status === "unknown") statusLed = `<span style="color: var(--lamp-idle-ink); font-weight: bold;">● ${escapeHtml(tr('mapStatusUnknown'))}</span>`;
         
         const firmware = (n.version) ? n.version : ((scan && scan.version) ? scan.version : (tr('topoNotDetectedOffline')));
@@ -1350,7 +1353,7 @@
         // Trasforma nodi filtrati per l'interfaccia interattiva Vis.js
         const nodes = filteredNodesData.map(n => {
             const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
-            const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
+            const effectiveStatus = mapNodeStatus(n);
             n.status = effectiveStatus;
             
             // Risolve robustamente il vendor sul client confrontando l'IP con l'anagrafica di globalDevices
@@ -2948,12 +2951,13 @@
     // Site panel header: name on the left, device count and offline count on
     // the right. A collapsed group counts as its members.
     function drawZoneHeader(ctx, name, nds, x0, x1, y0) {
-        let total = 0, off = 0;
+        let total = 0, off = 0, on = 0;
         nds.forEach(nd => {
             const n = nd.nodeDataVal || {};
             const ms = n.is_group ? (n.members || []) : n.is_ref ? [] : [n];   // a connector is not a device here
             total += ms.length;
             off += ms.filter(m => m.status === 'offline').length;
+            on += ms.filter(m => m.status === 'online').length;
         });
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
@@ -2964,7 +2968,7 @@
         ctx.font = `12px ${cssVar('--font-data', 'monospace')}`;
         ctx.textAlign = 'right';
         ctx.fillText(txt, x1 - 16, y0 + 26);
-        ctx.fillStyle = cssVar(off ? '--lamp-fault' : '--lamp-up', '#10b981');
+        ctx.fillStyle = cssVar(off ? '--lamp-fault' : total && on === total ? '--lamp-up' : '--lamp-idle', '#64748b');
         ctx.beginPath();
         ctx.arc(x1 - 26 - ctx.measureText(txt).width, y0 + 26, 4, 0, Math.PI * 2);
         ctx.fill();
@@ -3607,7 +3611,7 @@
         // Il modello vero viene dal backup/CDP; "device_type" è una categoria,
         // non un modello: mostrarlo come tale ("CISCO ap") diceva meno di nulla.
         const model = dev.Model || topNode.model || topNode.platform || dev.Type || '—';
-        const status = (dev.Status || topNode.status || 'online').toLowerCase();
+        const status = (dev.Status || topNode.status || 'unknown').toLowerCase();
         // Un AP non ha backup: quello che si sa è quando il controller l'ha
         // visto l'ultima volta, e va detto che viene da lì.
         const uptime = dev.Uptime || (dev.LastBackup ? backupAgeLabel(dev.LastBackup) : '')
@@ -3643,8 +3647,8 @@
         if (modelEl) modelEl.textContent = `${vendor} ${model !== '—' ? model : ''}`.trim();
         const statusEl = document.getElementById('drawerNodeStatus');
         if (statusEl) {
-            statusEl.className = `badge badge-${status === 'online' ? 'success' : (status === 'offline' ? 'danger' : 'warning')}`;
-            statusEl.textContent = status.toUpperCase();
+            statusEl.className = `badge badge-${{ online: 'success', offline: 'danger', auth_failed: 'warning' }[status] || 'idle'}`;
+            statusEl.textContent = nodeStatusMeta(status).text;
         }
         const uptimeEl = document.getElementById('drawerNodeUptime');
         // backupAgeLabel() restituisce markup (già con contenuto escapato): con
@@ -5626,7 +5630,7 @@
         const compact = schemaCompactLeaves(nodeData, linkData, GROUPABLE_TYPES);
         const nodes = nodeData.map((n, idx) => {
             const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
-            const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
+            const effectiveStatus = mapNodeStatus(n);
             n.status = effectiveStatus;
             const matchedDev = globalDevices.find(d => d.IP === n.id);
             const resolvedVendor = (n.vendor && n.vendor !== 'discovered')
@@ -7447,7 +7451,7 @@
                    </button>` : '';
             const catControl = canWrite
                 ? `<select class="ui-input cls-inline-cat" data-action="cls-inline-cat" data-node-id="${attrEsc(n.id)}" aria-label="${attrEsc(tr('clsInlineCatAria', { name: n.label }))}">
-                     ${catKeys.map(k => `<option value="${attrEsc(k)}"${k === n.device_type ? ' selected' : ''}>${escapeHtml(cats[k].label)}</option>`).join('')}
+                     ${cats[n.device_type] ? '' : `<option value="" selected disabled>${escapeHtml(tr('clsUncategorized'))}</option>`}${catKeys.map(k => `<option value="${attrEsc(k)}"${k === n.device_type ? ' selected' : ''}>${escapeHtml(cats[k].label)}</option>`).join('')}
                    </select>`
                 : `<span>${escapeHtml(clsCatLabel(n.device_type))}${n.subcategory ? ` / ${escapeHtml(n.subcategory)}` : ''}</span>`;
             const statusCls = !n.discovered ? 'managed' : (n.is_manual ? 'confirmed' : 'disc');
@@ -7561,7 +7565,7 @@
             fields = clsField('clsFName', tr('clsFieldName'),
                         `<input id="clsFName" class="ui-input" data-field="name" value="${attrEsc(n.label)}">`)
                 + `<div class="cls-two">${clsField('clsFCat', tr('clsFieldCategory'),
-                        `<select id="clsFCat" data-field="category">${Object.keys(cats).map(k =>
+                        `<select id="clsFCat" data-field="category">${cats[n.device_type] ? '' : `<option value="" selected disabled>${escapeHtml(tr('clsUncategorized'))}</option>`}${Object.keys(cats).map(k =>
                             `<option value="${attrEsc(k)}"${k === n.device_type ? ' selected' : ''}>${escapeHtml(cats[k].label)}</option>`).join('')}</select>`)}${
                     subs.length ? clsSubSelect(subs, n.subcategory || '') : ''}</div>`
                 + `<div class="cls-two">${clsField('clsFVendor', tr('clsFieldVendor'),
