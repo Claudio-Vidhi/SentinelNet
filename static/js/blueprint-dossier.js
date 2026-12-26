@@ -13,6 +13,7 @@
     let dossierData = null;
     let dossierSeq = 0; // only the last load may draw: the organization can change meanwhile
     let dossierSearch = '';
+    let drawerOpener = /** @type {HTMLElement|null} */ (null); // gets the focus back when the detail closes
     let selectedFwKey = '';
     let dossierSnapshots = null;
     let dossierDiff = null;
@@ -64,6 +65,30 @@
         if (code === 'access_ports_on_vlan1') return tr('bpDossierAnomVlan1');
         if (code === 'access_ports_no_bpduguard') return tr('bpDossierAnomAccessNoBpdu');
         return code;
+    }
+
+    // Codes of the server -> words. What is not here (a port, a protocol) is shown as it is.
+    const CODE_KEYS = {
+        no_backup: 'bpDossierCovNoBackup', UNSUPPORTED_VENDOR: 'bpDossierProvUnsupported', unreadable: 'bpDossierCodeUnreadable',
+        PUBLISHED_ACTIVE: 'bpDossierCodePublic', PUBLISHED_RESTRICTED: 'bpDossierCodeRestricted',
+        SHADOWED_OR_UNKNOWN: 'bpDossierCodeShadowed', ORPHAN_VIP: 'bpDossierCodeOrphan',
+        ANY_ANY: 'bpDossierCodeAnyAny', SCOPED: 'bpDossierCodeScoped', DENY: 'bpDossierCodeDeny', OPAQUE: 'bpDossierCodeOpaque',
+        up: 'bpDossierCodeUp', down: 'bpDossierCodeDown', not_checked_live: 'bpDossierProvNotChecked', configured: 'bpDossierProvConfigured',
+        bundled: 'bpDossierCodeBundled', suspended: 'bpDossierCodeSuspended', standalone: 'bpDossierCodeStandalone', other: 'bpDossierProvUnknown',
+        healthy: 'bpDossierCodeHealthy', degraded: 'bpDossierCodeDegraded', critical: 'bpDossierCodeCritical', unknown: 'bpDossierProvUnknown',
+        ALL_PORTS: 'bpDossierCodeAllPorts', UNRESOLVED: 'bpDossierCodeUnresolved',
+        RISKY: 'bpDossierCodeRisky', CLEARTEXT: 'bpDossierCodeCleartext',
+        permit: 'bpDossierCodePermit', deny: 'bpDossierCodeDenyRule',
+        True: 'bpDossierCodeYes', False: 'bpDossierCodeNo',
+    };
+    const VPN_KINDS = { ipsec: 'IPsec', ssl_vpn: 'SSL-VPN', ios_tunnel: 'Tunnel' };
+
+    /** "RISKY:3389" keeps its value after the translated word. */
+    function codeLabel(code) {
+        const [head, ...rest] = String(code ?? '').split(':');
+        if (!Object.hasOwn(CODE_KEYS, head)) return String(code ?? '');
+        const word = tr(CODE_KEYS[head]);
+        return rest.length ? `${word}: ${rest.join(':')}` : word;
     }
 
     function setSubtab(next) {
@@ -161,7 +186,7 @@
                 <strong>${escapeHtml(tr('bpDossierFindingsTitle'))}</strong>
                 <span class="bp-dossier-badge is-warn">${errN} ${escapeHtml(tr('bpDossierSevErr'))}</span>
                 <span class="bp-dossier-badge is-cfg">${warnN} ${escapeHtml(tr('bpDossierSevWarn'))}</span>
-                <span class="bp-dossier-badge is-muted">${infoN} info</span>
+                <span class="bp-dossier-badge is-muted">${infoN} ${escapeHtml(tr('bpDossierSevInfo'))}</span>
             </div>
             <div class="bp-dossier-chips">${list.slice(0, 18).map(chip).join('')}</div>
             ${more}
@@ -179,7 +204,7 @@
         const warnDevs = (c.devices || []).filter((d) => d.status === 'no_backup' || d.status === 'UNSUPPORTED_VENDOR');
         const details = warnDevs.length
             ? `<details class="bp-dossier-cov-det"><summary>${escapeHtml(tr('bpDossierCovShowGaps'))} (${warnDevs.length})</summary><ul>${
-                warnDevs.map((d) => `<li><strong>${escapeHtml(d.name)}</strong> (${escapeHtml(d.ip)}) — ${escapeHtml(d.vendor || '?')}: ${escapeHtml(d.status)}</li>`).join('')
+                warnDevs.map((d) => `<li><strong>${escapeHtml(d.name)}</strong> (${escapeHtml(d.ip)}) — ${escapeHtml(d.vendor || '?')}: ${escapeHtml(codeLabel(d.status))}</li>`).join('')
             }</ul></details>`
             : '';
         el.innerHTML = `
@@ -259,7 +284,7 @@
             const anoms = (v.anomalies || []).filter((a) => a !== 'vlan_not_in_blueprint')
                 .map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ');
             return `<tr class="bp-dossier-row" data-item-kind="vlan" data-item-idx="${idx}" data-vlan-id="${escapeHtml(v.vlan_id)}">
-                <td><strong>${escapeHtml(v.vlan_id)}</strong></td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(v.vlan_id)}</button></td>
                 <td>${escapeHtml(names.join(' / ') || '—')} ${anoms}</td>
                 <td class="bp-dossier-mono">${escapeHtml(gwTxt)}</td>
                 <td>${v.access_port_count || 0}</td>
@@ -287,7 +312,7 @@
                 ...(t.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`),
             ].filter(Boolean).join(' ') || '—';
             return `<tr class="bp-dossier-row" data-item-kind="trunk" data-item-idx="${idx}" data-dev-ip="${escapeHtml(t.device_ip)}" data-iface="${escapeHtml(t.interface)}">
-                <td><strong>${escapeHtml(t.device_name)}</strong></td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(t.device_name)}</button></td>
                 <td class="bp-dossier-mono">${escapeHtml(t.interface)}</td>
                 <td class="bp-dossier-mono">${escapeHtml(t.allowed_vlans)}</td>
                 <td>${escapeHtml(t.native_vlan)}</td>
@@ -312,10 +337,10 @@
             const memTxt = (p.members || []).map((m) => `${m.port}${m.flags ? '(' + m.flags + ')' : ''}`).join(', ') || '—';
             const anoms = (p.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ');
             return `<tr class="bp-dossier-row" data-item-kind="portchannel" data-item-idx="${idx}" data-dev-ip="${escapeHtml(p.device_ip)}" data-group="${escapeHtml(p.group)}">
-                <td><strong>${escapeHtml(p.device_name)}</strong></td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(p.device_name)}</button></td>
                 <td class="bp-dossier-mono">${escapeHtml(p.port_channel)}</td>
                 <td>${escapeHtml(p.protocol)}</td>
-                <td>${escapeHtml(p.status)} ${anoms}</td>
+                <td>${escapeHtml(codeLabel(p.status))} ${anoms}</td>
                 <td class="bp-dossier-mono">${escapeHtml(memTxt)}</td>
                 <td>${provBadge(p.provenance)}</td>
             </tr>`;
@@ -337,13 +362,13 @@
             const guards = [
                 s.portfast_default ? 'portfast-default' : '',
                 s.bpduguard_default ? 'bpduguard-default' : '',
-                s.guard_ports && s.guard_ports.length ? `${s.guard_ports.length} port` : '',
+                s.guard_ports && s.guard_ports.length ? `${tr('bpDossierColIface')}: ${s.guard_ports.length}` : '',
             ].filter(Boolean).join(', ') || '—';
             const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || '—';
             const rootTxt = (s.root_bridge_for || []).join(', ') || (s.root_primary_vlans && s.root_primary_vlans.length ? `cfg: ${s.root_primary_vlans.join(',')}` : '—');
             return `<tr class="bp-dossier-row" data-item-kind="stp" data-dev-ip="${escapeHtml(s.device_ip)}">
-                <td><strong>${escapeHtml(s.device_name)}</strong></td>
-                <td>${escapeHtml(s.mode)}</td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(s.device_name)}</button></td>
+                <td>${escapeHtml(codeLabel(s.mode))}</td>
                 <td class="bp-dossier-mono">${escapeHtml(rootTxt)}</td>
                 <td>${escapeHtml(guards)}</td>
                 <td>${anoms}</td>
@@ -391,7 +416,7 @@
             const k = keyOf(m);
             const active = k === selectedFwKey ? 'active' : '';
             const riskBadge = m.risky_cells ? `<span class="bp-dossier-badge is-warn">${m.risky_cells}</span>` : '';
-            return `<button type="button" class="btn btn-secondary btn-small ${active}" data-dossier-action="pick-fw" data-fw-key="${escapeHtml(k)}">${escapeHtml(m.device_name)} (${escapeHtml(m.vdom)}) ${riskBadge}</button>`;
+            return `<button type="button" class="btn btn-secondary btn-small ${active}" aria-pressed="${k === selectedFwKey}" data-dossier-action="pick-fw" data-fw-key="${escapeHtml(k)}">${escapeHtml(m.device_name)} (${escapeHtml(m.vdom)}) ${riskBadge}</button>`;
         }).join('')}</div>`;
         const cur = matrices.find((m) => keyOf(m) === selectedFwKey) || matrices[0];
         const zones = cur.zones || [];
@@ -409,8 +434,8 @@
                 const cls = c.posture === 'ANY_ANY' ? 'is-danger' : c.posture === 'SCOPED' ? 'is-scoped' : c.posture === 'OPAQUE' ? 'is-muted' : 'is-deny';
                 return `<td class="bp-dossier-cell ${cls}">
                     <button type="button" class="bp-dossier-cell-btn" data-dossier-action="open-cell" data-fw-key="${escapeHtml(keyOf(cur))}" data-src="${escapeHtml(src)}" data-dst="${escapeHtml(dst)}">
-                        <span>${escapeHtml(c.posture)}</span>
-                        <small>${c.permit_count}P / ${c.deny_count}D</small>
+                        <span>${escapeHtml(codeLabel(c.posture))}</span>
+                        <small>${c.permit_count} ${escapeHtml(tr('bpDossierCodePermit'))} / ${c.deny_count} ${escapeHtml(tr('bpDossierCodeDenyRule'))}</small>
                     </button>
                 </td>`;
             }).join('');
@@ -434,13 +459,13 @@
             <th>${escapeHtml(tr('bpDossierColFlags'))}</th>
         </tr></thead><tbody>${rows.map((e, idx) => {
             const stCls = e.status === 'PUBLISHED_ACTIVE' ? 'is-warn' : e.status === 'PUBLISHED_RESTRICTED' ? 'is-ok' : 'is-muted';
-            const tags = (e.risk_tags || []).map((t) => `<span class="bp-dossier-badge is-warn">${escapeHtml(t)}</span>`).join(' ') || '—';
+            const tags = (e.risk_tags || []).map((t) => `<span class="bp-dossier-badge is-warn">${escapeHtml(codeLabel(t))}</span>`).join(' ') || '—';
             return `<tr class="bp-dossier-row" data-item-kind="exposed" data-item-idx="${idx}" data-vip="${escapeHtml(e.vip_name)}" data-dev-ip="${escapeHtml(e.device_ip)}">
-                <td><strong>${escapeHtml(e.device_name)}</strong> (${escapeHtml(e.vdom)})</td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(e.device_name)}</button> (${escapeHtml(e.vdom)})</td>
                 <td>${escapeHtml(e.vip_name)}</td>
                 <td class="bp-dossier-mono">${escapeHtml(e.extip)}</td>
                 <td class="bp-dossier-mono">${escapeHtml(e.mappedip)}</td>
-                <td><span class="bp-dossier-badge ${stCls}">${escapeHtml(e.status)}</span></td>
+                <td><span class="bp-dossier-badge ${stCls}">${escapeHtml(codeLabel(e.status))}</span></td>
                 <td class="bp-dossier-mono">${escapeHtml((e.services || []).join(', ') || '—')}</td>
                 <td>${tags}</td>
             </tr>`;
@@ -463,12 +488,12 @@
             const selTxt = (v.selectors && v.selectors.length ? v.selectors : v.pools || []).join(', ') || '—';
             const stCls = v.status === 'up' ? 'is-ok' : v.status === 'down' ? 'is-warn' : 'is-muted';
             return `<tr class="bp-dossier-row" data-item-kind="vpn" data-dev-ip="${escapeHtml(v.device_ip)}" data-vpn-name="${escapeHtml(v.name)}">
-                <td><strong>${escapeHtml(v.device_name)}</strong></td>
-                <td>${escapeHtml(v.kind)}</td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(v.device_name)}</button></td>
+                <td>${escapeHtml(VPN_KINDS[v.kind] || v.kind)}</td>
                 <td class="bp-dossier-mono">${escapeHtml(v.name)}</td>
                 <td class="bp-dossier-mono">${escapeHtml(v.remote_gw || '—')}</td>
                 <td class="bp-dossier-mono">${escapeHtml(selTxt)}</td>
-                <td><span class="bp-dossier-badge ${stCls}">${escapeHtml(v.status)}</span></td>
+                <td><span class="bp-dossier-badge ${stCls}">${escapeHtml(codeLabel(v.status))}</span></td>
                 <td>${provBadge(v.provenance)}</td>
             </tr>`;
         }).join('')}</tbody></table>`;
@@ -491,7 +516,7 @@
             const aaaSnmp = [...(s.aaa || []), ...(s.snmp || [])].join(', ') || '—';
             const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || '—';
             return `<tr class="bp-dossier-row" data-item-kind="service" data-dev-ip="${escapeHtml(s.device_ip)}">
-                <td><strong>${escapeHtml(s.device_name)}</strong></td>
+                <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(s.device_name)}</button></td>
                 <td class="bp-dossier-mono">${escapeHtml((s.ntp || []).join(', ') || '—')}</td>
                 <td class="bp-dossier-mono">${escapeHtml((s.dns || []).join(', ') || '—')}</td>
                 <td class="bp-dossier-mono">${escapeHtml((s.syslog || []).join(', ') || '—')}</td>
@@ -516,7 +541,7 @@
             </tr></thead><tbody>${groups.map((g) => {
                 const st = (g.health || 'unknown').toLowerCase();
                 const cls = st === 'healthy' ? 'is-ok' : (st === 'degraded' || st === 'critical' || st === 'down') ? 'is-err' : 'is-muted';
-                return `<tr><td><strong>${escapeHtml(g.name)}</strong></td><td>${escapeHtml(g.group_type)}</td><td><span class="bp-dossier-badge ${cls}">${escapeHtml(g.health || 'unknown')}</span></td><td>${(g.members || []).length}</td></tr>`;
+                return `<tr><td><strong>${escapeHtml(g.name)}</strong></td><td>${escapeHtml(g.group_type)}</td><td><span class="bp-dossier-badge ${cls}">${escapeHtml(codeLabel(st))}</span></td><td>${(g.members || []).length}</td></tr>`;
             }).join('')}</tbody></table>`);
         }
         if (fhrp.length) {
@@ -530,10 +555,12 @@
         }
         if (spof.length) {
             parts.push(`<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierRedUplinks'))}</h4><table class="data-table bp-dossier-table"><thead><tr>
-                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierRedUplinkCnt'))}</th><th>Port-Channel</th><th>${escapeHtml(tr('bpDossierColFlags'))}</th>
+                <th>${escapeHtml(tr('bpDossierColDevice'))}</th><th>${escapeHtml(tr('bpDossierRedUp'))}</th><th>${escapeHtml(tr('bpDossierRedDown'))}</th><th>${escapeHtml(tr('bpDossierRedPeer'))}</th><th>${escapeHtml(tr('bpDossierRedUnknown'))}</th><th>${escapeHtml(tr('bpDossierColFlags'))}</th>
             </tr></thead><tbody>${spof.map((s) => {
-                const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || `<span class="bp-dossier-badge is-ok">OK</span>`;
-                return `<tr><td><strong>${escapeHtml(s.device_name)}</strong></td><td>${s.logical_uplinks}</td><td class="bp-dossier-mono">${escapeHtml((s.trunk_portchannels || []).map((p) => 'Po' + p).join(', ') || '—')}</td><td>${anoms}</td></tr>`;
+                const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ')
+                    || ((s.unknown || []).length ? `<span class="bp-dossier-badge is-muted">${escapeHtml(tr('bpDossierRedNotSure'))}</span>` : `<span class="bp-dossier-badge is-ok">OK</span>`);
+                const cells = [s.uplinks, s.downlinks, s.peers, s.unknown].map((l) => `<td class="bp-dossier-mono">${escapeHtml((l || []).join(', ') || '—')}</td>`).join('');
+                return `<tr><td><strong>${escapeHtml(s.device_name)}</strong></td>${cells}<td>${anoms}</td></tr>`;
             }).join('')}</tbody></table>`);
         }
         return parts.join('');
@@ -552,7 +579,7 @@
             </tr></thead><tbody>${sws.map((s) => {
                 const anoms = (s.anomalies || []).map((a) => `<span class="bp-dossier-badge is-warn">${escapeHtml(anomalyLabel(a))}</span>`).join(' ') || `<span class="bp-dossier-badge is-ok">OK</span>`;
                 return `<tr class="bp-dossier-row" data-item-kind="edge-sw" data-dev-ip="${escapeHtml(s.device_ip)}">
-                    <td><strong>${escapeHtml(s.device_name)}</strong></td><td>${s.active_access_ports}</td>
+                    <td><button type="button" class="bp-dossier-rowbtn">${escapeHtml(s.device_name)}</button></td><td>${s.active_access_ports}</td>
                     <td>${(s.default_vlan1_ports || []).length}</td><td>${(s.missing_portfast_ports || []).length}</td><td>${(s.missing_bpduguard_ports || []).length}</td><td>${anoms}</td>
                 </tr>`;
             }).join('')}</tbody></table>`);
@@ -616,26 +643,71 @@
         renderSection();
     }
 
+    const DIFF_SECTIONS = {
+        vlans: 'bpDossierSecVlans', trunks: 'bpDossierSecTrunks', portchannels: 'bpDossierSecPortChannels', stp: 'bpDossierSecStp',
+        routes: 'bpDossierSecRoutes', zones: 'bpDossierSecZones', exposed: 'bpDossierSecExposed', vpn: 'bpDossierSecVpn',
+        services: 'bpDossierSecServices', ha: 'bpDossierRedGroups', fhrp: 'bpDossierDiffFhrp', uplinks: 'bpDossierRedUplinks',
+        edge: 'bpDossierEdgeHygiene', acls: 'bpDossierEdgeAcls',
+    };
+    const DIFF_FIELDS = {
+        names: 'bpDossierColNames', gateways: 'bpDossierColGateways', access_port_count: 'bpDossierColPorts', devices: 'bpDossierColDevices',
+        allowed_vlans: 'bpDossierColAllowedVlans', native_vlan: 'bpDossierColNativeVlan', status: 'bpDossierColStatus',
+        protocol: 'bpDossierColProtocol', members: 'bpDossierColMembers', member_count: 'bpDossierColMembers', mode: 'bpDossierColMode',
+        root_bridge_for: 'bpDossierColRootFor', root_primary_vlans: 'bpDossierColRootFor', vlan_priorities: 'bpDossierFieldPriority',
+        priority: 'bpDossierFieldPriority', interface: 'bpDossierColIface', type: 'bpDossierColType', distance: 'bpDossierFieldDistance',
+        posture: 'bpDossierColStatus', rules: 'bpDossierColRules', extip: 'bpDossierColExtIp', mappedip: 'bpDossierColMappedIp',
+        extport: 'bpDossierFieldExtPort', mappedport: 'bpDossierFieldMappedPort', services: 'bpDossierColServices',
+        remote_gw: 'bpDossierColPeer', selectors: 'bpDossierColSelectors', pools: 'bpDossierColSelectors',
+        uplinks: 'bpDossierRedUp', downlinks: 'bpDossierRedDown', peers: 'bpDossierRedPeer', unknown: 'bpDossierRedUnknown',
+    };
+    // Names that are the same in both languages, or commands of the device.
+    const DIFF_FIELD_NAMES = {
+        shutdown: 'Shutdown', channel_group: 'Port-Channel', portfast_default: 'PortFast default', bpduguard_default: 'BPDU Guard default',
+        ntp: 'NTP', dns: 'DNS', syslog: 'Syslog', aaa: 'AAA', snmp: 'SNMP', dhcp_helpers: 'DHCP Relay', vip: 'VIP', preempt: 'Preempt',
+        default_vlan1_ports: 'VLAN 1', missing_portfast_ports: 'No PortFast', missing_bpduguard_ports: 'No BPDU Guard',
+        acl_in: 'ACL IN', acl_out: 'ACL OUT',
+    };
+
+    function renderDiffSection(sec, d) {
+        const lines = [
+            ...(d.added || []).map((l) => `<li><span class="bp-dossier-badge is-ok">+</span> ${escapeHtml(l)}</li>`),
+            ...(d.removed || []).map((l) => `<li><span class="bp-dossier-badge is-err">−</span> ${escapeHtml(l)}</li>`),
+            ...(d.changed || []).map((c) => `<li><span class="bp-dossier-badge is-warn">~</span> ${escapeHtml(c.label)}<ul>${(c.fields || []).map((f) => {
+                const name = DIFF_FIELDS[f.field] ? tr(DIFF_FIELDS[f.field]) : (DIFF_FIELD_NAMES[f.field] || f.field);
+                const side = (v) => `<span class="bp-dossier-mono">${escapeHtml(codeLabel(v) || '—')}</span>`;
+                return `<li>${escapeHtml(name)}: ${side(f.before)} → ${side(f.after)}</li>`;
+            }).join('')}</ul></li>`),
+        ];
+        const skipped = (d.not_comparable || []).length
+            ? `<p class="bp-meta">${escapeHtml(tr('bpDossierDiffSkipped'))}: ${escapeHtml(d.not_comparable.join(', '))}</p>` : '';
+        if (!lines.length && !skipped) return '';
+        return `<details class="bp-dossier-diff-sec" open><summary>${escapeHtml(tr(DIFF_SECTIONS[sec]))} (${lines.length})</summary><ul>${lines.join('')}</ul>${skipped}</details>`;
+    }
+
     function renderDiff() {
         const snaps = dossierSnapshots || [];
-        const opts = snaps.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.created_at)}${s.label ? ' — ' + escapeHtml(s.label) : ''}</option>`).join('');
-        const targetOpts = `<option value="current">${escapeHtml(tr('bpDossierDiffCurrent'))}</option>${opts}`;
+        // Drawing the result must not reset the two choices it answers.
+        const optsFor = (chosen) => snaps.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === chosen ? 'selected' : ''}>${escapeHtml(s.created_at)}${s.label ? ' — ' + escapeHtml(s.label) : ''}</option>`).join('');
+        const targetOpts = `<option value="current">${escapeHtml(tr('bpDossierDiffCurrent'))}</option>${optsFor(dossierDiff?.target?.id)}`;
         let deltaHtml = `<p class="bp-meta">${escapeHtml(snaps.length ? tr('bpDossierDiffPickPrompt') : tr('bpDossierDiffNoSnaps'))}</p>`;
         if (dossierDiff && dossierDiff.sections) {
             const fDelta = dossierDiff.findings || { new: [], resolved: [] };
-            const secRows = Object.entries(dossierDiff.sections).map(([sec, d]) => {
+            const touched = Object.entries(dossierDiff.sections).filter(([, d]) =>
+                (d.added || []).length || (d.removed || []).length || (d.changed || []).length);
+            const secRows = touched.map(([sec, d]) => {
                 const a = (d.added || []).length;
                 const r = (d.removed || []).length;
                 const c = (d.changed || []).length;
-                return `<tr><td><strong>${escapeHtml(sec)}</strong></td><td><span class="bp-dossier-badge is-ok">+${a}</span></td><td><span class="bp-dossier-badge is-err">-${r}</span></td><td><span class="bp-dossier-badge is-warn">~${c}</span></td></tr>`;
+                return `<tr><td><strong>${escapeHtml(tr(DIFF_SECTIONS[sec]))}</strong></td><td><span class="bp-dossier-badge is-ok">+${a}</span></td><td><span class="bp-dossier-badge is-err">-${r}</span></td><td><span class="bp-dossier-badge is-warn">~${c}</span></td></tr>`;
             }).join('');
             const newF = (fDelta.new || []).map((f) => `<li><span class="bp-dossier-badge is-err">${escapeHtml(anomalyLabel(f.code))}</span> ${escapeHtml(f.detail)}</li>`).join('');
             const resF = (fDelta.resolved || []).map((f) => `<li><span class="bp-dossier-badge is-ok">${escapeHtml(anomalyLabel(f.code))}</span> ${escapeHtml(f.detail)}</li>`).join('');
             deltaHtml = `
-                <table class="data-table bp-dossier-table"><thead><tr>
+                ${touched.length ? '' : `<p class="bp-meta">${escapeHtml(tr('bpDossierDiffNone'))}</p>`}
+                <table class="data-table bp-dossier-table" ${touched.length ? '' : 'hidden'}><thead><tr>
                     <th>${escapeHtml(tr('bpDossierDiffSec'))}</th><th>${escapeHtml(tr('bpDossierDiffAdded'))}</th><th>${escapeHtml(tr('bpDossierDiffRemoved'))}</th><th>${escapeHtml(tr('bpDossierDiffChanged'))}</th>
                 </tr></thead><tbody>${secRows}</tbody></table>
-                ${(dossierDiff.routes_not_comparable || []).length ? `<p class="bp-meta">${escapeHtml(tr('bpDossierDiffRoutesSkipped'))}: ${escapeHtml(dossierDiff.routes_not_comparable.join(', '))}</p>` : ''}
+                ${Object.entries(dossierDiff.sections).map(([sec, d]) => renderDiffSection(sec, d)).join('')}
                 ${newF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffNewFindings'))}</h4><ul>${newF}</ul>` : ''}
                 ${resF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffResolvedFindings'))}</h4><ul>${resF}</ul>` : ''}
             `;
@@ -644,7 +716,7 @@
             <div class="bp-dossier-diff-bar">
                 <input type="text" id="bpDossierSnapLabel" maxlength="120" placeholder="${escapeHtml(tr('bpDossierSnapLabelPh'))}" aria-label="${escapeHtml(tr('bpDossierSnapLabelPh'))}">
                 <button type="button" class="btn btn-primary btn-small" data-dossier-action="save-snap">${escapeHtml(tr('bpDossierBtnSaveSnap'))}</button>
-                <select id="bpDossierDiffBase" aria-label="${escapeHtml(tr('bpDossierDiffBaseAria'))}">${opts || `<option value="">—</option>`}</select>
+                <select id="bpDossierDiffBase" aria-label="${escapeHtml(tr('bpDossierDiffBaseAria'))}">${optsFor(dossierDiff?.base?.id) || `<option value="">—</option>`}</select>
                 <select id="bpDossierDiffTarget" aria-label="${escapeHtml(tr('bpDossierDiffTargetAria'))}">${targetOpts}</select>
                 <button type="button" class="btn btn-secondary btn-small" data-dossier-action="run-diff" ${snaps.length ? '' : 'disabled'}>${escapeHtml(tr('bpDossierBtnCompare'))}</button>
             </div>
@@ -660,6 +732,8 @@
         ttl.textContent = title;
         body.innerHTML = html;
         drawer.hidden = false;
+        drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        $('btnBpDossierDrawerClose')?.focus();
     }
 
     function closeDrawer() {
@@ -689,13 +763,13 @@
         if (!m || !c) return;
         const rulesHtml = (c.rules || []).map((r) => `
             <div class="bp-dossier-rule">
-                <div><strong>#${escapeHtml(r.id)}</strong> ${escapeHtml(r.name)} <span class="bp-dossier-badge ${r.action === 'permit' ? 'is-ok' : 'is-muted'}">${escapeHtml(r.action)}</span></div>
+                <div><strong>#${escapeHtml(r.id)}</strong> ${escapeHtml(r.name)} <span class="bp-dossier-badge ${r.action === 'permit' ? 'is-ok' : 'is-muted'}">${escapeHtml(codeLabel(r.action))}</span></div>
                 <div class="bp-dossier-mono">${escapeHtml(r.src)} → ${escapeHtml(r.dst)} (${escapeHtml(r.service)})</div>
                 ${r.raw_excerpt ? `<pre class="bp-dossier-pre">${escapeHtml(r.raw_excerpt)}</pre>` : ''}
             </div>
         `).join('');
         openDrawer(`${m.device_name} (${m.vdom}): ${src} → ${dst}`, `
-            <p>${provBadge(m.provenance)} <span class="bp-meta">${escapeHtml(c.posture)}</span></p>
+            <p>${provBadge(m.provenance)} <span class="bp-meta">${escapeHtml(codeLabel(c.posture))}</span></p>
             <div class="bp-dossier-drawer-actions">
                 <button type="button" class="btn btn-primary btn-small" data-dossier-action="open-policy-test" data-dev-ip="${escapeHtml(m.device_ip)}">${escapeHtml(tr('bpDossierBtnPolicyTest'))}</button>
             </div>
@@ -708,7 +782,7 @@
         if (!e) return;
         const rules = (e.rules || []).map((r) => `<li>#${escapeHtml(r.id)} ${escapeHtml(r.name)}</li>`).join('') || '<li>—</li>';
         openDrawer(`${e.vip_name} (${e.extip} → ${e.mappedip})`, `
-            <p>${provBadge(e.provenance)} <span class="bp-dossier-badge is-cfg">${escapeHtml(e.status)}</span></p>
+            <p>${provBadge(e.provenance)} <span class="bp-dossier-badge is-cfg">${escapeHtml(codeLabel(e.status))}</span></p>
             <p class="bp-dossier-mono">${escapeHtml(e.extintf)} | ${escapeHtml((e.services || []).join(', ') || 'ALL')}</p>
             <h4>${escapeHtml(tr('bpDossierColRules'))}</h4><ul>${rules}</ul>
             <div class="bp-dossier-drawer-actions">
@@ -766,7 +840,10 @@
     });
 
     document.getElementById('btnBpDossierRefresh')?.addEventListener('click', () => loadDossier(true));
-    document.getElementById('btnBpDossierDrawerClose')?.addEventListener('click', closeDrawer);
+    document.getElementById('btnBpDossierDrawerClose')?.addEventListener('click', () => {
+        closeDrawer();
+        drawerOpener?.focus();
+    });
 
     document.getElementById('bpDossierBody')?.addEventListener('click', (e) => {
         const t = e.target instanceof Element ? e.target : null;
@@ -798,9 +875,9 @@
             const grp = row.getAttribute('data-group') || '';
             const item = (dossierData?.portchannels || []).find((x) => x.device_ip === devIp && String(x.group) === String(grp));
             if (item) {
-                const mems = (item.members || []).map((m) => `<li>${escapeHtml(m.port)} — ${escapeHtml(m.status)} (${escapeHtml(m.flags || 'cfg')})</li>`).join('');
+                const mems = (item.members || []).map((m) => `<li>${escapeHtml(m.port)} — ${escapeHtml(codeLabel(m.status))}${m.flags ? ` (${escapeHtml(m.flags)})` : ''}</li>`).join('');
                 openDrawer(`${item.device_name} — ${item.port_channel}`, `
-                    <p>${provBadge(item.provenance)} <span class="bp-meta">${escapeHtml(item.protocol)} | ${escapeHtml(item.status)}</span></p>
+                    <p>${provBadge(item.provenance)} <span class="bp-meta">${escapeHtml(item.protocol)} | ${escapeHtml(codeLabel(item.status))}</span></p>
                     <ul>${mems}</ul>
                 `);
             }
@@ -808,7 +885,7 @@
             const devIp = row.getAttribute('data-dev-ip') || '';
             const item = (dossierData?.stp || []).find((x) => x.device_ip === devIp);
             if (item) {
-                openDrawer(`${item.device_name} — STP (${item.mode})`, `
+                openDrawer(`${item.device_name} — STP (${codeLabel(item.mode)})`, `
                     <p>${provBadge(item.provenance)}</p>
                     <p>${escapeHtml(tr('bpDossierColRootFor'))}: ${escapeHtml((item.root_bridge_for || []).join(', ') || '—')}</p>
                     <p>PortFast default: ${item.portfast_default ? 'ON' : 'OFF'} | BPDU Guard default: ${item.bpduguard_default ? 'ON' : 'OFF'}</p>
@@ -822,7 +899,7 @@
                 const listItems = (item.selectors && item.selectors.length ? item.selectors : item.pools || [])
                     .map((s) => `<li>${escapeHtml(s)}</li>`).join('') || '<li>—</li>';
                 openDrawer(`${item.device_name} — ${item.name}`, `
-                    <p>${provBadge(item.provenance)} <span class="bp-meta">${escapeHtml(item.kind)} | ${escapeHtml(item.status)}</span></p>
+                    <p>${provBadge(item.provenance)} <span class="bp-meta">${escapeHtml(VPN_KINDS[item.kind] || item.kind)} | ${escapeHtml(codeLabel(item.status))}</span></p>
                     <p class="bp-dossier-mono">${escapeHtml(tr('bpDossierColPeer'))}: ${escapeHtml(item.remote_gw || '—')}</p>
                     <h4>${escapeHtml(tr('bpDossierColSelectors'))}</h4><ul>${listItems}</ul>
                 `);

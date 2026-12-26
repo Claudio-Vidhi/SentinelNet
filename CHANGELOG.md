@@ -10,6 +10,19 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- **Network dossier**, a second page of the Blueprint tab: what an
+  organization's network looks like today, read from the config backups without
+  contacting any device. It covers VLANs, trunks, port-channels, spanning tree,
+  routes, the zone matrix of the firewalls, published servers, VPNs, network
+  services, redundancy and the access ports, with the anomalies found listed at
+  the top. Cisco, FortiGate and Palo Alto backups are read; for the others the
+  page says so.
+- Dossier snapshots: save one before a change and compare it with the state
+  after. The comparison names each item added, removed or changed, and the
+  fields that differ.
+
 ## [0.76.6] - 2026-12-24
 
 ### Fixed

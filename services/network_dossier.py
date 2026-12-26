@@ -10,7 +10,8 @@ never opens SSH/REST connections and never writes to the database.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
+import copy
 from datetime import datetime, timezone
 import ipaddress
 import json
@@ -19,10 +20,13 @@ import re
 import threading
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
+import xml.etree.ElementTree as ET
 
 from ai import config_analyzer
-from core import backup_store, data_config
+from core import backup_store, core_engine, data_config
+from drivers.paloalto_panos import _safe_xml_root
 from fw_analyzers.fortios import _forti_get, _forti_set1, _forti_tree
+from fw_analyzers.panos import _first, _panos_collect, _panos_lines
 from redundancy import service as redundancy_service
 from services import blueprint_store, inventory_manager, route_table, vlan_routing
 from services.ip_investigation import CLEARTEXT_PORTS, OT_PORTS, RISKY_PORTS, scrub
@@ -995,12 +999,112 @@ def _parse_infra_fortios(content: str) -> Dict[str, Any]:
     }
 
 
+def _panos_xml(content: str) -> Optional[ET.Element]:
+    """Root of an XML export, None for the ``set`` format."""
+    text = (content or "").strip()
+    return _safe_xml_root(text) if text.startswith("<") else None
+
+
+def _panos_readable(content: str) -> bool:
+    """False for what the PAN-OS parsers cannot read: the curly-brace output of
+    ``show config running``, or a truncated XML. Read as an empty firewall, it
+    would be reported as one with no rules and no NTP."""
+    try:
+        return _panos_xml(content) is not None or bool(_panos_lines(content))
+    except (ET.ParseError, ValueError):
+        return False
+
+
+def _panos_vsys_texts(content: str) -> List[Tuple[str, str]]:
+    """``[(vsys, config)]``: each vsys with the shared part, none of the others."""
+    root = _panos_xml(content)
+    if root is not None:
+        names = [e.get("name") or "" for v in root.iter("vsys") for e in v.findall("entry")]
+        if len(names) < 2:
+            return [(names[0] if names else "vsys1", content)]
+        out = []
+        for name in names:
+            tree = copy.deepcopy(root)
+            for v in tree.iter("vsys"):
+                for e in v.findall("entry"):
+                    if e.get("name") != name:
+                        v.remove(e)
+            out.append((name, ET.tostring(tree, encoding="unicode")))
+        return out
+    shared: List[str] = []
+    by_vsys: Dict[str, List[str]] = {}
+    for _toks, raw in _panos_lines(content):
+        m = re.match(r"set\s+vsys\s+(\S+)\s+(.+)", raw, re.IGNORECASE)
+        if m:
+            by_vsys.setdefault(m.group(1), []).append(f"set {m.group(2)}")
+        else:
+            shared.append(raw)
+    if not by_vsys:
+        return [("vsys1", content)]
+    return [(name, "\n".join(shared + body)) for name, body in by_vsys.items()]
+
+
+def _extract_panos_vpn(dev_ip: str, dev_name: str, content: str) -> List[Dict[str, Any]]:
+    """IPsec tunnels with the peer of their IKE gateway and the remote proxy-ids."""
+    tunnels: List[Tuple[str, str, List[str]]] = []
+    root = _panos_xml(content)
+    if root is not None:
+        peers = {
+            g.get("name") or "": (g.findtext("peer-address/ip") or g.findtext("peer-address/fqdn") or "").strip()
+            for g in root.findall(".//network/ike/gateway/entry")
+        }
+        for t in root.findall(".//network/tunnel/ipsec/entry"):
+            gw = t.find("auto-key/ike-gateway/entry")
+            tunnels.append((
+                t.get("name") or "",
+                peers.get(gw.get("name") or "", "") if gw is not None else "",
+                [(r.text or "").strip() for r in t.findall("auto-key/proxy-id/entry/remote") if r.text],
+            ))
+    else:
+        lines = _panos_lines(content)
+        peers = {
+            name: _first(e, "peer-address", "ip") or _first(e, "peer-address", "fqdn")
+            for name, e in _panos_collect(lines, ("network", "ike", "gateway")).items()
+        }
+        for name, e in _panos_collect(lines, ("network", "tunnel", "ipsec")).items():
+            remotes = [p[p.index("remote") + 1] for p in e["parts"]
+                       if p[:2] == ["auto-key", "proxy-id"] and "remote" in p[:-1]]
+            tunnels.append((name, peers.get(_first(e, "auto-key", "ike-gateway"), ""), remotes))
+    return [{
+        "device_ip": dev_ip,
+        "device_name": dev_name,
+        "kind": "ipsec",
+        "name": name,
+        "remote_gw": peer,
+        "selectors": remotes,
+        "pools": [],
+        "status": "not_checked_live",
+        "observed_at": None,
+        "provenance": NOT_CHECKED_LIVE,
+    } for name, peer, remotes in tunnels]
+
+
 def _parse_infra_panos(content: str) -> Dict[str, Any]:
+    root = _panos_xml(content)
+    if root is not None:
+        def texts(*paths: str, xml: ET.Element = root) -> List[str]:
+            return _dedup_keep_order([e.text or "" for p in paths for e in xml.findall(p)])
+
+        return {
+            "ntp": texts(".//deviceconfig/system/ntp-servers//ntp-server-address"),
+            "dns": texts(".//deviceconfig/system/dns-setting/servers/primary",
+                         ".//deviceconfig/system/dns-setting/servers/secondary"),
+            "syslog": texts(".//log-settings/syslog/entry/server/entry/server"),
+            "dhcp_helpers": [],
+            "aaa": texts(*(f".//server-profile/{kind}/entry/server/entry/{tag}"
+                           for kind in ("radius", "tacplus", "ldap") for tag in ("ip-address", "address"))),
+            "snmp": texts(".//log-settings/snmptrap/entry/version//server/entry/manager"),
+        }
     ntp = re.findall(r"ntp-server-address\s+(\S+)", content or "")
     dns = re.findall(r"dns-setting\s+servers\s+(?:primary|secondary)\s+(\S+)", content or "")
     syslog = re.findall(r"log-settings\s+syslog\s+\S+\s+server\s+\S+\s+server\s+(\S+)", content or "")
-    aaa = re.findall(r"server-profile\s+(?:radius|tacplus|ldap)\s+\S+\s+server\s+\S+\s+(?:ip-address|server)\s+(\S+)", content or "")
-    snmp = re.findall(r"log-settings\s+snmp\s+\S+\s+version\s+\S+\s+server\s+\S+\s+manager\s+(\S+)", content or "")
+    aaa = re.findall(r"server-profile\s+(?:radius|tacplus|ldap)\s+\S+\s+server\s+\S+\s+(?:ip-address|address)\s+(\S+)", content or "")
+    snmp = re.findall(r"log-settings\s+snmptrap\s+\S+\s+version\s+\S+\s+server\s+\S+\s+manager\s+(\S+)", content or "")
     return {
         "ntp": _dedup_keep_order(ntp),
         "dns": _dedup_keep_order(dns),
@@ -1210,6 +1314,8 @@ def _ios_redundancy_and_edge(
     active_single_trunks: List[str] = []
     po_member_counts = {str(p["group"]): len(p.get("members") or []) for p in portchannels_dev}
 
+    trunk_ports: Dict[str, List[str]] = {g: [] for g in po_member_counts}
+
     active_access: List[str] = []
     vlan1_ports: List[str] = []
     no_pf_ports: List[str] = []
@@ -1220,6 +1326,9 @@ def _ios_redundancy_and_edge(
         mode = iface.get("mode") or ""
         shut = bool(iface.get("shutdown"))
         cg = str(iface.get("channel_group") or "").strip()
+
+        if cg and not shut:
+            trunk_ports.setdefault(cg, []).append(iname)
 
         if iface.get("acl_in") or iface.get("acl_out"):
             edge_acls_out.append({
@@ -1255,18 +1364,15 @@ def _ios_redundancy_and_edge(
             if not (stp_cfg.get("bpduguard_default") or g.get("bpduguard")):
                 no_bg_ports.append(iname)
 
-    logical_uplinks = len(active_trunk_pos) + len(active_single_trunks)
-    if logical_uplinks > 0:
-        # A bundle of two or more links survives the loss of one.
-        links = len(active_single_trunks) + sum(max(po_member_counts.get(g, 0), 1) for g in active_trunk_pos)
-        anoms = ["single_uplink_spof"] if links == 1 else []
+    links = [{"name": f"Po{g}", "count": max(po_member_counts.get(g, 0), 1), "ports": trunk_ports.get(g, [])}
+             for g in sorted(active_trunk_pos)]
+    links += [{"name": n, "count": 1, "ports": [n]} for n in active_single_trunks]
+    if links:
         spof_out.append({
             "device_ip": dev_ip,
             "device_name": dev_name,
-            "logical_uplinks": logical_uplinks,
-            "trunk_portchannels": sorted(active_trunk_pos),
-            "single_trunks": active_single_trunks,
-            "anomalies": anoms,
+            "links": links,
+            "anomalies": [],
             "provenance": CONFIGURED_ONLY,
         })
 
@@ -1286,6 +1392,73 @@ def _ios_redundancy_and_edge(
             "anomalies": sw_anoms,
             "provenance": CONFIGURED_ONLY,
         })
+
+
+def _is_network_neighbor(neighbor: Dict[str, Any]) -> bool:
+    """False for what hangs off a switch: access points, phones, servers. An
+    access point announces itself as "Router Trans-Bridge"."""
+    caps = (neighbor.get("capabilities") or "").lower()
+    return not caps or "switch" in caps or ("router" in caps and "trans" not in caps)
+
+
+def _apply_uplink_direction(
+    rows: List[Dict[str, Any]],
+    neighbors: Dict[str, List[Dict[str, Any]]],
+    names: Dict[str, str],
+    roots: Set[str],
+) -> None:
+    """Split the trunks of each switch by where they lead, then flag the ones
+    with a single way up.
+
+    ``roots`` are the firewalls and the switches that route: a trunk towards a
+    device nearer to them is an uplink, a farther one a downlink, an equal one a
+    peer. A trunk whose neighbor is not known stays ``unknown`` and counts as a
+    possible uplink: no switch is called at risk on a guess."""
+    by_name = {core_engine.base_hostname(n).lower(): ip for ip, n in names.items()}
+
+    def resolve(n: Dict[str, Any]) -> str:
+        ip = n.get("neighbor_ip") or ""
+        return ip if ip in names else by_name.get(core_engine.base_hostname(n.get("neighbor_id") or "").lower(), "")
+
+    graph: Dict[str, Set[str]] = {}
+    for ip, found in neighbors.items():
+        for n in found:
+            other = resolve(n)
+            if other and other != ip:
+                graph.setdefault(ip, set()).add(other)
+                graph.setdefault(other, set()).add(ip)
+    dist = {ip: 0 for ip in roots if ip in graph}
+    queue = deque(dist)
+    while queue:
+        cur = queue.popleft()
+        for other in graph[cur]:
+            if other not in dist:
+                dist[other] = dist[cur] + 1
+                queue.append(other)
+
+    for row in rows:
+        ip = row["device_ip"]
+        by_port: Dict[str, List[Dict[str, Any]]] = {}
+        for n in neighbors.get(ip) or []:
+            by_port.setdefault(core_engine._normalize_iface(n.get("local_port") or ""), []).append(n)
+        sides: Dict[str, List[str]] = {"uplinks": [], "downlinks": [], "peers": [], "unknown": []}
+        ways_up = 0
+        for link in row.pop("links"):
+            found = [n for p in link["ports"] for n in by_port.get(core_engine._normalize_iface(p), [])]
+            known = [dist[o] for o in map(resolve, found) if o in dist and o != ip]
+            if ip in dist and known:
+                nearest = min(known)
+                side = "uplinks" if nearest < dist[ip] else "peers" if nearest == dist[ip] else "downlinks"
+            elif found and not any(_is_network_neighbor(n) for n in found):
+                side = "downlinks"
+            else:
+                side = "unknown"
+            sides[side].append(link["name"])
+            if side in ("uplinks", "unknown"):
+                ways_up += link["count"]
+        row.update(sides)
+        if ways_up == 1 and not sides["peers"]:
+            row["anomalies"].append("single_uplink_spof")
 
 
 def _build_findings(
@@ -1333,7 +1506,7 @@ def _build_findings(
 
     for s in stp_out:
         for code in s["anomalies"]:
-            _add("warning", code, "stp", s["device_name"], s["device_name"], s["device_ip"], f"{s['device_name']} ({s['mode']})", s["provenance"])
+            _add("warning", code, "stp", s["device_name"], s["device_name"], s["device_ip"], s['device_name'] if s['mode'] == 'unknown' else f"{s['device_name']} ({s['mode']})", s["provenance"])
 
     for zm in zones_matrix_out:
         for c in zm["cells"]:
@@ -1416,11 +1589,15 @@ def build_dossier(org: str) -> Dict[str, Any]:
     spof_out: List[Dict[str, Any]] = []
     edge_acls_out: List[Dict[str, Any]] = []
     edge_switches_out: List[Dict[str, Any]] = []
+    neighbors: Dict[str, List[Dict[str, Any]]] = {}
+    names: Dict[str, str] = {}
+    roots: Set[str] = set()
 
     for dev in sorted(devices, key=lambda d: (d.get("Hostname") or d.get("Name") or d.get("IP") or "").lower()):
         dev_ip = dev["IP"]
         dev_name = (dev.get("Hostname") or dev.get("Name") or dev_ip).strip()
         vendor = (dev.get("Vendor") or "").strip()
+        names[dev_ip] = dev_name
 
         bpath, _ = config_analyzer._find_freshest_backup(dev_ip, key)
         if not bpath:
@@ -1452,6 +1629,14 @@ def build_dossier(org: str) -> Dict[str, Any]:
             })
             continue
 
+        if cfg_type == "panos" and not _panos_readable(raw_content):
+            unsup_cnt += 1
+            cov_devices.append({
+                "ip": dev_ip, "name": dev_name, "vendor": vendor or cfg_type,
+                "status": "unreadable", "backup_mtime": bmtime, "has_ops_snapshot": False,
+            })
+            continue
+
         has_ops = bool(
             _extract_section(raw_content, "SHOW ETHERCHANNEL SUMMARY")
             or _extract_section(raw_content, "SHOW SPANNING-TREE SUMMARY")
@@ -1472,6 +1657,7 @@ def build_dossier(org: str) -> Dict[str, Any]:
                 fhrp_out, spof_out, edge_acls_out, edge_switches_out,
             )
             vpn_out.extend(_extract_ios_vpn(dev_ip, dev_name, analysis))
+            neighbors[dev_ip] = core_engine.parse_cdp_lldp_neighbors(raw_content)
             cov_status = "parsed" if has_ops else "partial"
             if cov_status == "partial":
                 partial_cnt += 1
@@ -1500,11 +1686,13 @@ def build_dossier(org: str) -> Dict[str, Any]:
             cov_status = "parsed"
         else:
             # PAN-OS (set CLI or XML)
-            penv = parse_panos_config(raw_content)
-            zones_matrix_out.append(
-                _build_zone_matrix_for_env(dev_ip, dev_name, "panos", "vsys1", penv)
-            )
-            exposed_out.extend(_extract_exposed_servers(dev_ip, dev_name, "vsys1", penv))
+            for vsys, vtext in _panos_vsys_texts(raw_content):
+                penv = parse_panos_config(vtext)
+                zones_matrix_out.append(
+                    _build_zone_matrix_for_env(dev_ip, dev_name, "panos", vsys, penv)
+                )
+                exposed_out.extend(_extract_exposed_servers(dev_ip, dev_name, vsys, penv))
+            vpn_out.extend(_extract_panos_vpn(dev_ip, dev_name, raw_content))
             parsed_cnt += 1
             cov_status = "parsed"
 
@@ -1518,6 +1706,8 @@ def build_dossier(org: str) -> Dict[str, Any]:
             1 for v in (analysis.get("vlans") or [])
             if isinstance(v, dict) and v.get("svi") and v["svi"].get("ip") and not v["svi"].get("shutdown")
         )
+        if cfg_type != "ios" or active_svi_count >= 2:
+            roots.add(dev_ip)
         infra_out.append({
             "device_ip": dev_ip,
             "device_name": dev_name,
@@ -1602,6 +1792,7 @@ def build_dossier(org: str) -> Dict[str, Any]:
         })
 
     _apply_infra_consistency(infra_out)
+    _apply_uplink_direction(spof_out, neighbors, names, roots)
     findings_out = _build_findings(
         vlans_out, trunks_out, portchannels_out, stp_out,
         zones_matrix_out, exposed_out, vpn_out, infra_out,
@@ -1742,17 +1933,58 @@ def _load_snapshot_dossier(org: str, snap_id: str) -> Tuple[Dict[str, Any], Dict
     return {"id": rec["id"], "created_at": rec.get("created_at", ""), "label": rec.get("label", "")}, rec["dossier"]
 
 
-def _diff_keyed(base_items: list, target_items: list, key_fn, val_fn) -> Dict[str, list]:
-    bmap = {key_fn(x): x for x in base_items}
-    tmap = {key_fn(x): x for x in target_items}
-    added = [tmap[k] for k in sorted(tmap.keys() - bmap.keys())]
-    removed = [bmap[k] for k in sorted(bmap.keys() - tmap.keys())]
-    changed = []
+def _diff_value(before: Any, after: Any) -> Tuple[str, str]:
+    """The two sides as text; of two lists only the elements that differ."""
+    if isinstance(before, dict) or isinstance(after, dict):
+        before = [f"{k}: {v}" for k, v in (before or {}).items()]
+        after = [f"{k}: {v}" for k, v in (after or {}).items()]
+    if isinstance(before, list) or isinstance(after, list):
+        b, a = [str(x) for x in before or []], [str(x) for x in after or []]
+        return ", ".join(x for x in b if x not in a), ", ".join(x for x in a if x not in b)
+    return ("" if before is None else str(before)), ("" if after is None else str(after))
+
+
+def _diff_items(base: list, target: list, key_fn, label_fn, fields_fn) -> Dict[str, list]:
+    """Items added, removed and changed, the last with the fields that differ.
+
+    What was read from the device and what is only configured are different
+    facts: an item whose source changed is listed apart, not as a change."""
+    bmap = {key_fn(x): x for x in base}
+    tmap = {key_fn(x): x for x in target}
+    changed, not_comparable = [], []
     for k in sorted(bmap.keys() & tmap.keys()):
-        bv, tv = val_fn(bmap[k]), val_fn(tmap[k])
-        if bv != tv:
-            changed.append({"key": k, "before": bmap[k], "after": tmap[k]})
-    return {"added": added, "removed": removed, "changed": changed}
+        b, t = bmap[k], tmap[k]
+        if b.get("provenance") != t.get("provenance"):
+            not_comparable.append(label_fn(t))
+            continue
+        bf, tf = fields_fn(b), fields_fn(t)
+        fields = []
+        for name in tf:
+            before, after = _diff_value(bf[name], tf[name])
+            if before != after:
+                fields.append({"field": name, "before": before, "after": after})
+        if fields:
+            changed.append({"label": label_fn(t), "fields": fields})
+    return {
+        "added": [label_fn(tmap[k]) for k in sorted(tmap.keys() - bmap.keys())],
+        "removed": [label_fn(bmap[k]) for k in sorted(bmap.keys() - tmap.keys())],
+        "changed": changed,
+        "not_comparable": not_comparable,
+    }
+
+
+def _pick(*names: str):
+    return lambda item: {n: item.get(n) for n in names}
+
+
+def _on_device(*names: str):
+    """Label "<device> <names...>" of an item."""
+    return lambda item: " ".join(str(x) for x in [item["device_name"], *(item.get(n) for n in names)] if x)
+
+
+def _rule_text(r: Dict[str, Any]) -> str:
+    off = " (disabled)" if r.get("disabled") else ""
+    return f"#{r['id']} {r['action']} {r['src']} -> {r['dst']} {r['service']}{off}"
 
 
 def diff_dossier(org: str, base_id: str, target_id: str = "current") -> Dict[str, Any]:
@@ -1760,75 +1992,90 @@ def diff_dossier(org: str, base_id: str, target_id: str = "current") -> Dict[str
     base_meta, base = _load_snapshot_dossier(org, base_id)
     tgt_meta, tgt = _load_snapshot_dossier(org, target_id)
 
-    # Live and configured routes are different lists: comparing one with the
-    # other would report the source changing as a change of the network.
-    b_prov = {d["device_ip"]: d.get("provenance") for d in base.get("routes") or []}
-    t_prov = {d["device_ip"]: d.get("provenance") for d in tgt.get("routes") or []}
-    not_comparable = {ip for ip in b_prov.keys() & t_prov.keys() if b_prov[ip] != t_prov[ip]}
-    b_routes = [
-        {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
-        for d in base.get("routes") or [] if d["device_ip"] not in not_comparable for r in d.get("routes") or []
-    ]
-    t_routes = [
-        {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
-        for d in tgt.get("routes") or [] if d["device_ip"] not in not_comparable for r in d.get("routes") or []
-    ]
-    b_cells = [
-        {**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
-        for z in base.get("zones_matrix") or [] for c in z.get("cells") or []
-    ]
-    t_cells = [
-        {**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
-        for z in tgt.get("zones_matrix") or [] for c in z.get("cells") or []
-    ]
+    def section(get, key_names, label_fn, fields_fn) -> Dict[str, list]:
+        return _diff_items(get(base), get(tgt), lambda x: tuple(str(x.get(n) or "") for n in key_names),
+                           label_fn, fields_fn)
+
+    def rows(name: str, sub: str = ""):
+        return lambda d: ((d.get(name) or {}).get(sub) if sub else d.get(name)) or []
+
+    # Routes: the source is per device, so the devices are matched first.
+    sources = [{d["device_ip"]: d.get("provenance") for d in x.get("routes") or []} for x in (base, tgt)]
+    mixed = {ip for ip in sources[0].keys() & sources[1].keys() if sources[0][ip] != sources[1][ip]}
+
+    def routes(d):
+        return [{**r, "device_ip": dev["device_ip"], "device_name": dev["device_name"]}
+                for dev in d.get("routes") or [] if dev["device_ip"] not in mixed
+                for r in dev.get("routes") or []]
+
+    def cells(d):
+        return [{**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
+                for z in d.get("zones_matrix") or [] for c in z.get("cells") or []]
+
+    dev = ("device_ip",)
+    sections = {
+        "vlans": section(
+            rows("vlans"), ("vlan_id",), lambda v: f"VLAN {v['vlan_id']}",
+            lambda v: {"names": v.get("names_by_device"),
+                       "gateways": [f"{g['device_name']} {g['ip']}" for g in v.get("gateways") or []],
+                       "access_port_count": v.get("access_port_count"),
+                       "devices": v.get("devices")}),
+        "trunks": section(
+            rows("trunks"), dev + ("interface",), _on_device("interface"),
+            _pick("allowed_vlans", "native_vlan", "shutdown", "channel_group")),
+        "portchannels": section(
+            rows("portchannels"), dev + ("group",), _on_device("port_channel"),
+            lambda p: {"status": p.get("status"), "protocol": p.get("protocol"),
+                       "members": [f"{m['port']} {m['status']}" for m in p.get("members") or []]}),
+        "stp": section(
+            rows("stp"), dev, _on_device(),
+            _pick("mode", "root_bridge_for", "vlan_priorities", "root_primary_vlans",
+                  "portfast_default", "bpduguard_default")),
+        "routes": section(
+            routes, dev + ("vrf", "network", "gateway"), _on_device("network", "gateway", "vrf"),
+            _pick("interface", "type", "distance")),
+        "zones": section(
+            cells, dev + ("vdom", "src", "dst"),
+            lambda c: f"{c['device_name']} ({c['vdom']}) {c['src']} -> {c['dst']}",
+            lambda c: {"posture": c.get("posture"), "rules": [_rule_text(r) for r in c.get("rules") or []]}),
+        "exposed": section(
+            rows("exposed_servers"), dev + ("vdom", "vip_name"), _on_device("vip_name"),
+            _pick("status", "extip", "mappedip", "extport", "mappedport", "services")),
+        "vpn": section(
+            rows("vpn"), dev + ("kind", "name"), _on_device("name"),
+            _pick("status", "remote_gw", "selectors", "pools")),
+        "services": section(
+            rows("infra_services"), dev, _on_device(),
+            lambda x: {**_pick("ntp", "dns", "syslog", "aaa", "snmp")(x),
+                       "dhcp_helpers": [f"{h['iface']} {'/'.join(h['servers'])}" for h in x.get("dhcp_helpers") or []]}),
+        "ha": section(
+            rows("redundancy", "groups"), ("name",), lambda g: g.get("name") or "",
+            lambda g: {"status": g.get("health"), "member_count": len(g.get("members") or [])}),
+        "fhrp": section(
+            rows("redundancy", "fhrp"), dev + ("interface", "protocol", "group"),
+            _on_device("interface", "protocol", "group"), _pick("vip", "priority", "preempt")),
+        "uplinks": section(
+            rows("redundancy", "spof_switches"), dev, _on_device(),
+            _pick("uplinks", "downlinks", "peers", "unknown")),
+        "edge": section(
+            rows("edge_security", "switches"), dev, _on_device(),
+            _pick("default_vlan1_ports", "missing_portfast_ports", "missing_bpduguard_ports")),
+        "acls": section(
+            rows("edge_security", "acls"), dev + ("interface",), _on_device("interface"),
+            _pick("acl_in", "acl_out")),
+    }
+    sections["routes"]["not_comparable"] = sorted(
+        d["device_name"] for d in tgt.get("routes") or [] if d["device_ip"] in mixed)
 
     b_find = {(f["code"], f["section"], f["target"], f["device_ip"]): f for f in base.get("findings") or []}
     t_find = {(f["code"], f["section"], f["target"], f["device_ip"]): f for f in tgt.get("findings") or []}
-
-    sections = {
-        "vlans": _diff_keyed(
-            base.get("vlans") or [], tgt.get("vlans") or [],
-            lambda v: str(v["vlan_id"]),
-            lambda v: (v.get("names_by_device"), v.get("gateways"), v.get("anomalies")),
-        ),
-        "trunks": _diff_keyed(
-            base.get("trunks") or [], tgt.get("trunks") or [],
-            lambda t: f"{t['device_ip']}::{t['interface']}",
-            lambda t: (t.get("allowed_vlans"), t.get("native_vlan"), t.get("shutdown"), t.get("anomalies")),
-        ),
-        "routes": _diff_keyed(
-            b_routes, t_routes,
-            lambda r: f"{r['device_ip']}::{r.get('vrf', '')}::{r['network']}::{r.get('gateway', '')}",
-            lambda r: (r.get("interface"), r.get("type"), r.get("distance")),
-        ),
-        "zones": _diff_keyed(
-            b_cells, t_cells,
-            lambda c: f"{c['device_ip']}::{c['vdom']}::{c['src']}->{c['dst']}",
-            lambda c: (c.get("posture"), c.get("permit_count"), c.get("deny_count"), c.get("risk_tags")),
-        ),
-        "exposed": _diff_keyed(
-            base.get("exposed_servers") or [], tgt.get("exposed_servers") or [],
-            lambda e: f"{e['device_ip']}::{e['vdom']}::{e['vip_name']}",
-            lambda e: (e.get("status"), e.get("extip"), e.get("mappedip"), e.get("services")),
-        ),
-        "vpn": _diff_keyed(
-            base.get("vpn") or [], tgt.get("vpn") or [],
-            lambda v: f"{v['device_ip']}::{v['kind']}::{v['name']}",
-            lambda v: (v.get("status"), v.get("remote_gw"), v.get("selectors")),
-        ),
-    }
-
-    findings_delta = {
-        "new": [t_find[k] for k in sorted(t_find.keys() - b_find.keys())],
-        "resolved": [b_find[k] for k in sorted(b_find.keys() - t_find.keys())],
-    }
-
     return {
         "org": org,
         "base": base_meta,
         "target": tgt_meta,
         "sections": sections,
-        "findings": findings_delta,
-        "routes_not_comparable": sorted(
-            d["device_name"] for d in tgt.get("routes") or [] if d["device_ip"] in not_comparable),
+        "findings": {
+            "new": [t_find[k] for k in sorted(t_find.keys() - b_find.keys())],
+            "resolved": [b_find[k] for k in sorted(b_find.keys() - t_find.keys())],
+        },
     }

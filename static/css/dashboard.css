@@ -6314,6 +6314,20 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .bp-dossier-table { width: 100%; font-size: 12.5px; }
 .bp-dossier-row { cursor: pointer; }
 .bp-dossier-row:hover { background: var(--surface-2); }
+.bp-dossier-rowbtn {
+  width: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+}
+.bp-dossier-rowbtn:hover { text-decoration: underline; }
+.bp-dossier-search, .bp-dossier-diff-bar input {
+  padding: 8px 10px; border: var(--seam) solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+}
+.bp-dossier-fw-strip .btn.active { border-color: var(--primary); color: var(--primary); }
+.bp-dossier-body ul, .bp-dossier-drawer ul { padding-left: 20px; }
+.bp-dossier-diff-sec { margin: 10px 0; font-size: 12.5px; }
+.bp-dossier-diff-sec summary { cursor: pointer; font-weight: 600; }
+.bp-dossier-diff-sec li { margin: 4px 0; overflow-wrap: anywhere; }
 .bp-dossier-mono { font-family: var(--font-code); font-size: 12px; }
 .bp-dossier-badge {
   display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;

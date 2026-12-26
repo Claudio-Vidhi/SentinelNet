@@ -11,6 +11,33 @@ Open it from the «Blueprint di rete» tab (admins only) and pick the organizati
 The examples below use an organization with `10.10.0.0/16`, a `milano` hub and a
 `roma` branch.
 
+## Network dossier
+
+The tab has two pages: «Blueprint atteso» (the rest of this document) and
+«Dossier di rete», a read-only summary of the network as configured today. It is
+built from the latest config backups and from the last «Aggiorna dai gateway»; it
+never contacts a device. Service: `services/network_dossier.py`.
+
+- **Coverage.** Cisco (IOS, NX-OS), FortiGate and Palo Alto backups are read. The
+  devices left out are listed with the reason: no backup, vendor not supported,
+  or a format that cannot be read. For Palo Alto the `set` format and the XML
+  export are read, the curly-brace output of `show config running` is not.
+- **Origin.** Every row says whether the data was read from the device
+  («Snapshot») or is only written in its configuration («Solo config», «Non
+  verificato live»).
+- **Uplinks.** The direction of a trunk comes from the CDP/LLDP neighbors in the
+  backup: towards the firewalls and the switches that route it is an uplink. A
+  switch is reported as a single point of failure when only one link goes up. If
+  the neighbor is not known the trunk counts as a possible uplink, and the row
+  says that the direction is not known.
+- **Published servers.** One rule open to any source is enough to show a server
+  as open to anyone, even next to rules limited to some sources.
+
+«Confronto» saves snapshots (the latest 20 per organization, under
+`data/dossier_snapshots/`) and compares two of them, or one with the current
+state. An item that was read from the device in one and only from its
+configuration in the other is listed as not compared.
+
 ## Drafts
 
 Nothing in the Blueprint writes straight to the model. Every edit (a new

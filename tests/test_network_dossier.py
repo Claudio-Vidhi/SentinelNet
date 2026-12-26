@@ -333,10 +333,94 @@ interface Vlan20
             network_dossier._ios_redundancy_and_edge(
                 "192.0.2.10", "sw", "", {"interfaces": [{"name": "Port-channel1", "mode": "trunk"}]},
                 [{"group": "1", "members": members}], [], out, [], [])
+            network_dossier._apply_uplink_direction(out, {}, {"192.0.2.10": "sw"}, set())
             return out[0]["anomalies"]
 
         self.assertEqual(anomalies([{}, {}]), [])
         self.assertEqual(anomalies([{}]), ["single_uplink_spof"])
+
+    def test_uplink_direction_from_neighbors(self):
+        names = {"192.0.2.1": "core", "192.0.2.2": "dist", "192.0.2.3": "acc"}
+
+        def row(ip, *ports):
+            return {"device_ip": ip, "device_name": names[ip], "anomalies": [],
+                    "links": [{"name": p, "count": 1, "ports": [p]} for p in ports]}
+
+        def nb(port, name, caps="Switch IGMP"):
+            return {"local_port": port, "neighbor_id": name, "neighbor_ip": None, "capabilities": caps}
+
+        rows = [row("192.0.2.1", "GigabitEthernet0/1"),
+                row("192.0.2.2", "GigabitEthernet0/1", "GigabitEthernet0/2", "GigabitEthernet0/3"),
+                row("192.0.2.3", "GigabitEthernet0/1", "GigabitEthernet0/2")]
+        network_dossier._apply_uplink_direction(rows, {
+            "192.0.2.1": [nb("Gi0/1", "dist.example.com")],
+            "192.0.2.2": [nb("Gi0/1", "core"), nb("Gi0/2", "acc"), nb("Gi0/3", "ap-01", "Router Trans-Bridge")],
+        }, names, {"192.0.2.1"})
+        core, dist, acc = rows
+        self.assertEqual((core["downlinks"], core["anomalies"]), (["GigabitEthernet0/1"], []))
+        # Three trunks, one way up: the two below it do not make it redundant.
+        self.assertEqual(dist["uplinks"], ["GigabitEthernet0/1"])
+        self.assertEqual(dist["downlinks"], ["GigabitEthernet0/2", "GigabitEthernet0/3"])
+        self.assertEqual(dist["anomalies"], ["single_uplink_spof"])
+        # Neighbors not known: nothing is claimed.
+        self.assertEqual((len(acc["unknown"]), acc["anomalies"]), (2, []))
+
+    def test_panos_vsys_vpn_and_services_same_in_xml_and_set(self):
+        xml = """<config><shared><log-settings><syslog><entry name="s"><server><entry name="a">
+<server>192.0.2.9</server></entry></server></entry></syslog></log-settings></shared>
+<devices><entry name="localhost.localdomain">
+<deviceconfig><system><ntp-servers><primary-ntp-server><ntp-server-address>192.0.2.8</ntp-server-address>
+</primary-ntp-server></ntp-servers></system></deviceconfig>
+<network><ike><gateway><entry name="gw"><peer-address><ip>198.51.100.1</ip></peer-address></entry></gateway></ike>
+<tunnel><ipsec><entry name="to-branch"><auto-key><ike-gateway><entry name="gw"/></ike-gateway>
+<proxy-id><entry name="p"><remote>10.20.0.0/24</remote></entry></proxy-id></auto-key></entry></ipsec></tunnel></network>
+<vsys><entry name="vsys1"><zone><entry name="it"/></zone><rulebase><security><rules><entry name="r1">
+<from><member>it</member></from><to><member>it</member></to><action>allow</action></entry></rules></security></rulebase></entry>
+<entry name="vsys2"><zone><entry name="ot"/></zone><rulebase><security><rules><entry name="r2">
+<from><member>ot</member></from><to><member>ot</member></to><action>deny</action></entry></rules></security></rulebase></entry>
+</vsys></entry></devices></config>"""
+        cli = """set shared log-settings syslog s server a server 192.0.2.9
+set deviceconfig system ntp-servers primary-ntp-server ntp-server-address 192.0.2.8
+set network ike gateway gw peer-address ip 198.51.100.1
+set network tunnel ipsec to-branch auto-key ike-gateway gw
+set network tunnel ipsec to-branch auto-key proxy-id p remote 10.20.0.0/24
+set vsys vsys1 rulebase security rules r1 from it
+set vsys vsys1 rulebase security rules r1 to it
+set vsys vsys1 rulebase security rules r1 action allow
+set vsys vsys2 rulebase security rules r2 from ot
+set vsys vsys2 rulebase security rules r2 to ot
+set vsys vsys2 rulebase security rules r2 action deny
+"""
+        for text in (xml, cli):
+            rules = {v: [p.name for p in network_dossier.parse_panos_config(t).policies]
+                     for v, t in network_dossier._panos_vsys_texts(text)}
+            self.assertEqual({v: [n for n in r if n in ("r1", "r2")] for v, r in rules.items()},
+                             {"vsys1": ["r1"], "vsys2": ["r2"]})
+            vpn = network_dossier._extract_panos_vpn("192.0.2.1", "fw", text)[0]
+            self.assertEqual((vpn["name"], vpn["remote_gw"], vpn["selectors"]),
+                             ("to-branch", "198.51.100.1", ["10.20.0.0/24"]))
+            infra = network_dossier.parse_infra_services(text, "panos")
+            self.assertEqual((infra["ntp"], infra["syslog"]), (["192.0.2.8"], ["192.0.2.9"]))
+            self.assertTrue(network_dossier._panos_readable(text))
+        self.assertFalse(network_dossier._panos_readable("config {\n  devices {\n  }\n}"))
+        self.assertFalse(network_dossier._panos_readable("<config><devices>"))
+
+    def test_diff_names_the_fields_and_sets_apart_a_changed_source(self):
+        def po(status, prov, *members):
+            return {"portchannels": [{
+                "device_ip": "192.0.2.10", "device_name": "sw", "group": "1", "port_channel": "Po1", "protocol": "LACP",
+                "status": status, "provenance": prov, "members": [{"port": m, "status": "bundled"} for m in members]}]}
+
+        def diff(a, b):
+            with patch.object(network_dossier, "_load_snapshot_dossier", side_effect=[({}, a), ({}, b)]):
+                return network_dossier.diff_dossier("acme", "x")["sections"]["portchannels"]
+
+        got = diff(po("up", "SNAPSHOT", "Gi1", "Gi2"), po("down", "SNAPSHOT", "Gi1"))
+        self.assertEqual(got["changed"], [{"label": "sw Po1", "fields": [
+            {"field": "status", "before": "up", "after": "down"},
+            {"field": "members", "before": "Gi2 bundled", "after": ""}]}])
+        got = diff(po("up", "SNAPSHOT", "Gi1"), po("not_checked_live", "NOT_CHECKED_LIVE", "Gi1"))
+        self.assertEqual((got["changed"], got["not_comparable"]), ([], ["sw Po1"]))
 
     def test_diff_skips_routes_read_from_different_sources(self):
         def dossier(prov, net):
@@ -349,7 +433,7 @@ interface Vlan20
 
         mixed = diff(dossier("CONFIGURED_ONLY", "192.0.2.0/25"), dossier("SNAPSHOT", "192.0.2.128/25"))
         self.assertEqual(mixed["sections"]["routes"]["added"], [])
-        self.assertEqual(mixed["routes_not_comparable"], ["sw"])
+        self.assertEqual(mixed["sections"]["routes"]["not_comparable"], ["sw"])
         same = diff(dossier("SNAPSHOT", "192.0.2.0/25"), dossier("SNAPSHOT", "192.0.2.128/25"))
         self.assertEqual(len(same["sections"]["routes"]["added"]), 1)
 
@@ -514,8 +598,7 @@ class TestBuildDossierAndApi(unittest.TestCase):
         network_dossier._DOSSIER_CACHE.clear()
         config_analyzer._analyze_device_at.cache_clear()
         diff = network_dossier.diff_dossier("acme", s1["id"], "current")
-        added_vlans = [v["vlan_id"] for v in diff["sections"]["vlans"]["added"]]
-        self.assertIn("40", added_vlans)
+        self.assertIn("VLAN 40", diff["sections"]["vlans"]["added"])
 
     def test_api_route_auth_and_tenant_scope(self):
         c_adm = TestClient(app_server.app, raise_server_exceptions=False)
