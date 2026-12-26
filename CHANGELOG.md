@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-26
+
 ### Added
 
 - **Network dossier**, a second page of the Blueprint tab: what an
