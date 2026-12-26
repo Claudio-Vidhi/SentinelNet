@@ -5,6 +5,8 @@
 (extracted from core_engine.py — plan Phase 3 item 12; core_engine keeps
 re-exporting the public names so call sites are unchanged)."""
 
+import contextlib
+import contextvars
 import hashlib
 import json
 import logging
@@ -97,12 +99,19 @@ def sanitize_filename(filename: str) -> str:
     return sanitized or "device_unknown"
 
 
-def group_backup_dir(group: str, vendor: Optional[str] = None) -> str:
+def group_backup_path(group: str, vendor: Optional[str] = None) -> str:
     """Backup folder dedicated to a group/tenant, with subfolder per
-    vendor (backup-config/<group>/<vendor>/), created if absent."""
+    vendor (backup-config/<group>/<vendor>/). Never created here: readers
+    call this once per device."""
     path = os.path.join(BACKUP_FOLDER, sanitize_filename(group or "unknown"))
     if vendor:
         path = os.path.join(path, sanitize_filename(vendor.lower()))
+    return path
+
+
+def group_backup_dir(group: str, vendor: Optional[str] = None) -> str:
+    """group_backup_path(), created if absent."""
+    path = group_backup_path(group, vendor)
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -119,6 +128,58 @@ def save_backup(device, sys_name: str, config_out: str) -> str:
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(config_out)
     return file_path
+
+
+# {folder: {ip: [(dir, file), ...]}} while a single_backup_walk() is open.
+_walk_memo: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "backup_walk_memo", default=None)
+
+
+@contextlib.contextmanager
+def single_backup_walk():
+    """Inside this block every backup lookup shares one walk of the folder.
+
+    For operations that look up the backup of each device in turn: without it
+    each lookup walks the whole tenant folder again. The listing lives as long
+    as the block, so the next operation sees every backup saved meanwhile.
+    Usable as a decorator."""
+    if _walk_memo.get() is not None:
+        yield
+        return
+    token = _walk_memo.set({})
+    try:
+        yield
+    finally:
+        _walk_memo.reset(token)
+
+
+def _backup_index(walk_root: str) -> dict:
+    index: dict = {}
+    for root, _dirs, files in os.walk(walk_root):
+        for f in files:
+            if not f.endswith(".txt"):
+                continue
+            stem = f[:-4]
+            # <ip>.txt, or <name>-<ip>.txt / <name>_<ip>.txt where the name may
+            # hold separators too: every tail is a possible address.
+            index.setdefault(stem, []).append((root, f))
+            for i, char in enumerate(stem):
+                if char in "-_":
+                    index.setdefault(stem[i + 1:], []).append((root, f))
+    return index
+
+
+def backup_files(walk_root: str, ip: str) -> list:
+    """[(dir, file)] of every backup of ``ip`` under ``walk_root``."""
+    memo = _walk_memo.get()
+    if memo is None:
+        # One lookup: matching the names is cheaper than indexing them all.
+        tails = (f"-{ip}.txt", f"_{ip}.txt")
+        return [(root, f) for root, _dirs, files in os.walk(walk_root)
+                for f in files if f.endswith(tails) or f == f"{ip}.txt"]
+    if walk_root not in memo:
+        memo[walk_root] = _backup_index(walk_root)
+    return memo[walk_root].get(ip, [])
 
 
 def backup_times() -> dict:

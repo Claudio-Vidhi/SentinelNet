@@ -15,7 +15,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from core import db
+from core import backup_store, db
 from core.version import __version__
 from services import cve_intel, inventory_manager, segment_manager
 from services.config_drift import history
@@ -166,7 +166,10 @@ def collect_logging(tenant: str, devices: list, period_days: int) -> dict:
     conn = db.get_observability_connection()
     try:
         seen = {r["device_ip"]: (r["n"], r["last"]) for r in conn.execute(
+            # Without the hint SQLite walks the whole table in device_ip order
+            # to spare itself the GROUP BY.
             "SELECT device_ip, COUNT(*) AS n, MAX(ts) AS last FROM syslog_events "
+            "INDEXED BY idx_syslog_ts_tenant "
             "WHERE tenant = ? AND ts >= ? GROUP BY device_ip", (tenant, since))}
     finally:
         conn.close()
@@ -300,6 +303,7 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+@backup_store.single_backup_walk()
 def build_snapshot(tenant: str, generated_by: str) -> dict:
     mapping = load_mapping()
     period = int(mapping["period_days"])

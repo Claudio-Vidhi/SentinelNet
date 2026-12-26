@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from routers.deps import require_tab
 from pydantic import BaseModel
 
+from core import backup_store
 from core.app_settings import get_app_settings, save_app_settings
 from security import crypto_vault
 from security.security_manager import log_audit
@@ -313,6 +314,7 @@ _COMMON_GLOBAL_PREFIXES = (
     "ip ssh ", "service ", "radius ", "tacacs ",
 )
 
+@backup_store.single_backup_walk()
 def _tenant_common_parameters(tenant: str, current_user) -> str:
     """Distilla i parametri COMUNI dell'ambiente di rete di un tenant dai
     backup dei suoi dispositivi (VLAN, VTP, NTP, syslog, AAA, DNS, SNMP...):

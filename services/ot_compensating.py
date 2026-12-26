@@ -18,6 +18,7 @@ import ipaddress
 import os
 import re
 
+from core import backup_store
 from services import cve_intel, ot_vuln_intel, purdue_model
 from services.policy_test.engine import _derive_ingress_intf, evaluate
 from services.policy_test.model import Flow, Step, Trace, int_to_ip, mask_to_prefix_len
@@ -88,6 +89,7 @@ def _ios_routes(path: str, mtime: float) -> bool:
     return not re.search(r"^\s*switchport\b", text, re.M)
 
 
+@backup_store.single_backup_walk()
 def _load_gateway_candidates(tenant: str, devices: list) -> list:
     """Firewalls and Cisco L3 devices of the tenant with their parsed backup.
 

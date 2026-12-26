@@ -16,6 +16,8 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from core import backup_store
+
 # Firewall parsing primitives and IP utilities: now live in the fw_analyzers
 # package (per-vendor analyzers). Re-imported here for the converters and for
 # analyze_fortios_config, without duplication.
@@ -1370,7 +1372,7 @@ def _find_freshest_backup(ip, tenant=None):
     newer to whoever asks: the caller that knows the tenant must say so.
     ``core.backup_store.remove_stale_backups`` scopes its own walk the same way.
     """
-    from core import backup_store, core_engine
+    from core import core_engine
     best = None
     best_mtime = -1
     best_tenant = None
@@ -1382,19 +1384,17 @@ def _find_freshest_backup(ip, tenant=None):
         walk_root = os.path.join(folder, backup_store.sanitize_filename(tenant))
         if not os.path.exists(walk_root):
             return None, None
-    for root, _dirs, files in os.walk(walk_root):
-        for f in files:
-            if f.endswith(f"-{ip}.txt") or f.endswith(f"_{ip}.txt") or f == f"{ip}.txt":
-                path = os.path.join(root, f)
-                try:
-                    mt = os.path.getmtime(path)
-                except OSError:
-                    mt = 0
-                if mt > best_mtime:
-                    best_mtime = mt
-                    best = path
-                    rel = os.path.relpath(root, folder)
-                    best_tenant = rel.split(os.sep)[0] if rel != '.' else ''
+    for root, f in backup_store.backup_files(walk_root, ip):
+        path = os.path.join(root, f)
+        try:
+            mt = os.path.getmtime(path)
+        except OSError:
+            mt = 0
+        if mt > best_mtime:
+            best_mtime = mt
+            best = path
+            rel = os.path.relpath(root, folder)
+            best_tenant = rel.split(os.sep)[0] if rel != '.' else ''
     return best, best_tenant
 
 
@@ -1517,7 +1517,10 @@ def _backup_mtime(ip, tenant=None):
         return None
 
 
-@functools.lru_cache(maxsize=128)
+# ponytail: fixed cap, ~50 KiB per access switch. It must exceed the number of
+# devices: analyze_all visits them in order, so a smaller LRU evicts each entry
+# just before it is needed again and never hits. Raise it past 2048 devices.
+@functools.lru_cache(maxsize=2048)
 def _analyze_device_at(ip, tenant, _mtime):
     # _mtime is not used: it is in the signature so that a new backup produces
     # a new key. The LRU cap is for backup rotation, which otherwise would make
@@ -1532,9 +1535,14 @@ def analyze_device_cached(ip, tenant=None):
     at every candidate of the gateway derivation: parsing is the expensive
     part, and the file does not change while responding.
     """
-    return _analyze_device_at(ip, tenant, _backup_mtime(ip, tenant))
+    mtime = _backup_mtime(ip, tenant)
+    if mtime is None:
+        # No backup, no key that would expire when one arrives.
+        return analyze_device(ip, tenant)
+    return _analyze_device_at(ip, tenant, mtime)
 
 
+@backup_store.single_backup_walk()
 def analyze_all(group_filter=None, allowed_groups=None):
     """Analyzes all devices in inventory that have a backup, applying scoping
     by site (allowed_groups) and an optional group filter."""

@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from core import db
+from core import backup_store, db
 
 logger = logging.getLogger("sentinelnet.purdue")
 
@@ -976,6 +976,7 @@ def _parse_fw_backup(path: str, mtime: float, kind: str) -> Any:
     return parse_fortios_config(content) if kind == "fortios" else parse_panos_config(content)
 
 
+@backup_store.single_backup_walk()
 def detect_wan_exposure(
     org: str, devices: list[dict], segments: list[dict],
 ) -> tuple[list[dict], int]:

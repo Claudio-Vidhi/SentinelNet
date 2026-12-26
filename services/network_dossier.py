@@ -1559,6 +1559,7 @@ def _build_findings(
     return findings
 
 
+@backup_store.single_backup_walk()
 def build_dossier(org: str) -> Dict[str, Any]:
     """Build deterministic Tenant Network Dossier for ``org`` from backups and
     stored Blueprint observations. Pure read-only: zero live connections."""

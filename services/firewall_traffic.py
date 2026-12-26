@@ -23,7 +23,7 @@ import time
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from core import db
+from core import backup_store, db
 from fw_analyzers.panos import as_set
 from services import fortigate_service
 
@@ -249,10 +249,14 @@ def compute_policy_deltas(
     tenant: str,
     rows: List[Dict[str, Any]],
     now_ts: Optional[int] = None,
+    history: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Attach 7d and 30d delta counters to each row using stored snapshots."""
+    """Attach 7d and 30d delta counters to each row using stored snapshots.
+
+    ``history``: the device's snapshots, when the caller has already read them."""
     now = int(now_ts if now_ts is not None else time.time())
-    history = get_policy_snapshot_history(device_ip, tenant, since_ts=now - SNAPSHOT_HISTORY_DAYS * 86400)
+    if history is None:
+        history = get_policy_snapshot_history(device_ip, tenant, since_ts=now - SNAPSHOT_HISTORY_DAYS * 86400)
     by_pid: Dict[str, List[Dict[str, Any]]] = {}
     for s in history:
         by_pid.setdefault(str(s["policy_id"]), []).append(s)
@@ -1018,6 +1022,7 @@ def _flow_matches_rule(rule_obj: Any, ev: Dict[str, Any]) -> bool:
         return True
 
 
+@backup_store.single_backup_walk()
 def analyze_hygiene(
     devices: List[Dict[str, Any]],
     window_days: int = 30,
@@ -1109,7 +1114,7 @@ def analyze_hygiene(
                 r["last_used"] = snap["last_used"]
                 r["never_hit"] = (snap["hit_count"] == 0 and snap["bytes"] == 0)
 
-        enriched = compute_policy_deltas(ip, group, base_rows, now_ts=now)
+        enriched = compute_policy_deltas(ip, group, base_rows, now_ts=now, history=history)
 
         # Scope observed events relevant to this device/tenant
         dev_flows = [

@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from routers.deps import require_tab
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from core import db
@@ -68,7 +69,9 @@ def _load_backup_text(ip: str, current_user, with_show_vlan: bool = False) -> st
 @router.get("/api/config-analyzer", dependencies=[Depends(require_tab("tab-config"))])
 def config_analyzer_all(group: str = "all", current_user = Depends(get_current_user)):
     scope = user_group_scope(current_user)
-    return config_analyzer.analyze_all(group_filter=group, allowed_groups=scope)
+    # Serialized here, in the worker thread: returning the dict would have
+    # FastAPI convert these megabytes on the event loop, stalling every user.
+    return JSONResponse(config_analyzer.analyze_all(group_filter=group, allowed_groups=scope))
 
 @router.get("/api/config-analyzer/{ip}", dependencies=[Depends(require_tab("tab-config", "tab-endpoint", "tab-map", "tab-map-interactive"))])
 def config_analyzer_device(ip: str, tenant: str = "", current_user = Depends(get_current_user)):

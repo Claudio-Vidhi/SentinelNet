@@ -81,6 +81,9 @@ _SNMP_LEGACY_LINE_RE = re.compile(
 
 _REMOTE_ACCESS_PORTS = frozenset((22, 23, 3389, 5900, 5901, 5938, 7070, 4899, 8291))
 _REMOTE_ACCESS_PROTOS = frozenset(("ssh", "telnet", "rdp", "vnc", "teamviewer", "anydesk"))
+# Left to itself SQLite picks an index led by tenant alone and jumps across the
+# table row by row: ten times slower on a tenant with a month of events.
+_EVENTS_BY_TIME = "idx_events_ts_tenant"
 _STOP_ACTIONS = frozenset((
     "deny", "denied", "blocked", "block", "drop", "dropped",
     "reset", "reset-both", "reset-client", "reset-server",
@@ -131,15 +134,14 @@ def _latest_config_text(device: dict) -> str:
     )
     if not os.path.isdir(tenant_dir):
         return ""
-    for root, dirs, files in os.walk(tenant_dir):
-        dirs[:] = [d for d in dirs if d not in (".history", ".ot-vault")]
-        for fn in files:
-            if fn.endswith(f"-{ip}.txt") or fn.endswith(f"_{ip}.txt") or fn == f"{ip}.txt":
-                try:
-                    with open(os.path.join(root, fn), "r", encoding="utf-8", errors="ignore") as fh:
-                        return fh.read()
-                except OSError:
-                    return ""
+    for root, fn in backup_store.backup_files(tenant_dir, ip):
+        if {".history", ".ot-vault"} & set(os.path.relpath(root, tenant_dir).split(os.sep)):
+            continue
+        try:
+            with open(os.path.join(root, fn), "r", encoding="utf-8", errors="ignore") as fh:
+                return fh.read()
+        except OSError:
+            return ""
     return ""
 
 
@@ -267,7 +269,7 @@ def evaluate_insecure_protocols(tenant: str, devices: list, period_days: int) ->
     try:
         ev_rows = conn.execute(
             "SELECT src_ip, dst_ip, dst_port, protocol, device_ip, attrs_json "
-            "FROM events WHERE tenant = ? AND ts >= ? "
+            f"FROM events INDEXED BY {_EVENTS_BY_TIME} WHERE tenant = ? AND ts >= ? "
             "AND (dst_port IN (502, 102) OR attrs_json LIKE '%modbus_tcp%' OR attrs_json LIKE '%s7comm%')",
             (tenant, since),
         ).fetchall()
@@ -486,9 +488,12 @@ def evaluate_remote_access(tenant: str, devices: list, period_days: int) -> dict
     conn = db.get_observability_connection()
     try:
         rem_rows = conn.execute(
-            "SELECT src_ip, dst_ip, dst_port, protocol, attrs_json FROM events "
-            "WHERE tenant = ? AND ts >= ? AND src_ip IS NOT NULL AND dst_ip IS NOT NULL",
-            (tenant, since),
+            "SELECT src_ip, dst_ip, dst_port, protocol, attrs_json "
+            f"FROM events INDEXED BY {_EVENTS_BY_TIME} "
+            "WHERE tenant = ? AND ts >= ? AND src_ip IS NOT NULL AND dst_ip IS NOT NULL "
+            f"AND (dst_port IN ({','.join('?' * len(_REMOTE_ACCESS_PORTS))}) "
+            f"OR lower(trim(protocol)) IN ({','.join('?' * len(_REMOTE_ACCESS_PROTOS))}))",
+            (tenant, since, *_REMOTE_ACCESS_PORTS, *_REMOTE_ACCESS_PROTOS),
         ).fetchall()
     finally:
         conn.close()

@@ -30,20 +30,21 @@ def _now() -> str:
             + f".{int((ts % 1) * 1_000_000):06d}Z")
 
 
-def _device_dir(device: dict) -> str:
-    from core import core_engine
-    return core_engine.group_backup_dir(device.get("Group") or "",
-                                        device.get("Vendor") or "")
+def _history_path(device: dict) -> str:
+    from core import backup_store
+    return os.path.join(backup_store.group_backup_path(device.get("Group") or "",
+                                                       device.get("Vendor") or ""), ".history")
 
 
 def history_dir(device: dict) -> str:
-    path = os.path.join(_device_dir(device), ".history")
+    """The device's history folder, created if absent: for writers."""
+    path = _history_path(device)
     os.makedirs(path, exist_ok=True)
     return path
 
 
 def _index_path(device: dict) -> str:
-    return os.path.join(history_dir(device), f"{device['IP']}-{_INDEX}")
+    return os.path.join(_history_path(device), f"{device['IP']}-{_INDEX}")
 
 
 def _load_index(device: dict) -> dict:
@@ -57,6 +58,7 @@ def _load_index(device: dict) -> dict:
 
 
 def _save_index(device: dict, index: dict) -> None:
+    history_dir(device)
     with open(_index_path(device), "w", encoding="utf-8") as fh:
         json.dump(index, fh, indent=1)
 
@@ -169,7 +171,7 @@ def read_version(device: dict, seen_at: str) -> str:
     if not entry:
         return ""
     try:
-        with open(os.path.join(history_dir(device), entry["file"]), encoding="utf-8") as fh:
+        with open(os.path.join(_history_path(device), entry["file"]), encoding="utf-8") as fh:
             return fh.read()
     except OSError:
         return ""

@@ -521,8 +521,8 @@ def routes_from_backup(device) -> "dict | None":
     from ai import config_analyzer
     # Il tenant fa parte della chiave: due clienti possono avere lo stesso IP, e
     # i backup stanno in cartelle separate proprio per questo.
-    analysis = config_analyzer.analyze_device(device.get("IP"),
-                                              device.get("Group") or "")
+    analysis = config_analyzer.analyze_device_cached(device.get("IP"),
+                                                     device.get("Group") or "")
     if not analysis:
         return None
     static_list = (analysis.get("routing") or {}).get("static") or []

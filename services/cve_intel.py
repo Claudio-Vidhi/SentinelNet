@@ -69,9 +69,9 @@ def snapshot_path(device: dict) -> str:
     gruppo/vendor e ospita piu' apparati, quindi il nome porta l'IP davanti
     come gia' fa l'indice della history.
     """
-    from core import core_engine
-    folder = core_engine.group_backup_dir(device.get("Group") or "",
-                                          device.get("Vendor") or "")
+    from core import backup_store
+    folder = backup_store.group_backup_path(device.get("Group") or "",
+                                            device.get("Vendor") or "")
     return os.path.join(folder, f"{device['IP']}{SNAPSHOT_SUFFIX}")
 
 
@@ -88,7 +88,9 @@ def load(device: dict) -> dict:
 def _save(device: dict, snapshot: dict) -> None:
     # Uno snapshot troncato a meta' e' peggio di uno assente, perche' sembra
     # valido: la scrittura e' atomica.
-    data_config.atomic_write(snapshot_path(device), snapshot)
+    path = snapshot_path(device)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data_config.atomic_write(path, snapshot)
 
 
 def max_age_hours() -> int:

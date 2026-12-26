@@ -10,6 +10,17 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- Config analysis, firewall hygiene and the network dossier were slow on large
+  inventories: they searched the backup folder again for every device, and the
+  analysis cache stopped working past 128 devices.
+- Opening the config analysis of a large inventory made the server unresponsive
+  to everyone else for a moment.
+- The network status report took several seconds with a month of logs stored.
+- CVE summary and config drift no longer create a backup folder for every device
+  they look at.
+
 ## [0.78.0] - 2026-12-26
 
 ### Added
