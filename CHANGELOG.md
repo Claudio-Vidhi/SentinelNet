@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-26
+
 ### Fixed
 
 - Config analysis, firewall hygiene and the network dossier were slow on large
