@@ -60,9 +60,12 @@ def parse_etherchannel_summary(content: str) -> List[Dict[str, Any]]:
     sec = _extract_section(content, "SHOW ETHERCHANNEL SUMMARY")
     if not sec:
         return []
+    # Members wrap onto indented lines: bring them back onto the group's row.
+    sec = re.sub(r"\r?\n[ \t]+(?=[A-Za-z][\w/.]*\d\([\w-]+\))", " ", sec)
     bundles: List[Dict[str, Any]] = []
+    # NX-OS has a "Type" column (Eth) before the protocol.
     for m in re.finditer(
-        r"^\s*(\d+)\s+(Po\d+)\(([A-Za-z]+)\)\s+(\S+)\s+(.*)$",
+        r"^\s*(\d+)\s+(Po\d+)\(([A-Za-z]+)\)\s+(?:Eth\s+)?(\S+)\s+(.*)$",
         sec,
         re.MULTILINE,
     ):
@@ -74,7 +77,7 @@ def parse_etherchannel_summary(content: str) -> List[Dict[str, Any]]:
             protocol = "LACP"
         elif "pagp" in proto_low:
             protocol = "PAgP"
-        elif proto_raw in ("-", "none", "static"):
+        elif proto_low in ("-", "none", "static"):
             protocol = "static"
         else:
             protocol = proto_raw or "unknown"
@@ -594,7 +597,8 @@ def _extract_exposed_servers(
                     shadowed = True
 
         tags: Set[str] = set()
-        restricted = False
+        # One rule open to any source is enough to make the server public.
+        open_to_any = False
         services: List[str] = []
         rule_refs: List[Dict[str, str]] = []
         for r in matched_rules:
@@ -602,11 +606,11 @@ def _extract_exposed_servers(
             services.append(_format_services(r))
             rule_refs.append({"id": str(r.id), "name": r.name or str(r.id)})
             src_any = len(r.fields.src_ips) == 1 and r.fields.src_ips[0].is_any()
-            if not src_any:
-                restricted = True
+            if src_any:
+                open_to_any = True
 
         if matched_rules:
-            status = "PUBLISHED_RESTRICTED" if restricted else "PUBLISHED_ACTIVE"
+            status = "PUBLISHED_ACTIVE" if open_to_any else "PUBLISHED_RESTRICTED"
         elif shadowed:
             status = "SHADOWED_OR_UNKNOWN"
         else:
@@ -632,20 +636,20 @@ def _extract_exposed_servers(
 
 
 def _build_cache_key(org: str, devices: List[dict], bp_rev: int, obs_at: Optional[str]) -> Tuple[Any, ...]:
-    max_mtime = 0
+    sig = []
     for d in devices:
         ip = d.get("IP") or ""
         if not ip:
             continue
         path, _ = config_analyzer._find_freshest_backup(ip, org)
+        mtime = 0
         if path:
             try:
-                mt = int(os.path.getmtime(path))
-                if mt > max_mtime:
-                    max_mtime = mt
+                mtime = os.stat(path).st_mtime_ns
             except OSError:
                 pass
-    return (org, len(devices), max_mtime, bp_rev, obs_at or "")
+        sig.append((ip, d.get("Hostname") or d.get("Name") or "", d.get("Vendor") or "", mtime))
+    return (org, tuple(sorted(sig)), bp_rev, obs_at or "")
 
 
 def _ios_device_l2(
@@ -889,8 +893,9 @@ def _parse_infra_ios(content: str) -> Dict[str, Any]:
             if srv:
                 ntp.append(srv)
         elif low.startswith("ip name-server "):
-            dns.extend(t for t in s.split()[2:] if t.lower() != "vrf")
-        elif low.startswith("logging host "):
+            toks = s.split()[2:]
+            dns.extend(toks[2:] if toks[0].lower() == "vrf" else toks)
+        elif low.startswith(("logging host ", "logging server ")):
             toks = s.split()
             srv = toks[3] if len(toks) > 3 and toks[2].lower() == "vrf" else (toks[2] if len(toks) > 2 else "")
             if srv:
@@ -941,6 +946,10 @@ def _parse_infra_fortios(content: str) -> Dict[str, Any]:
                 srv = _forti_set1(entry, "server")
                 if srv:
                     ntp.append(srv)
+            # Default source, written in the config only when it is not FortiGuard.
+            if (_forti_set1(ntp_node, "ntpsync", "disable").lower() == "enable"
+                    and _forti_set1(ntp_node, "type", "fortiguard").lower() == "fortiguard"):
+                ntp.append("FortiGuard")
         dns_node = _forti_get(root, "system dns")
         if dns_node:
             for k in ("primary", "secondary"):
@@ -1123,10 +1132,14 @@ def _apply_infra_consistency(infra_list: List[Dict[str, Any]]) -> None:
                 row["anomalies"].append(diff_code)
 
 
+_FHRP_NAMES = {"standby": "HSRP", "vrrp": "VRRP"}
+
+
 def parse_fhrp_config(dev_ip: str, dev_name: str, content: str) -> List[Dict[str, Any]]:
-    """Parse Cisco IOS HSRP (standby) and VRRP (vrrp) configuration per interface."""
+    """Parse HSRP and VRRP per interface: IOS one-liners and NX-OS ``hsrp N`` blocks."""
     entries: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     cur_iface = ""
+    nx_group = ""
 
     def _entry(proto: str, grp: str) -> Dict[str, Any]:
         return entries.setdefault((cur_iface, proto, grp), {
@@ -1146,21 +1159,34 @@ def parse_fhrp_config(dev_ip: str, dev_name: str, content: str) -> List[Dict[str
         low = s.lower()
         if not raw[:1].isspace() and s:
             cur_iface = s.split(None, 1)[1].strip() if low.startswith("interface ") else ""
+            nx_group = ""
             continue
         if not cur_iface or not raw[:1].isspace():
             continue
 
-        m_vip = re.match(r"^(standby|vrrp)\s+(\d+)\s+ip\s+(\S+)", low)
+        m_nx = re.fullmatch(r"hsrp\s+(\d+)(?:\s+ipv4)?", low)
+        if m_nx:
+            nx_group = m_nx.group(1)
+            _entry("HSRP", nx_group)
+            continue
+        if nx_group and low.startswith(("ip ", "priority ", "preempt")):
+            low = f"standby {nx_group} {low}"
+        # IOS leaves out group 0: "standby ip 192.0.2.1".
+        low = re.sub(r"^standby\s+(?=ip\s|priority\s|preempt\b)", "standby 0 ", low)
+
+        m_vip = re.match(r"^(standby|vrrp)\s+(\d+)\s+ip\s+(\d\S+)(\s+secondary)?", low)
         if m_vip:
-            _entry(m_vip.group(1).upper(), m_vip.group(2))["vip"] = m_vip.group(3)
+            entry = _entry(_FHRP_NAMES[m_vip.group(1)], m_vip.group(2))
+            if not m_vip.group(4):
+                entry["vip"] = m_vip.group(3)
             continue
         m_prio = re.match(r"^(standby|vrrp)\s+(\d+)\s+priority\s+(\d+)", low)
         if m_prio:
-            _entry(m_prio.group(1).upper(), m_prio.group(2))["priority"] = int(m_prio.group(3))
+            _entry(_FHRP_NAMES[m_prio.group(1)], m_prio.group(2))["priority"] = int(m_prio.group(3))
             continue
         m_pre = re.match(r"^(standby|vrrp)\s+(\d+)\s+preempt\b", low)
         if m_pre:
-            _entry(m_pre.group(1).upper(), m_pre.group(2))["preempt"] = True
+            _entry(_FHRP_NAMES[m_pre.group(1)], m_pre.group(2))["preempt"] = True
 
     return sorted(entries.values(), key=lambda x: (x["device_name"], x["interface"], x["protocol"], int(x["group"]) if x["group"].isdigit() else 0))
 
@@ -1231,9 +1257,9 @@ def _ios_redundancy_and_edge(
 
     logical_uplinks = len(active_trunk_pos) + len(active_single_trunks)
     if logical_uplinks > 0:
-        single_member_po = (len(active_trunk_pos) == 1 and len(active_single_trunks) == 0
-                            and po_member_counts.get(next(iter(active_trunk_pos)), 0) <= 1)
-        anoms = ["single_uplink_spof"] if (logical_uplinks == 1 or single_member_po) else []
+        # A bundle of two or more links survives the loss of one.
+        links = len(active_single_trunks) + sum(max(po_member_counts.get(g, 0), 1) for g in active_trunk_pos)
+        anoms = ["single_uplink_spof"] if links == 1 else []
         spof_out.append({
             "device_ip": dev_ip,
             "device_name": dev_name,
@@ -1734,13 +1760,18 @@ def diff_dossier(org: str, base_id: str, target_id: str = "current") -> Dict[str
     base_meta, base = _load_snapshot_dossier(org, base_id)
     tgt_meta, tgt = _load_snapshot_dossier(org, target_id)
 
+    # Live and configured routes are different lists: comparing one with the
+    # other would report the source changing as a change of the network.
+    b_prov = {d["device_ip"]: d.get("provenance") for d in base.get("routes") or []}
+    t_prov = {d["device_ip"]: d.get("provenance") for d in tgt.get("routes") or []}
+    not_comparable = {ip for ip in b_prov.keys() & t_prov.keys() if b_prov[ip] != t_prov[ip]}
     b_routes = [
         {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
-        for d in base.get("routes") or [] for r in d.get("routes") or []
+        for d in base.get("routes") or [] if d["device_ip"] not in not_comparable for r in d.get("routes") or []
     ]
     t_routes = [
         {**r, "device_ip": d["device_ip"], "device_name": d["device_name"]}
-        for d in tgt.get("routes") or [] for r in d.get("routes") or []
+        for d in tgt.get("routes") or [] if d["device_ip"] not in not_comparable for r in d.get("routes") or []
     ]
     b_cells = [
         {**c, "device_ip": z["device_ip"], "device_name": z["device_name"], "vdom": z["vdom"]}
@@ -1798,4 +1829,6 @@ def diff_dossier(org: str, base_id: str, target_id: str = "current") -> Dict[str
         "target": tgt_meta,
         "sections": sections,
         "findings": findings_delta,
+        "routes_not_comparable": sorted(
+            d["device_name"] for d in tgt.get("routes") or [] if d["device_ip"] in not_comparable),
     }

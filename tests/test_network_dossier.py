@@ -268,12 +268,90 @@ class TestParsers(unittest.TestCase):
     def test_parse_fhrp_config(self):
         fhrp = network_dossier.parse_fhrp_config("192.0.2.10", "sw-core-01", CISCO_CORE_BACKUP)
         self.assertEqual(len(fhrp), 2)
-        hsrp = next(x for x in fhrp if x["protocol"] == "STANDBY")
+        hsrp = next(x for x in fhrp if x["protocol"] == "HSRP")
         self.assertEqual(hsrp["vip"], "10.10.10.254")
         self.assertEqual(hsrp["priority"], 120)
         self.assertTrue(hsrp["preempt"])
         vrrp = next(x for x in fhrp if x["protocol"] == "VRRP")
         self.assertEqual(vrrp["vip"], "10.10.20.254")
+
+    def test_etherchannel_wrapped_members_and_nxos_type_column(self):
+        ios = """--- SHOW ETHERCHANNEL SUMMARY ---
+1      Po1(SU)         LACP      Gi1/0/1(P)      Gi1/0/2(P)
+                                 Gi1/0/3(D)
+"""
+        members = network_dossier.parse_etherchannel_summary(ios)[0]["members"]
+        self.assertEqual([m["status"] for m in members], ["bundled", "bundled", "down"])
+        nx = """--- SHOW ETHERCHANNEL SUMMARY ---
+1     Po1(SU)     Eth      LACP      Eth1/1(P)    Eth1/2(P)
+2     Po2(SU)     Eth      NONE      Eth1/3(P)
+"""
+        bundles = network_dossier.parse_etherchannel_summary(nx)
+        self.assertEqual([b["protocol"] for b in bundles], ["LACP", "static"])
+
+    def test_infra_vrf_nxos_and_fortiguard(self):
+        ios = network_dossier.parse_infra_services(
+            "ip name-server vrf MGMT 192.0.2.1\nlogging server 192.0.2.9\n", "ios")
+        self.assertEqual(ios["dns"], ["192.0.2.1"])
+        self.assertEqual(ios["syslog"], ["192.0.2.9"])
+        fgt = network_dossier.parse_infra_services(
+            "config system ntp\n    set ntpsync enable\nend\n", "fortios")
+        self.assertEqual(fgt["ntp"], ["FortiGuard"])
+
+    def test_fhrp_secondary_group_zero_and_nxos(self):
+        got = network_dossier.parse_fhrp_config("192.0.2.10", "sw", """interface Vlan10
+ standby 1 ip 192.0.2.1
+ standby 1 ip 192.0.2.2 secondary
+ standby ip 192.0.2.5
+interface Vlan20
+  hsrp 20
+    preempt
+    priority 110
+    ip 192.0.2.20
+""")
+        self.assertEqual({(e["group"], e["vip"], e["priority"]) for e in got},
+                         {("1", "192.0.2.1", 100), ("0", "192.0.2.5", 100), ("20", "192.0.2.20", 110)})
+
+    def test_vip_open_to_any_is_public_even_with_a_restricted_rule(self):
+        def policy(num, src):
+            return (f'edit {num}\nset srcintf "wan1"\nset dstintf "dmz"\nset srcaddr "{src}"\n'
+                    'set dstaddr "web"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\n')
+
+        def status(*rules):
+            env = network_dossier.parse_fortios_config(
+                'config firewall address\nedit "partner"\nset subnet 198.51.100.0 255.255.255.0\nnext\nend\n'
+                'config firewall vip\nedit "web"\nset extip 203.0.113.10\nset mappedip "192.0.2.10"\n'
+                'set extintf "wan1"\nnext\nend\nconfig firewall policy\n' + "".join(rules) + "end\n")
+            return network_dossier._extract_exposed_servers("192.0.2.12", "fw", "root", env)[0]["status"]
+
+        self.assertEqual(status(policy(1, "partner"), policy(2, "all")), "PUBLISHED_ACTIVE")
+        self.assertEqual(status(policy(1, "partner")), "PUBLISHED_RESTRICTED")
+
+    def test_spof_counts_links_of_the_bundle(self):
+        def anomalies(members):
+            out = []
+            network_dossier._ios_redundancy_and_edge(
+                "192.0.2.10", "sw", "", {"interfaces": [{"name": "Port-channel1", "mode": "trunk"}]},
+                [{"group": "1", "members": members}], [], out, [], [])
+            return out[0]["anomalies"]
+
+        self.assertEqual(anomalies([{}, {}]), [])
+        self.assertEqual(anomalies([{}]), ["single_uplink_spof"])
+
+    def test_diff_skips_routes_read_from_different_sources(self):
+        def dossier(prov, net):
+            return {"routes": [{"device_ip": "192.0.2.10", "device_name": "sw", "provenance": prov,
+                                "routes": [{"network": net, "gateway": ""}]}]}
+
+        def diff(a, b):
+            with patch.object(network_dossier, "_load_snapshot_dossier", side_effect=[({}, a), ({}, b)]):
+                return network_dossier.diff_dossier("acme", "x")
+
+        mixed = diff(dossier("CONFIGURED_ONLY", "192.0.2.0/25"), dossier("SNAPSHOT", "192.0.2.128/25"))
+        self.assertEqual(mixed["sections"]["routes"]["added"], [])
+        self.assertEqual(mixed["routes_not_comparable"], ["sw"])
+        same = diff(dossier("SNAPSHOT", "192.0.2.0/25"), dossier("SNAPSHOT", "192.0.2.128/25"))
+        self.assertEqual(len(same["sections"]["routes"]["added"]), 1)
 
 
 class TestBuildDossierAndApi(unittest.TestCase):

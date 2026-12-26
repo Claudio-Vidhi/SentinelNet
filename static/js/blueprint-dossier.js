@@ -11,7 +11,7 @@
     let dossierSubtab = 'intended'; // 'intended' | 'dossier'
     let dossierSection = 'vlans';   // 'vlans' | 'trunks' | 'portchannels' | 'stp' | 'routes' | 'zones' | 'exposed'
     let dossierData = null;
-    let dossierLoading = false;
+    let dossierSeq = 0; // only the last load may draw: the organization can change meanwhile
     let dossierSearch = '';
     let selectedFwKey = '';
     let dossierSnapshots = null;
@@ -105,23 +105,19 @@
             renderAll();
             return;
         }
-        if (dossierLoading) return;
-        dossierLoading = true;
+        const seq = ++dossierSeq;
         const body = $('bpDossierBody');
         if (body) body.innerHTML = `<p class="bp-meta">${escapeHtml(tr('bpDossierLoading'))}</p>`;
-        try {
-            const res = await apiFetch(`/api/blueprint/${encodeURIComponent(org)}/dossier`);
-            if (!res || !res.ok) {
-                const msg = tr('uiError');
-                if (body) body.innerHTML = `<p class="bp-meta">${escapeHtml(msg)}</p>`;
-                return;
-            }
-            dossierData = await res.json();
-            selectedFwKey = '';
-            renderAll();
-        } finally {
-            dossierLoading = false;
+        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(org)}/dossier`);
+        const data = res && res.ok ? await res.json() : null;
+        if (seq !== dossierSeq) return;
+        if (!data) {
+            if (body) body.innerHTML = `<p class="bp-meta">${escapeHtml(tr('uiError'))}</p>`;
+            return;
         }
+        dossierData = data;
+        selectedFwKey = '';
+        renderAll();
     }
 
     function matchesSearch(text) {
@@ -149,13 +145,17 @@
         const errN = list.filter((f) => f.severity === 'error').length;
         const warnN = list.filter((f) => f.severity === 'warning').length;
         const infoN = list.length - errN - warnN;
-        const chips = list.slice(0, 18).map((f) => {
+        const chip = (f) => {
             const cls = f.severity === 'error' ? 'is-err' : f.severity === 'warning' ? 'is-warn' : '';
-            return `<button type="button" class="bp-dossier-chip ${cls}" data-finding-sec="${escapeHtml(f.section)}" data-finding-target="${escapeHtml(f.target)}">
+            return `<button type="button" class="bp-dossier-chip ${cls}" data-finding-sec="${escapeHtml(f.section)}" data-finding-target="${escapeHtml(f.target)}" data-finding-dev="${escapeHtml(f.device_ip)}">
                 <strong>${escapeHtml(anomalyLabel(f.code))}</strong>
                 <span class="bp-meta">${escapeHtml(f.detail)}</span>
             </button>`;
-        }).join('');
+        };
+        const rest = list.slice(18);
+        const more = rest.length
+            ? `<details><summary>${escapeHtml(tr('bpDossierFindingsMore'))} (${rest.length})</summary><div class="bp-dossier-chips">${rest.map(chip).join('')}</div></details>`
+            : '';
         box.innerHTML = `
             <div class="bp-dossier-findings-head">
                 <strong>${escapeHtml(tr('bpDossierFindingsTitle'))}</strong>
@@ -163,7 +163,8 @@
                 <span class="bp-dossier-badge is-cfg">${warnN} ${escapeHtml(tr('bpDossierSevWarn'))}</span>
                 <span class="bp-dossier-badge is-muted">${infoN} info</span>
             </div>
-            <div class="bp-dossier-chips">${chips}</div>
+            <div class="bp-dossier-chips">${list.slice(0, 18).map(chip).join('')}</div>
+            ${more}
         `;
         box.hidden = false;
     }
@@ -569,10 +570,12 @@
     }
 
     async function loadSnapshots() {
-        if (!dossierOrg) return;
-        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(dossierOrg)}/dossier/snapshots`);
+        const org = dossierOrg;
+        if (!org) return;
+        const res = await apiFetch(`/api/blueprint/${encodeURIComponent(org)}/dossier/snapshots`);
         if (res && res.ok) {
             const body = await res.json();
+            if (org !== dossierOrg) return;
             dossierSnapshots = body.snapshots || [];
             if (dossierSection === 'diff') renderSection();
         }
@@ -607,7 +610,9 @@
             showToast(tr('uiError'), 'error');
             return;
         }
-        dossierDiff = await res.json();
+        const diff = await res.json();
+        if (diff.org !== dossierOrg) return;
+        dossierDiff = diff;
         renderSection();
     }
 
@@ -630,6 +635,7 @@
                 <table class="data-table bp-dossier-table"><thead><tr>
                     <th>${escapeHtml(tr('bpDossierDiffSec'))}</th><th>${escapeHtml(tr('bpDossierDiffAdded'))}</th><th>${escapeHtml(tr('bpDossierDiffRemoved'))}</th><th>${escapeHtml(tr('bpDossierDiffChanged'))}</th>
                 </tr></thead><tbody>${secRows}</tbody></table>
+                ${(dossierDiff.routes_not_comparable || []).length ? `<p class="bp-meta">${escapeHtml(tr('bpDossierDiffRoutesSkipped'))}: ${escapeHtml(dossierDiff.routes_not_comparable.join(', '))}</p>` : ''}
                 ${newF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffNewFindings'))}</h4><ul>${newF}</ul>` : ''}
                 ${resF ? `<h4 class="bp-dossier-subhead">${escapeHtml(tr('bpDossierDiffResolvedFindings'))}</h4><ul>${resF}</ul>` : ''}
             `;
@@ -706,7 +712,7 @@
             <p class="bp-dossier-mono">${escapeHtml(e.extintf)} | ${escapeHtml((e.services || []).join(', ') || 'ALL')}</p>
             <h4>${escapeHtml(tr('bpDossierColRules'))}</h4><ul>${rules}</ul>
             <div class="bp-dossier-drawer-actions">
-                <button type="button" class="btn btn-primary btn-small" data-dossier-action="open-ipi">${escapeHtml(tr('bpDossierBtnIpInv'))}</button>
+                <button type="button" class="btn btn-primary btn-small" data-dossier-action="open-ipi" data-ip="${escapeHtml(e.mappedip)}">${escapeHtml(tr('bpDossierBtnIpInv'))}</button>
                 <button type="button" class="btn btn-secondary btn-small" data-dossier-action="open-policy-test" data-dev-ip="${escapeHtml(e.device_ip)}">${escapeHtml(tr('bpDossierBtnPolicyTest'))}</button>
             </div>
         `);
@@ -732,6 +738,8 @@
             window.ptPendingContext = { tenant: dossierOrg, device_ip: ip };
             if (typeof switchTab === 'function') switchTab('tab-policy-test');
         } else if (act === 'open-ipi') {
+            const inp = /** @type {HTMLTextAreaElement|null} */ ($('ipiInput'));
+            if (inp) inp.value = btn.getAttribute('data-ip') || '';
             if (typeof switchTab === 'function') switchTab('tab-ip-investigation');
         } else if (act === 'save-snap') {
             saveDossierSnapshot();
@@ -857,6 +865,12 @@
         const inp = /** @type {HTMLInputElement|null} */ ($('bpDossierSearch'));
         dossierSearch = target;
         if (inp) inp.value = target;
+        if (sec === 'zones') {
+            const dev = chip.getAttribute('data-finding-dev');
+            const m = (dossierData?.zones_matrix || []).find((x) => x.device_ip === dev
+                && (x.cells || []).some((c) => `${c.src} ${c.dst}` === target));
+            if (m) selectedFwKey = `${m.device_ip}::${m.vdom}`;
+        }
         setSection(sec);
     });
 
@@ -871,6 +885,7 @@
         dossierData = null;
         dossierSnapshots = null;
         dossierDiff = null;
+        dossierSeq++;
         closeDrawer();
         if (dossierSubtab === 'dossier' && dossierOrg) loadDossier(true);
     });
