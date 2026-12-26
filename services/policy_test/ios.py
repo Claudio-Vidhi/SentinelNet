@@ -874,10 +874,15 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
             kind = "named-std" if btype == "named_std_acl" else "named-ext"
             acl_name = header.split()[-1]
             acl = env.acls.setdefault(acl_name, RuleSet(name=acl_name, kind=kind))
+            # Older IOS releases do not write the sequence numbers of a named
+            # ACL: number them as IOS does, 10 apart. Without it every ACE
+            # shared one id, and choosing a rule meant the first of the list.
+            last = next((int(r.id) for r in reversed(acl.rules) if r.id.isdigit()), 0)
             for b_line in body:
-                rule = parse_ace_line(b_line, kind=kind, obj_groups=env.object_groups)
+                rule = parse_ace_line(b_line, seq=str(last + 10), kind=kind, obj_groups=env.object_groups)
                 if rule:
                     acl.rules.append(rule)
+                    last = int(rule.id)
 
         elif btype == "vrf_context":
             vrf_name = header.split()[-1]

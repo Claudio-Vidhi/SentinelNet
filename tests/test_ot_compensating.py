@@ -167,7 +167,7 @@ end
         self.assertEqual(r["ports"], ["tcp/22"])
 
     def test_cisco_unnumbered_aces_are_not_confused_with_the_jump_host_ace(self):
-        # Both ACEs carry the parser id 'ext': the permit-any one must not
+        # The config carries no sequence numbers: the permit-any ACE must not
         # inherit the jump-host exception of the first.
         sw = {"IP": "10.0.0.2", "Hostname": "sw-l3-01", "Vendor": "cisco", "Group": T}
         self._backup(sw, """hostname sw-l3-01

@@ -158,8 +158,7 @@ def _matched_rules(env, trace) -> list:
         else:
             acl = env.acls.get(s.acl or "")
             pool = acl.rules if acl is not None else []
-        # IOS ACEs without a sequence number all share the id 'ext': the
-        # raw line is what tells them apart.
+        # An ACL split over two blocks may repeat a number: match the line too.
         rule = next((r for r in pool if r.id == s.rule_id and r.raw_text == s.raw_text), None)
         out.append((s, rule))
     return out

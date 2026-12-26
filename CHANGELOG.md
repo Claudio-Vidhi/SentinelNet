@@ -20,6 +20,9 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - The network status report took several seconds with a month of logs stored.
 - CVE summary and config drift no longer create a backup folder for every device
   they look at.
+- What-If on Cisco named ACLs saved without sequence numbers: disabling or
+  tightening a rule always acted on the first one. The rules are now numbered as
+  IOS does (10, 20, 30) and every page shows the number instead of "ext".
 
 ## [0.78.0] - 2026-12-26
 
