@@ -25,6 +25,8 @@ never contacts a device. Service: `services/network_dossier.py`.
 - **Origin.** Every row says whether the data was read from the device
   («Snapshot») or is only written in its configuration («Solo config», «Non
   verificato live»).
+- **Groups.** Switching, Routing e VPN, Firewall, Servizi e resilienza,
+  Confronto. The commands of the expected network are hidden on this page.
 - **Uplinks.** The direction of a trunk comes from the CDP/LLDP neighbors in the
   backup: towards the firewalls and the switches that route it is an uplink. A
   switch is reported as a single point of failure when only one link goes up. If
@@ -32,6 +34,11 @@ never contacts a device. Service: `services/network_dossier.py`.
   says that the direction is not known.
 - **Published servers.** One rule open to any source is enough to show a server
   as open to anyone, even next to rules limited to some sources.
+
+- **Problems.** They are grouped by kind at the top, the errors first, each with
+  why it matters, what to do and the devices concerned; a device leads to its
+  row. A zone pair is «Molto aperto» when a rule lets any source through with
+  every service, even if the destination is limited.
 
 «Confronto» saves snapshots (the latest 20 per organization, under
 `data/dossier_snapshots/`) and compares two of them, or one with the current

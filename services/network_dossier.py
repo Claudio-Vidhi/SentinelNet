@@ -375,7 +375,13 @@ def _format_cubes(cubes: List[Cube]) -> str:
     return ", ".join(parts)
 
 
-def _rule_risk_tags(rule: Rule) -> List[str]:
+def _application_limited(env: Any, rule: Rule) -> bool:
+    """A PAN-OS rule on named applications: service "any" does not open it all."""
+    apps = ((getattr(env, "policy_names", None) or {}).get(str(rule.name)) or {}).get("application") or []
+    return bool(apps) and "any" not in {a.lower() for a in apps}
+
+
+def _rule_risk_tags(rule: Rule, app_limited: bool = False) -> List[str]:
     tags: Set[str] = set()
     f = rule.fields
     if f.opaque:
@@ -383,11 +389,15 @@ def _rule_risk_tags(rule: Rule) -> List[str]:
     if rule.action == "permit" and not rule.disabled:
         src_any = len(f.src_ips) == 1 and f.src_ips[0].is_any()
         dst_any = len(f.dst_ips) == 1 and f.dst_ips[0].is_any()
-        svc_any = f.dst_ports is None and f.protos is None
+        svc_any = f.dst_ports is None and f.protos is None and not app_limited
         if src_any and dst_any and svc_any:
             tags.add("ANY_ANY")
+        elif src_any and svc_any:
+            tags.add("ANY_SOURCE_ALL")
         if f.dst_ports is None:
-            if f.protos is None or 6 in f.protos:
+            if app_limited:
+                pass
+            elif f.protos is None or 6 in f.protos:
                 tags.add("ALL_PORTS")
         else:
             for p in RISKY_PORTS:
@@ -445,7 +455,7 @@ def _build_zone_matrix_for_env(
         f = rule.fields
         srcs = _endpoint_names(f.ingress_intfs, iface_to_zone)
         dsts = _endpoint_names(f.egress_intfs, iface_to_zone)
-        r_tags = _rule_risk_tags(rule)
+        r_tags = _rule_risk_tags(rule, _application_limited(env, rule))
         rule_entry = {
             "id": str(rule.id),
             "name": rule.name or str(rule.id),
@@ -493,9 +503,11 @@ def _build_zone_matrix_for_env(
             posture = "DENY"
         elif "ANY_ANY" in tags:
             posture = "ANY_ANY"
+        elif "ANY_SOURCE_ALL" in tags:
+            posture = "OPEN"
         else:
             posture = "SCOPED"
-        if posture == "ANY_ANY" or any(t.startswith(("RISKY:", "CLEARTEXT:", "OT:")) for t in tags):
+        if posture in ("ANY_ANY", "OPEN") or any(t.startswith(("RISKY:", "CLEARTEXT:", "OT:")) for t in tags):
             risky_cells += 1
         cells.append({
             "src": cell["src"],
@@ -606,7 +618,7 @@ def _extract_exposed_servers(
         services: List[str] = []
         rule_refs: List[Dict[str, str]] = []
         for r in matched_rules:
-            tags.update(_rule_risk_tags(r))
+            tags.update(_rule_risk_tags(r, _application_limited(env, r)))
             services.append(_format_services(r))
             rule_refs.append({"id": str(r.id), "name": r.name or str(r.id)})
             src_any = len(r.fields.src_ips) == 1 and r.fields.src_ips[0].is_any()
@@ -1512,6 +1524,8 @@ def _build_findings(
         for c in zm["cells"]:
             if c["posture"] == "ANY_ANY":
                 _add("error", "zone_any_any", "zones", f"{c['src']} {c['dst']}", zm["device_name"], zm["device_ip"], f"{zm['device_name']} ({zm['vdom']}): {c['src']} -> {c['dst']}", zm["provenance"])
+            elif c["posture"] == "OPEN":
+                _add("error", "zone_open", "zones", f"{c['src']} {c['dst']}", zm["device_name"], zm["device_ip"], f"{zm['device_name']} ({zm['vdom']}): {c['src']} -> {c['dst']}", zm["provenance"])
             elif any(tag.startswith(("OT:", "RISKY:", "CLEARTEXT:")) for tag in c["risk_tags"]):
                 _add("warning", "zone_risky_ports", "zones", f"{c['src']} {c['dst']}", zm["device_name"], zm["device_ip"], f"{zm['device_name']} ({zm['vdom']}): {c['src']} -> {c['dst']}", zm["provenance"])
 

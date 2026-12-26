@@ -104,7 +104,7 @@ def dossier_ep(org: str, current_user=Depends(get_current_user)):
 @router.get("/api/blueprint/{org}/dossier/snapshots", dependencies=_TAB)
 def dossier_snapshots_ep(org: str, current_user=Depends(get_current_user)):
     _org(org, current_user)
-    return {"snapshots": network_dossier.list_snapshots(org)}
+    return {"snapshots": network_dossier.list_snapshots(org), "max": network_dossier.MAX_SNAPSHOTS_PER_ORG}
 
 
 @router.post("/api/blueprint/{org}/dossier/snapshots", dependencies=_TAB)

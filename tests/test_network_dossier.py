@@ -4,6 +4,7 @@
 """Tests for Tenant Network Dossier (service + parsers + Blueprint API route)."""
 
 import os
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -326,6 +327,42 @@ interface Vlan20
 
         self.assertEqual(status(policy(1, "partner"), policy(2, "all")), "PUBLISHED_ACTIVE")
         self.assertEqual(status(policy(1, "partner")), "PUBLISHED_RESTRICTED")
+
+    def test_any_source_with_every_service_is_not_called_limited(self):
+        def posture(text, parse=network_dossier.parse_fortios_config):
+            cell = network_dossier._build_zone_matrix_for_env("192.0.2.12", "fw", "x", "root", parse(text))["cells"][0]
+            return cell["posture"]
+
+        def fgt(src, service):
+            return ('config firewall address\nedit "ot"\nset subnet 192.0.2.0 255.255.255.0\nnext\nend\n'
+                    'config firewall policy\nedit 1\nset srcintf "a"\nset dstintf "b"\n'
+                    f'set srcaddr "{src}"\nset dstaddr "ot"\nset action accept\nset schedule "always"\n'
+                    f'set service "{service}"\nnext\nend\n')
+
+        def pan(app):
+            rule = "set rulebase security rules r"
+            return (f"{rule} from a\n{rule} to b\n{rule} source any\n{rule} destination 192.0.2.0/24\n"
+                    f"{rule} service any\n{rule} application {app}\n{rule} action allow\n")
+
+        self.assertEqual(posture(fgt("all", "ALL")), "OPEN")
+        self.assertEqual(posture(fgt("all", "HTTPS")), "SCOPED")
+        self.assertEqual(posture(fgt("ot", "ALL")), "SCOPED")
+        self.assertEqual(posture(pan("any"), network_dossier.parse_panos_config), "OPEN")
+        self.assertEqual(posture(pan("ssl"), network_dossier.parse_panos_config), "SCOPED")
+
+    def test_every_finding_has_its_advice(self):
+        with open(network_dossier.__file__, encoding="utf-8") as fh:
+            source = fh.read()
+        with open(os.path.join(os.path.dirname(app_server.__file__), "static", "js", "i18n.js"), encoding="utf-8") as fh:
+            words = fh.read()
+        codes = set(re.findall(r'_add\([^,]+, "(\w+)"', source))
+        codes |= set(re.findall(r'(?:anomalies"\]|anomalies|anoms|anoms_out)\.append\("(\w+)"\)', source))
+        codes |= {"missing_ntp", "missing_syslog", "inconsistent_ntp", "inconsistent_syslog", "inconsistent_dns"}
+        codes -= {"vlan_no_gateway"}  # shown on the row, not a finding
+        self.assertGreater(len(codes), 20)
+        for code in codes:
+            for key in (f"bpDossierWhy_{code}:", f"bpDossierFix_{code}:"):
+                self.assertEqual(words.count(key), 2, key)
 
     def test_spof_counts_links_of_the_bundle(self):
         def anomalies(members):

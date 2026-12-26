@@ -831,7 +831,7 @@
       <div class="page-head">
         <div class="page-head-text">
           <h2 data-i18n="tabBlueprint">Blueprint di rete</h2>
-          <p data-i18n="descBlueprint">La rete come deve essere, confrontata con quella che SentinelNet osserva.</p>
+          <p id="bpDesc" data-i18n="descBlueprint">La rete come deve essere, confrontata con quella che SentinelNet osserva.</p>
         </div>
       </div>
 
@@ -954,32 +954,41 @@
       </div> <!-- End #bpPaneIntended -->
 
       <div id="bpPaneDossier" hidden>
-        <div id="bpDossierCoverage" class="panel bp-dossier-cov"></div>
-        <div id="bpDossierFindings" class="panel bp-dossier-findings" hidden></div>
-        <div class="panel bp-dossier-toolbar">
-          <input type="search" id="bpDossierSearch" class="bp-dossier-search" placeholder="Cerca VLAN, porta, IP, zona, VIP…" data-i18n-placeholder="bpDossierSearchPlaceholder" aria-label="Cerca nel dossier di rete" data-i18n-aria-label="bpDossierSearchAria">
-          <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierRefresh" data-i18n="bpDossierRefresh">Aggiorna</button>
+        <div class="bp-dossier-top">
+          <div id="bpDossierCoverage" class="bp-dossier-cov"></div>
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierRefresh" data-i18n="bpDossierRefresh">Rileggi i backup</button>
         </div>
-        <div class="subtab-bar bp-dossier-secbar" id="bpDossierSectionBar" role="tablist">
-          <button type="button" class="btn btn-secondary ti-subtab active" role="tab" aria-selected="true" data-dossier-section="vlans"><span data-i18n="bpDossierSecVlans">VLAN</span> <span class="bp-dossier-cnt" data-cnt="vlans">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="trunks"><span data-i18n="bpDossierSecTrunks">Trunk</span> <span class="bp-dossier-cnt" data-cnt="trunks">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="portchannels"><span data-i18n="bpDossierSecPortChannels">Port-Channel</span> <span class="bp-dossier-cnt" data-cnt="portchannels">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="stp"><span data-i18n="bpDossierSecStp">STP</span> <span class="bp-dossier-cnt" data-cnt="stp">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="routes"><span data-i18n="bpDossierSecRoutes">Rotte</span> <span class="bp-dossier-cnt" data-cnt="routes">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="zones"><span data-i18n="bpDossierSecZones">Matrice zone</span> <span class="bp-dossier-cnt" data-cnt="zones">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="exposed"><span data-i18n="bpDossierSecExposed">Server esposti</span> <span class="bp-dossier-cnt" data-cnt="exposed">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="vpn"><span data-i18n="bpDossierSecVpn">VPN / Tunnel</span> <span class="bp-dossier-cnt" data-cnt="vpn">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="services"><span data-i18n="bpDossierSecServices">Servizi</span> <span class="bp-dossier-cnt" data-cnt="services">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="redundancy"><span data-i18n="bpDossierSecRedundancy">Ridondanza / SPOF</span> <span class="bp-dossier-cnt" data-cnt="redundancy">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="edge"><span data-i18n="bpDossierSecEdge">Sicurezza Edge / ACL</span> <span class="bp-dossier-cnt" data-cnt="edge">0</span></button>
-          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-section="diff"><span data-i18n="bpDossierSecDiff">Confronto</span></button>
+        <p id="bpDossierLive" class="visually-hidden" role="status"></p>
+        <section id="bpDossierFindings" class="panel bp-dossier-findings" hidden></section>
+        <div class="subtab-bar bp-dossier-groupbar" id="bpDossierGroupBar" role="tablist">
+          <button type="button" class="btn btn-secondary ti-subtab active" role="tab" aria-selected="true" data-dossier-group="switching"><span data-i18n="bpDossierGroup_switching">Switching</span><span class="bp-dossier-alert" data-alert="switching" hidden></span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-group="routing"><span data-i18n="bpDossierGroup_routing">Routing e VPN</span><span class="bp-dossier-alert" data-alert="routing" hidden></span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-group="firewall"><span data-i18n="bpDossierGroup_firewall">Firewall</span><span class="bp-dossier-alert" data-alert="firewall" hidden></span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-group="resilience"><span data-i18n="bpDossierGroup_resilience">Servizi e resilienza</span><span class="bp-dossier-alert" data-alert="resilience" hidden></span></button>
+          <button type="button" class="btn btn-secondary ti-subtab" role="tab" aria-selected="false" data-dossier-group="diff"><span data-i18n="bpDossierGroup_diff">Confronto</span><span class="bp-dossier-alert" data-alert="diff" hidden></span></button>
+        </div>
+        <div class="bp-dossier-toolbar" id="bpDossierToolbar">
+          <div class="bp-dossier-secbar" id="bpDossierSectionBar" role="group" aria-label="Sezioni" data-i18n-aria-label="bpDossierSectionsAria">
+            <button type="button" class="chip-choice" aria-pressed="true" data-dossier-section="vlans"><span data-i18n="bpDossierSecVlans">VLAN</span> <span class="bp-dossier-cnt" data-cnt="vlans">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="trunks"><span data-i18n="bpDossierSecTrunks">Trunk</span> <span class="bp-dossier-cnt" data-cnt="trunks">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="portchannels"><span data-i18n="bpDossierSecPortChannels">Port-Channel</span> <span class="bp-dossier-cnt" data-cnt="portchannels">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="stp"><span data-i18n="bpDossierSecStp">STP</span> <span class="bp-dossier-cnt" data-cnt="stp">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="edge"><span data-i18n="bpDossierSecEdge">Sicurezza Edge / ACL</span> <span class="bp-dossier-cnt" data-cnt="edge">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="routes"><span data-i18n="bpDossierSecRoutes">Rotte</span> <span class="bp-dossier-cnt" data-cnt="routes">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="vpn"><span data-i18n="bpDossierSecVpn">VPN / Tunnel</span> <span class="bp-dossier-cnt" data-cnt="vpn">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="zones"><span data-i18n="bpDossierSecZones">Matrice zone</span> <span class="bp-dossier-cnt" data-cnt="zones">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="exposed"><span data-i18n="bpDossierSecExposed">Server esposti</span> <span class="bp-dossier-cnt" data-cnt="exposed">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="redundancy"><span data-i18n="bpDossierSecRedundancy">Ridondanza / SPOF</span> <span class="bp-dossier-cnt" data-cnt="redundancy">0</span></button>
+            <button type="button" class="chip-choice" aria-pressed="false" data-dossier-section="services"><span data-i18n="bpDossierSecServices">Servizi</span> <span class="bp-dossier-cnt" data-cnt="services">0</span></button>
+          </div>
+          <input type="search" id="bpDossierSearch" class="bp-dossier-search" placeholder="Cerca VLAN, porta, IP, zona, VIP…" data-i18n-placeholder="bpDossierSearchPlaceholder" aria-label="Cerca nel dossier di rete" data-i18n-aria-label="bpDossierSearchAria">
         </div>
         <div class="bp-dossier-layout">
           <div id="bpDossierBody" class="panel bp-dossier-body"></div>
           <section id="bpDossierDrawer" class="panel bp-dossier-drawer" hidden>
             <div class="bp-dossier-drawer-head">
               <h3 id="bpDossierDrawerTitle"></h3>
-              <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierDrawerClose" aria-label="Chiudi dettaglio" data-i18n-aria-label="bpDossierDrawerClose">✕</button>
+              <button type="button" class="btn btn-secondary btn-small" id="btnBpDossierDrawerClose" aria-label="Chiudi dettaglio" data-i18n-aria-label="bpDossierDrawerClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div id="bpDossierDrawerBody"></div>
           </section>

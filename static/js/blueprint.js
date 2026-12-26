@@ -815,6 +815,7 @@
             const body = await res.json();
             bpLastObserve = body.gateways || {};
             showToast(tr('bpObserved', { n: Object.keys(bpLastObserve).length }), 'success');
+            window.dispatchEvent(new CustomEvent('bpGatewaysObserved'));
             await runChecks();
         } finally {
             btn.disabled = false;
