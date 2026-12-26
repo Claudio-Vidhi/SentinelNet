@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Palo Alto PAN-OS policy, NAT, zone, address, service and route parser.
 
-Supports both PAN-OS CLI ``set ...`` format and XML ``<config>`` exports.
+Supports the PAN-OS CLI ``set ...`` format, the braces of ``show config running``
+and XML ``<config>`` exports.
 Pure module with zero I/O.
 """
 
@@ -15,6 +16,7 @@ import shlex
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from drivers.paloalto_panos import PANOS_PROFILE_TYPES, parse_panos_xml_config
+from fw_analyzers.panos import as_set
 from services.policy_test.model import (
     Cube, FieldSet, PortSet, Route, RouteTable, Rule,
     ServiceTerm, int_to_ip, ip_to_int, proto_from_name, service_fields,
@@ -193,6 +195,10 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
         except ValueError:
             raw_toks = s.split()
         toks = [t for t in raw_toks if t not in ("[", "]")]
+        # Shared objects are used by name exactly like those of a vsys.
+        if len(toks) > 2 and toks[1] == "shared" and toks[2] in (
+                "address", "address-group", "service", "service-group"):
+            del toks[1]
         if len(toks) < 3:
             continue
 
@@ -383,7 +389,7 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
     if text.startswith("<"):
         raw = parse_panos_xml_config(text)
     else:
-        raw = _parse_set_cli(text)
+        raw = _parse_set_cli(as_set(text))
 
     env = PanOSPolicyEnvironment(
         hostname=raw.get("hostname") or "",

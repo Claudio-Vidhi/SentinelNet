@@ -6293,7 +6293,10 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   font-size: 11px; background: var(--surface-2); color: var(--text-muted);
 }
 .bp-dossier-top { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
-.bp-dossier-top .btn { width: auto; margin: 0 0 0 auto; flex: none; }
+.bp-dossier-top .btn { width: auto; margin: 0; flex: none; }
+.bp-dossier-top .bp-dossier-cov { margin-right: auto; }
+.bp-dossier-findings-head select { width: auto; max-width: 240px; margin: 0 0 0 auto; padding-block: 4px; font-size: 12.5px; }
+.bp-dossier-findings-head .bp-dossier-sev { width: auto; margin: 0; padding: 4px 10px; color: var(--sev); }
 .bp-dossier-cov { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; font-size: 13px; }
 .bp-dossier-cov-det summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .bp-dossier-findings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 6px; }
@@ -6390,7 +6393,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .bp-dossier-diff-bar input, .bp-dossier-diff-bar select { width: auto; min-width: 170px; }
 .bp-dossier-diff-bar .btn { width: auto; margin: 0; }
 @media (pointer: coarse), (max-width: 620px) {
-  .bp-dossier-rowbtn, .bp-dossier-chip, .bp-dossier-secbar .chip-choice, .bp-dossier-groupbar .btn, .bp-dossier-cell-btn,
+  .bp-dossier-rowbtn, .bp-dossier-chip, .bp-dossier-secbar .chip-choice, .bp-dossier-findings-head .bp-dossier-sev, .bp-dossier-findings-head select, .bp-dossier-groupbar .btn, .bp-dossier-cell-btn,
   .bp-dossier-problem > summary, .bp-dossier-more > summary, .bp-dossier-drawer-head .btn, .bp-dossier-top .btn { min-height: 44px; }
   .bp-dossier-cov-det summary { padding: 12px 0; }
   .bp-dossier-search { flex-basis: 100%; max-width: none; min-height: 44px; }

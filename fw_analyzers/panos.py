@@ -8,11 +8,13 @@ Exposes ``analyze(text)`` which returns the generic envelope
 ``set`` lines (``_panos_tokens``/``_panos_lines``/``_panos_collect`` & co.),
 reused by the converters in ``config_analyzer`` (which re-imports them from here).
 
-Known limitation (v1): ONLY the ``set`` CLI format is supported. PAN-OS configs
-exported as XML are not handled (out of scope).
+``show config running`` prints nested braces, and that is what the SSH backup
+stores: ``as_set`` turns it into ``set`` lines. Every reader of a PAN-OS backup
+goes through it. XML exports are not handled here.
 
 Pure and tolerant: ``analyze`` NEVER raises exceptions.
 """
+from functools import lru_cache
 import logging
 import re
 
@@ -26,6 +28,60 @@ _MASK = _envelope.MASK
 _PANOS_TOKEN = re.compile(r'"[^"]*"|\S+')
 
 
+# Blocks only PAN-OS has at the top: Junos nests braces too.
+_BRACES = re.compile(r'^\s*(?:mgt-config|deviceconfig|devices)\s*\{', re.MULTILINE)
+_BRACE_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[{};]|[^\s{};"]+')
+_APPENDED = re.compile(r'^\s*(?:===|--- SHOW)', re.MULTILINE)
+
+
+@lru_cache(maxsize=4)
+def as_set(text):
+    """The ``set`` lines of a brace-format configuration.
+
+    Any other text comes back as it is, and so does a truncated one: half a
+    rulebase read as a whole would hide the rules that are missing."""
+    if not text or not _BRACES.search(text):
+        return text
+    cut = _APPENDED.search(text)
+    body = text[:cut.start()] if cut else text
+    # The command echo or a banner can come before the first block.
+    start = re.search(r'^\s*[\w-]+\s*\{', body, re.MULTILINE)
+    blocks, words, out = [], [], []
+    for tok in _BRACE_TOKEN.findall(body[start.start():]):
+        if tok == '{':
+            blocks.append((words, len(out)))
+            words = []
+        elif tok in (';', '}'):
+            path = [w for block, _n in blocks for w in block]
+            if tok == '}':
+                if not blocks or words:
+                    return text
+                if len(out) == blocks.pop()[1]:
+                    out.append(path)  # empty block: its name is the value
+            elif words:
+                out.append(path + words)
+            words = []
+        elif tok != ']' and tok.endswith(']') and '[' in words:
+            words += [tok[:-1], ']']  # "[ a b];" closes against the last value
+        else:
+            words.append(' '.join(tok.split()) if tok[0] == '"' else tok)
+    if blocks:
+        return text
+
+    lines = []
+    for path in out:
+        if path[:1] == ['config']:
+            path = path[1:]
+        if path[:1] == ['devices']:
+            path = path[2:]
+        if path:
+            lines.append(path)
+    # With one vsys the ``set`` format leaves its name out.
+    if len({p[1] for p in lines if p[0] == 'vsys' and len(p) > 1}) == 1:
+        lines = [p[2:] if p[0] == 'vsys' else p for p in lines]
+    return '\n'.join('set ' + ' '.join(p) for p in lines if p)
+
+
 def _panos_tokens(s):
     """Tokenizes a PAN-OS 'set' line, respecting quoted strings."""
     return [t[1:-1] if t.startswith('"') and t.endswith('"') and len(t) >= 2 else t
@@ -36,7 +92,7 @@ def _panos_lines(text):
     """Returns [(tokens-after-'set', raw-line), ...] for every PAN-OS line
     that starts with 'set '. Tolerant of blank lines/comments."""
     out = []
-    for raw in (text or '').splitlines():
+    for raw in (as_set(text) or '').splitlines():
         s = raw.strip()
         if not s or not s.lower().startswith('set '):
             continue

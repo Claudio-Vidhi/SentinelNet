@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from core import db
+from fw_analyzers.panos import as_set
 from services import fortigate_service
 
 logger = logging.getLogger("sentinelnet.firewall_traffic")
@@ -400,7 +401,7 @@ def _fortios_unused_objects(config_text: str) -> List[Dict[str, Any]]:
 def _panos_unused_objects(config_text: str) -> List[Dict[str, Any]]:
     declared: List[Tuple[str, str, str]] = []
     ref_text_lines: List[str] = []
-    text = (config_text or "").strip()
+    text = as_set((config_text or "").strip())
 
     if text.startswith("<"):
         try:

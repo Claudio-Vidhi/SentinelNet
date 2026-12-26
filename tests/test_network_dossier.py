@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Tests for Tenant Network Dossier (service + parsers + Blueprint API route)."""
 
+import io
 import os
 import re
 import tempfile
@@ -16,7 +17,7 @@ from ai import config_analyzer
 from core import core_engine, data_config
 from routers.deps import CSRF_HEADER
 from security import security_manager, user_manager
-from services import blueprint_store, inventory_manager, network_dossier, probe_manager
+from services import blueprint_store, dossier_docx, inventory_manager, network_dossier, probe_manager
 from tests.conftest import seed_inventory
 
 PW = "PasswordSicura1!"
@@ -350,6 +351,18 @@ interface Vlan20
         self.assertEqual(posture(pan("any"), network_dossier.parse_panos_config), "OPEN")
         self.assertEqual(posture(pan("ssl"), network_dossier.parse_panos_config), "SCOPED")
 
+    def test_word_export_knows_every_code_and_key(self):
+        words = dossier_docx._dictionary()
+        self.assertEqual(words["it"].keys(), words["en"].keys())
+        for name in [*dossier_docx._PROBLEM.values(), *dossier_docx._CODE.values()]:
+            self.assertIn(f"bpDossier{name}", words["it"])
+        with open(dossier_docx.__file__, encoding="utf-8") as fh:
+            for key in re.findall(r'\bw\("(\w+)"', fh.read()):
+                self.assertIn(f"bpDossier{key}", words["it"])
+        for key in words["it"]:
+            if key.startswith("bpDossierWhy_"):
+                self.assertIn(key[len("bpDossierWhy_"):], dossier_docx._PROBLEM)
+
     def test_every_finding_has_its_advice(self):
         with open(network_dossier.__file__, encoding="utf-8") as fh:
             source = fh.read()
@@ -439,7 +452,8 @@ set vsys vsys2 rulebase security rules r2 action deny
             infra = network_dossier.parse_infra_services(text, "panos")
             self.assertEqual((infra["ntp"], infra["syslog"]), (["192.0.2.8"], ["192.0.2.9"]))
             self.assertTrue(network_dossier._panos_readable(text))
-        self.assertFalse(network_dossier._panos_readable("config {\n  devices {\n  }\n}"))
+        self.assertTrue(network_dossier._panos_readable("config {\n  devices {\n    fw {\n      zone {\n        a;\n      }\n    }\n  }\n}"))
+        self.assertFalse(network_dossier._panos_readable("config {\n  devices {\n    fw {"))
         self.assertFalse(network_dossier._panos_readable("<config><devices>"))
 
     def test_diff_names_the_fields_and_sets_apart_a_changed_source(self):
@@ -624,6 +638,18 @@ class TestBuildDossierAndApi(unittest.TestCase):
         self.assertEqual(edge_acc["default_vlan1_ports"], ["GigabitEthernet0/2"])
         self.assertEqual(edge_acc["missing_bpduguard_ports"], ["GigabitEthernet0/2"])
 
+        # Word export, both languages: every device and problem of the page is in it
+        from docx import Document
+        for lang, title in (("it", "Problemi trovati"), ("en", "Problems found")):
+            doc = Document(io.BytesIO(dossier_docx.render(d, lang)))
+            text = "\n".join([p.text for p in doc.paragraphs]
+                             + [c.text for t in doc.tables for r in t.rows for c in r.cells])
+            self.assertIn(title, text)
+            for want in ("fw-hq-01", "fw-pa-01", "sw-miss-01", "vip_web", "10.10.10.254"):
+                self.assertIn(want, text)
+            self.assertNotIn("bpDossier", text)
+            self.assertNotIn("SuperSecret123", text)
+
         # Snapshots & Diff (#8)
         s1 = network_dossier.save_snapshot("acme", label="pre-change", by="adm")
         self.assertEqual(len(network_dossier.list_snapshots("acme")), 1)
@@ -647,6 +673,9 @@ class TestBuildDossierAndApi(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()["org"], "acme")
         self.assertEqual(c_adm.get("/api/blueprint/nobody/dossier").status_code, 404)
+        exported = c_adm.get("/api/blueprint/acme/dossier/export?lang=en")
+        self.assertEqual(exported.status_code, 200)
+        self.assertTrue(exported.content.startswith(b"PK"))
 
         # Snapshot + Diff API
         rs = c_adm.post("/api/blueprint/acme/dossier/snapshots", json={"label": "baseline"})
@@ -668,3 +697,4 @@ class TestBuildDossierAndApi(unittest.TestCase):
         c_beta.post("/api/auth/login", json={"username": "admbeta", "password": PW})
         c_beta.headers.update({CSRF_HEADER: "1"})
         self.assertEqual(c_beta.get("/api/blueprint/acme/dossier").status_code, 403)
+        self.assertEqual(c_beta.get("/api/blueprint/acme/dossier/export").status_code, 403)

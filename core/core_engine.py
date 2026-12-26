@@ -935,7 +935,8 @@ def extract_hostname_from_config(content: str) -> Optional[str]:
         return _fortios_global_hostname(content)
     match = re.search(r'^\s*hostname\s+(\S+)', content, re.MULTILINE | re.IGNORECASE)
     if match:
-        return match.group(1).strip().strip('"')
+        # PAN-OS ends the line with a semicolon.
+        return match.group(1).strip().rstrip(';').strip('"')
     match = re.search(r'^\s*hostname\s+"([^"]+)"', content, re.MULTILINE | re.IGNORECASE)
     if match:
         return match.group(1).strip()

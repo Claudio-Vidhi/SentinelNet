@@ -26,7 +26,7 @@ from ai import config_analyzer
 from core import backup_store, core_engine, data_config
 from drivers.paloalto_panos import _safe_xml_root
 from fw_analyzers.fortios import _forti_get, _forti_set1, _forti_tree
-from fw_analyzers.panos import _first, _panos_collect, _panos_lines
+from fw_analyzers.panos import as_set, _first, _panos_collect, _panos_lines
 from redundancy import service as redundancy_service
 from services import blueprint_store, inventory_manager, route_table, vlan_routing
 from services.ip_investigation import CLEARTEXT_PORTS, OT_PORTS, RISKY_PORTS, scrub
@@ -1018,9 +1018,9 @@ def _panos_xml(content: str) -> Optional[ET.Element]:
 
 
 def _panos_readable(content: str) -> bool:
-    """False for what the PAN-OS parsers cannot read: the curly-brace output of
-    ``show config running``, or a truncated XML. Read as an empty firewall, it
-    would be reported as one with no rules and no NTP."""
+    """False for what the PAN-OS parsers cannot read, such as a truncated backup.
+    Read as an empty firewall, it would be reported as one with no rules and no
+    NTP."""
     try:
         return _panos_xml(content) is not None or bool(_panos_lines(content))
     except (ET.ParseError, ValueError):
@@ -1650,6 +1650,8 @@ def build_dossier(org: str) -> Dict[str, Any]:
                 "status": "unreadable", "backup_mtime": bmtime, "has_ops_snapshot": False,
             })
             continue
+        if cfg_type == "panos":
+            raw_content = as_set(raw_content)
 
         has_ops = bool(
             _extract_section(raw_content, "SHOW ETHERCHANNEL SUMMARY")

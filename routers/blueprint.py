@@ -2,9 +2,10 @@
 # Copyright 2026 Claudio Vidhi
 # SPDX-License-Identifier: AGPL-3.0-only
 """Router Network Blueprint (spec 2026-10-11 network-blueprint)."""
+import re
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from routers.deps import assert_group_allowed, get_current_user, require_admin, require_tab
@@ -99,6 +100,18 @@ def checks_ep(org: str, current_user=Depends(get_current_user)):
 def dossier_ep(org: str, current_user=Depends(get_current_user)):
     _org(org, current_user)
     return network_dossier.build_dossier(org)
+
+
+@router.get("/api/blueprint/{org}/dossier/export", dependencies=_TAB)
+def dossier_export_ep(org: str, lang: str = "it", current_user=Depends(get_current_user)):
+    from services import dossier_docx
+    _org(org, current_user)
+    content = dossier_docx.render(network_dossier.build_dossier(org), lang)
+    log_audit(f"Blueprint Dossier '{org}': esportato in Word dall'utente '{current_user.get('sub') or ''}'.")
+    stem = "dossier-" + re.sub(r"[^A-Za-z0-9_.-]", "_", org)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="{stem}.docx"'})
 
 
 @router.get("/api/blueprint/{org}/dossier/snapshots", dependencies=_TAB)

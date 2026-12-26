@@ -10,6 +10,23 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Added
+
+- Network dossier: the problems can be filtered by severity and by device.
+- Network dossier: export to Word, in the language of the page.
+
+### Fixed
+
+- Palo Alto backups taken over SSH were stored but not read: they nest braces,
+  and only the `set` and XML formats were understood. Policy analysis and test,
+  hardening audit, static routes, unused objects, path trace, Purdue checks and
+  the network dossier now read them. Until now those firewalls showed no rules
+  and no routes.
+- Palo Alto: shared addresses and services used in a rule are now recognized in
+  the `set` format.
+- The name of a Palo Alto firewall read from its backup ended with a semicolon.
+  It is corrected at the next backup.
+
 ## [0.77.0] - 2026-12-26
 
 ### Added

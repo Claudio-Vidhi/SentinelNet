@@ -20,8 +20,8 @@ never contacts a device. Service: `services/network_dossier.py`.
 
 - **Coverage.** Cisco (IOS, NX-OS), FortiGate and Palo Alto backups are read. The
   devices left out are listed with the reason: no backup, vendor not supported,
-  or a format that cannot be read. For Palo Alto the `set` format and the XML
-  export are read, the curly-brace output of `show config running` is not.
+  or a backup that cannot be read, such as a truncated one. For Palo Alto the
+  `set` format, the braces of `show config running` and the XML export are read.
 - **Origin.** Every row says whether the data was read from the device
   («Snapshot») or is only written in its configuration («Solo config», «Non
   verificato live»).
@@ -37,8 +37,11 @@ never contacts a device. Service: `services/network_dossier.py`.
 
 - **Problems.** They are grouped by kind at the top, the errors first, each with
   why it matters, what to do and the devices concerned; a device leads to its
-  row. A zone pair is «Molto aperto» when a rule lets any source through with
+  row. They can be filtered by severity and by device. A zone pair is «Molto aperto» when a rule lets any source through with
   every service, even if the destination is limited.
+
+«Esporta in Word» downloads the whole dossier, problems and tables, in the
+language of the page (`services/dossier_docx.py`).
 
 «Confronto» saves snapshots (the latest 20 per organization, under
 `data/dossier_snapshots/`) and compares two of them, or one with the current

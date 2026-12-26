@@ -17,6 +17,8 @@
     let selectedFwKey = '';
     let dossierSnapshots = null;
     let dossierSnapMax = 0;
+    let findingSev = ''; // '' = every severity
+    let findingDev = ''; // '' = every device
     let dossierTarget = ''; // row a finding points at: "<device ip>::<item>"
     let dossierDiff = null;
 
@@ -239,9 +241,15 @@
             box.innerHTML = `<p class="bp-meta">${escapeHtml(tr(read ? 'bpDossierNoFindings' : 'bpDossierNothingRead'))}</p>`;
             return;
         }
+        // A VLAN problem names several devices.
+        const devicesOf = (f) => String(f.device_name || '').split(', ').filter(Boolean);
+        const devices = [...new Set(list.flatMap(devicesOf))].sort();
+        if (findingDev && !devices.includes(findingDev)) findingDev = '';
+        const forDevice = list.filter((f) => !findingDev || devicesOf(f).includes(findingDev));
+        const filtered = forDevice.filter((f) => !findingSev || f.severity === findingSev);
         // The server sorts by severity, and a Map keeps the order of arrival.
         const groups = new Map();
-        list.forEach((f) => { if (!groups.has(f.code)) groups.set(f.code, []); groups.get(f.code).push(f); });
+        filtered.forEach((f) => { if (!groups.has(f.code)) groups.set(f.code, []); groups.get(f.code).push(f); });
         const row = ([code, items]) => {
             const sev = items[0].severity;
             const names = [...new Set(items.map((f) => f.detail))];
@@ -261,14 +269,20 @@
         };
         const all = [...groups];
         const errors = all.filter(([, items]) => items[0].severity === 'error').length;
-        const shown = Math.max(errors, 3);
+        // Who filters wants to see what is left, all of it.
+        const shown = findingSev || findingDev ? all.length : Math.max(errors, 3);
         const rest = all.slice(shown);
-        const totals = Object.keys(SEV_ICON).map((sev) => [sev, list.filter((f) => f.severity === sev).length]).filter(([, n]) => n);
+        const totals = Object.keys(SEV_ICON).map((sev) => [sev, forDevice.filter((f) => f.severity === sev).length]).filter(([sev, n]) => n || sev === findingSev);
         box.innerHTML = `
             <div class="bp-dossier-findings-head">
                 <h3>${escapeHtml(tr('bpDossierFindingsTitle'))}</h3>
-                ${totals.map(([sev, n]) => `<span class="bp-dossier-sev ${SEV_CLASS[sev]}">${icon(SEV_ICON[sev])} ${escapeHtml(tr(SEV_KEY[sev]))}: ${n}</span>`).join('')}
+                ${totals.map(([sev, n]) => `<button type="button" class="chip-choice bp-dossier-sev ${SEV_CLASS[sev]}" aria-pressed="${sev === findingSev}" data-finding-filter="${sev}">${icon(SEV_ICON[sev])} ${escapeHtml(tr(SEV_KEY[sev]))}: ${n}</button>`).join('')}
+                <select id="bpDossierFindingDev" aria-label="${escapeHtml(tr('bpDossierFilterDevice'))}">
+                    <option value="">${escapeHtml(tr('bpDossierAllDevices'))}</option>
+                    ${devices.map((d) => `<option value="${escapeHtml(d)}" ${d === findingDev ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
+                </select>
             </div>
+            ${all.length ? '' : `<p class="bp-meta">${escapeHtml(tr('bpDossierNoFindingsFilter'))}</p>`}
             ${all.slice(0, shown).map(row).join('')}
             ${rest.length ? `<details class="bp-dossier-more"><summary>${escapeHtml(tr('bpDossierFindingsMore', { n: rest.length }))}</summary>${rest.map(row).join('')}</details>` : ''}
         `;
@@ -1076,7 +1090,43 @@
         }
     });
 
+    document.getElementById('bpDossierFindings')?.addEventListener('change', (e) => {
+        if (!(e.target instanceof HTMLSelectElement) || e.target.id !== 'bpDossierFindingDev') return;
+        findingDev = e.target.value;
+        renderFindings();
+        $('bpDossierFindingDev')?.focus();
+    });
+
+    document.getElementById('btnBpDossierExport')?.addEventListener('click', async () => {
+        const btn = /** @type {HTMLButtonElement} */ ($('btnBpDossierExport'));
+        const org = dossierOrg;
+        if (!org) return;
+        btn.disabled = true;
+        try {
+            const res = await apiFetch(`/api/blueprint/${encodeURIComponent(org)}/dossier/export?lang=${currentLang}`).catch(() => null);
+            if (!res || !res.ok) { showToast(`${tr('bpDossierExportFailed')} ${await failureText(res)}`, 'error'); return; }
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dossier-${org.replace(/[^A-Za-z0-9_.-]/g, '_')}.docx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
     document.getElementById('bpDossierFindings')?.addEventListener('click', (e) => {
+        const sevBtn = e.target instanceof Element ? e.target.closest('[data-finding-filter]') : null;
+        if (sevBtn) {
+            const sev = sevBtn.getAttribute('data-finding-filter') || '';
+            findingSev = findingSev === sev ? '' : sev;
+            renderFindings();
+            /** @type {HTMLElement|null} */ (document.querySelector(`#bpDossierFindings [data-finding-filter="${sev}"]`))?.focus();
+            return;
+        }
         const chip = e.target instanceof Element ? e.target.closest('[data-finding-sec]') : null;
         if (!chip) return;
         const sec = chip.getAttribute('data-finding-sec') || 'vlans';
@@ -1105,6 +1155,8 @@
         dossierDiff = null;
         dossierSeq++;
         dossierTarget = '';
+        findingSev = '';
+        findingDev = '';
         clearSearch();
         closeDrawer();
         if (dossierSubtab === 'dossier' && dossierOrg) loadDossier(true);

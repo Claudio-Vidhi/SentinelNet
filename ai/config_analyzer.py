@@ -633,6 +633,8 @@ def detect_config_type(content, device=None):
         # PAN-OS (set-CLI or XML config)
         if re.search(r'^set (deviceconfig|mgt-config|rulebase security) ', text, re.MULTILINE):
             return 'panos'
+        if re.search(r'^\s*(?:mgt-config|deviceconfig)\s*\{', text, re.MULTILINE):
+            return 'panos'
         if re.search(r'<(?:config|response)\b.*<(?:rulebase|virtual-router|deviceconfig)\b', text, re.DOTALL):
             return 'panos'
         # Junos set CLI
@@ -1439,6 +1441,7 @@ def analyze_device(ip, tenant=None):
         # PAN-OS: no dedicated "generic" analyzer (the other tabs reuse the
         # IOS parser in tolerant mode); the Firewall tab uses the sectioned
         # envelope.
+        content = fw_analyzers.panos.as_set(content)
         result = dict(analyze_config(content))
         m = re.search(r'^set deviceconfig system hostname (\S+)', content,
                       re.MULTILINE)

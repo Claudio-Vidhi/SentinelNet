@@ -25,6 +25,7 @@ sta lavorando — per questo ``lang`` e' un parametro, non una preferenza global
 
 from typing import Any, Dict, List, Optional
 
+from fw_analyzers.panos import as_set
 from services.fortigate_hw_profiles import profile_to_dict, resolve_profile
 
 from .benchmarks import (BENCHMARK_GROUPS, BENCHMARK_TITLES, BENCHMARKS, FORTIOS,
@@ -130,6 +131,7 @@ def run_netsec_audit(config_text: Optional[str] = None,
     """Valuta ``config_text`` contro il benchmark richiesto, nella lingua data."""
     code = normalize_lang(lang)
 
+    config_text = as_set(config_text)
     vendor = detect_vendor(config_text)
     key = (benchmark or _DEFAULT_BENCHMARK).lower().strip()
     if key not in BENCHMARKS:
