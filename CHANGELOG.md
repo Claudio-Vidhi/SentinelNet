@@ -24,6 +24,9 @@ happened — `git log --grep="chore(release)"` is the record for those.
   and no routes.
 - Palo Alto: shared addresses and services used in a rule are now recognized in
   the `set` format.
+- Hardening audit, Palo Alto and Juniper: the Any-Any check passed a rule open to
+  any source, destination and service when it named its zones, as nearly every
+  rule does. It now fails, as it already did for FortiGate.
 - The name of a Palo Alto firewall read from its backup ended with a semicolon.
   It is corrected at the next backup.
 

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Hardening audit rules for PAN-OS, Junos OS, Cisco NX-OS, and OT switches."""
 
+from dataclasses import replace
 from typing import List, Optional, Tuple
 
 from .model import Evidence, FAIL, PASS, RuleOutcome, WARN, absent
@@ -19,6 +20,16 @@ def _find_lines(cfg: MVConfig, *needles: str) -> List[MVLine]:
 
 def _ev_lines(lines: List[MVLine], context: str) -> List[Evidence]:
     return [Evidence(line=l.line, text=l.text, context=context) for l in lines[:8]]
+
+
+def _any_any_rules(policies) -> list:
+    """Enabled permits open to any source, destination and service.
+
+    The zones do not count, like the interfaces in the FortiOS check:
+    ``is_any_any`` wants them "any" too, because it also decides which rules a
+    policy covers, and a rule between two named zones would pass the audit."""
+    return [r for r in policies if not r.disabled and r.action == "permit"
+            and replace(r.fields, ingress_intfs=None, egress_intfs=None).is_any_any()]
 
 
 # ---------------------------------------------------------------------------
@@ -74,10 +85,10 @@ def check_panos_syslog(cfg: MVConfig) -> RuleOutcome:
 
 
 def check_panos_any_any_policy(cfg: MVConfig) -> RuleOutcome:
-    """Flag enabled PAN-OS security rules allowing any source, destination, service, and zone."""
+    """Flag enabled PAN-OS security rules allowing any source, destination and service, whatever the zones."""
     from services.policy_test.panos import parse_panos_config
     env = parse_panos_config(cfg.raw_text)
-    bad = [r for r in env.policies if not r.disabled and r.action == "permit" and r.fields.is_any_any()]
+    bad = _any_any_rules(env.policies)
     if bad:
         ev = [Evidence(1, r.raw_text.splitlines()[0], "security rulebase") for r in bad[:6]]
         return RuleOutcome(FAIL, "mv.any_any.found", ev, {"count": len(bad)})
@@ -140,7 +151,7 @@ def check_junos_any_any_policy(cfg: MVConfig) -> RuleOutcome:
     """Flag permissive Any-Any SRX security policies."""
     from services.policy_test.junos import parse_junos_config
     env = parse_junos_config(cfg.raw_text)
-    bad = [r for r in env.policies if not r.disabled and r.action == "permit" and r.fields.is_any_any()]
+    bad = _any_any_rules(env.policies)
     if bad:
         ev = [Evidence(1, r.raw_text.splitlines()[0], "security policies") for r in bad[:6]]
         return RuleOutcome(FAIL, "mv.any_any.found", ev, {"count": len(bad)})

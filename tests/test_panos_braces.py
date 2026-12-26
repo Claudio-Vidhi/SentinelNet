@@ -145,6 +145,29 @@ class TestPanosBraces(unittest.TestCase):
         self.assertEqual(run_netsec_audit(BRACES), run_netsec_audit(panos.as_set(BRACES)))
         self.assertEqual(panos.analyze(BRACES), panos.analyze(panos.as_set(BRACES)))
 
+    def test_audit_any_any_ignores_the_zones(self):
+        from services.netsec_audit import multivendor_rules as mv
+        from services.netsec_audit.multivendor_parser import parse_multivendor
+
+        def pan(**over):
+            rule = {"from": "untrust", "to": "trust", "source": "any", "destination": "any",
+                    "service": "any", "application": "any", "action": "allow", **over}
+            text = "\n".join(f"set rulebase security rules r {k} {v}" for k, v in rule.items())
+            return mv.check_panos_any_any_policy(parse_multivendor(text, "panos")).status
+
+        def srx(source):
+            base = "set security policies from-zone untrust to-zone trust policy p"
+            text = (f"{base} match source-address {source}\n{base} match destination-address any\n"
+                    f"{base} match application any\n{base} then permit\n"
+                    "set security address-book global address lan 192.0.2.0/24\n")
+            return mv.check_junos_any_any_policy(parse_multivendor(text, "junos")).status
+
+        self.assertEqual(pan(), "FAIL")
+        for narrowed in ({"source": "192.0.2.0/24"}, {"application": "ssl"}, {"service": "service-https"},
+                         {"action": "deny"}, {"disabled": "yes"}):
+            self.assertEqual(pan(**narrowed), "PASS", narrowed)
+        self.assertEqual((srx("any"), srx("lan")), ("FAIL", "PASS"))
+
     def test_what_is_appended_to_the_backup_is_left_out(self):
         text = BRACES + "\n=== TRIAGE ===\n--- SHOW ARP ---\nx { y;\n"
         self.assertEqual(panos.as_set(text), panos.as_set(BRACES))

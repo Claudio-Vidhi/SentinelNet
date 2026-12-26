@@ -116,3 +116,13 @@ def _fresh_device_ip_cache():
     """Same for the IP -> device cache: filled from one test's patched inventory,
     it told the next one that its IP belongs to two tenants."""
     inventory_manager.invalidate_device_ip_cache()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limit():
+    """Same for the requests counted per IP: every TestClient has the same one, and
+    the tests before could use up the 30 a minute of a test about something else."""
+    import sys
+    app = sys.modules.get("app_server")
+    if app:
+        app._rate_hits.clear()
