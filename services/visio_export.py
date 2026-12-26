@@ -79,16 +79,19 @@ def _clip_to_box(cx, cy, to_x, to_y, w, h):
 
 
 def _edge_connector(e, node_by_id):
-    """A hierarchy-view cable (centre to centre) as a connector clipped to the two box edges."""
+    """A hierarchy-view cable (centre to centre, or through its bends) as a connector clipped to the two box edges."""
     a, b = node_by_id.get(e.get("source")), node_by_id.get(e.get("target"))
     if not a or not b:
         return None
     wa, ha = float(a.get("w") or 80.0), float(a.get("h") or 30.0)
     wb, hb = float(b.get("w") or 80.0), float(b.get("h") or 30.0)
+    bends = e.get("bends") or []
+    after, before = (bends[0], bends[-1]) if bends else ([b["x"], b["y"]], [a["x"], a["y"]])
+    start = _clip_to_box(a["x"], a["y"], after[0], after[1], wa, ha)
+    end = _clip_to_box(b["x"], b["y"], before[0], before[1], wb, hb)
     return {"from": a["id"], "to": b["id"], "color": e.get("color") or "#78909c", "width": 1.5,
             "label": e.get("label") or "",
-            "points": [_clip_to_box(a["x"], a["y"], b["x"], b["y"], wa, ha),
-                       _clip_to_box(b["x"], b["y"], a["x"], a["y"], wb, hb)]}
+            "points": [start, *bends, end]}
 
 
 def build_vsdx(nodes, edges, primitives=None, connectors=None, pages=None) -> bytes:

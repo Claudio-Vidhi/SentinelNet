@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from drivers.paloalto_panos import PANOS_PROFILE_TYPES, parse_panos_xml_config
 from services.policy_test.model import (
     Cube, FieldSet, PortSet, Route, RouteTable, Rule,
-    int_to_ip, ip_to_int, proto_from_name,
+    ServiceTerm, int_to_ip, ip_to_int, proto_from_name, service_fields,
 )
 
 
@@ -44,6 +44,8 @@ class PanOSPolicyEnvironment:
     policy_names: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     # A syslog server profile or a Panorama server is configured.
     remote_log: bool = False
+    # Zones whose internal traffic the predefined intrazone-default rule allows.
+    intrazone_permit: Set[str] = field(default_factory=set)
 
 
 _PANOS_BUILTIN_SERVICES: Dict[str, Tuple[Optional[int], Optional[PortSet]]] = {
@@ -134,6 +136,37 @@ def _resolve_addr_list(
     return cubes or [Cube.any()]
 
 
+def _service_terms(
+    name: str,
+    services: Dict[str, Dict[str, Any]],
+    groups: Dict[str, List[str]],
+    unresolved: List[str],
+    seen: Set[str],
+) -> List[ServiceTerm]:
+    """Services behind a name: an object, a group (groups may nest) or a predefined one."""
+    if name in seen:
+        return []
+    seen.add(name)
+    if name in services:
+        svc = services[name]
+        proto = proto_from_name(svc["proto"])
+        dst = _parse_ports(svc.get("port") or "")
+        src = _parse_ports(svc.get("source_port") or "")
+        return [ServiceTerm(
+            protos=None if proto is None else frozenset({proto}),
+            dst_ports=PortSet.from_list(dst) if dst else None,
+            src_ports=PortSet.from_list(src) if src else None)]
+    if name in groups:
+        return [t for m in groups[name]
+                for t in _service_terms(m, services, groups, unresolved, seen)]
+    if name.lower() in _PANOS_BUILTIN_SERVICES:
+        proto, ports = _PANOS_BUILTIN_SERVICES[name.lower()]
+        return [ServiceTerm(protos=None if proto is None else frozenset({proto}), dst_ports=ports)]
+    if name not in unresolved:
+        unresolved.append(name)
+    return []
+
+
 def _parse_set_cli(content: str) -> Dict[str, Any]:
     """Parse PAN-OS `set ...` lines into normalized intermediate structures."""
     hostname = ""
@@ -149,6 +182,7 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
     static_routes: Dict[Tuple[str, str], Dict[str, Any]] = {}
     profile_groups: Dict[str, Dict[str, List[str]]] = {}
     remote_log = False
+    intrazone_default = "allow"
 
     for raw in (content or "").splitlines():
         s = raw.strip()
@@ -177,9 +211,17 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
             address_groups.setdefault(toks[2], []).extend(toks[4:])
             continue
 
-        # set service <name> protocol tcp|udp port <spec>
-        if toks[1] == "service" and len(toks) >= 7 and toks[3] == "protocol" and toks[5] == "port":
-            services[toks[2]] = {"proto": toks[4].lower(), "port": toks[6]}
+        # set service <name> protocol tcp|udp port|source-port <spec>
+        if (toks[1] == "service" and len(toks) >= 7 and toks[3] == "protocol"
+                and toks[5] in ("port", "source-port")):
+            svc = services.setdefault(toks[2], {"proto": toks[4].lower(), "port": ""})
+            svc[toks[5].replace("-", "_")] = toks[6]
+            continue
+
+        # set rulebase default-security-rules rules intrazone-default action deny
+        if (toks[1:3] == ["rulebase", "default-security-rules"]
+                and toks[-3:-1] == ["intrazone-default", "action"]):
+            intrazone_default = toks[-1].lower()
             continue
 
         # set service-group <name> members [ s1 s2 ]
@@ -231,6 +273,9 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
                     elif attr == "nexthop" and i + 2 < len(toks) and toks[i + 1] == "ip-address":
                         sr["next_hop"] = toks[i + 2]
                         i += 3
+                    elif attr == "nexthop" and i + 1 < len(toks) and toks[i + 1] == "discard":
+                        sr["discard"] = True
+                        i += 2
                     elif attr == "interface" and i + 1 < len(toks):
                         sr["interface"] = toks[i + 1]
                         i += 2
@@ -328,6 +373,7 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
         "static_routes": list(static_routes.values()),
         "profile_groups": profile_groups,
         "remote_log": remote_log,
+        "intrazone_default": intrazone_default,
     }
 
 
@@ -352,6 +398,9 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
     for zname, ifaces in env.zones.items():
         for ifn in ifaces:
             env.iface_to_zone[ifn.lower()] = zname
+
+    if (raw.get("intrazone_default") or "allow") == "allow":
+        env.intrazone_permit = set(env.zones)
 
     # Resolve address objects
     for name, val in (raw.get("addresses") or {}).items():
@@ -389,8 +438,8 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
                         prefix=str(net),
                         prefix_cube=Cube.from_cidr(str(net.network_address), net.prefixlen),
                         next_hop=sr.get("next_hop") or None,
-                        interface=sr.get("interface") or "",
-                        source="static",
+                        interface="discard" if sr.get("discard") else sr.get("interface") or "",
+                        source="discard" if sr.get("discard") else "static",
                         distance=int(sr.get("metric") or 10),
                         vrf=sr.get("vrf") or "",
                     ))
@@ -426,40 +475,10 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
         src_cubes = _resolve_addr_list(sr.get("source") or [], env.addresses, env.address_groups, r_unres)
         dst_cubes = _resolve_addr_list(sr.get("destination") or [], env.addresses, env.address_groups, r_unres)
 
-        proto_vals: Set[int] = set()
-        dport_ivs: List[Tuple[int, int]] = []
-        svc_any = False
         svc_names = sr.get("service") or ["application-default"]
+        terms: List[ServiceTerm] = []
         for sn in svc_names:
-            low = sn.lower()
-            if low in ("any", "application-default"):
-                svc_any = True
-                break
-            if low in _PANOS_BUILTIN_SERVICES:
-                p, ps = _PANOS_BUILTIN_SERVICES[low]
-                if p is not None:
-                    proto_vals.add(p)
-                if ps is not None:
-                    dport_ivs.extend(ps.intervals)
-                continue
-            sv_items = env.service_groups.get(sn) or [sn]
-            for item in sv_items:
-                if item in env.services:
-                    sp = proto_from_name(env.services[item]["proto"])
-                    if sp is not None:
-                        proto_vals.add(sp)
-                    dport_ivs.extend(_parse_ports(env.services[item]["port"]))
-                elif item.lower() in _PANOS_BUILTIN_SERVICES:
-                    p, ps = _PANOS_BUILTIN_SERVICES[item.lower()]
-                    if p is not None:
-                        proto_vals.add(p)
-                    if ps is not None:
-                        dport_ivs.extend(ps.intervals)
-                elif item not in r_unres:
-                    r_unres.append(item)
-
-        protos_set: Optional[Set[int]] = None if (svc_any or not proto_vals) else proto_vals
-        dport_set: Optional[PortSet] = PortSet.from_list(dport_ivs) if (dport_ivs and not svc_any) else None
+            terms.extend(_service_terms(sn, env.services, env.service_groups, r_unres, set()))
 
         in_zones = set(sr.get("from") or [])
         out_zones = set(sr.get("to") or [])
@@ -474,8 +493,7 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
         fs = FieldSet(
             src_ips=[Cube.any()] if r_unres else src_cubes,
             dst_ips=[Cube.any()] if r_unres else dst_cubes,
-            dst_ports=None if r_unres else dport_set,
-            protos=None if r_unres else protos_set,
+            **service_fields([] if r_unres else terms),
             ingress_intfs=in_set,
             egress_intfs=out_set,
             opaque=bool(r_unres),

@@ -107,6 +107,22 @@ class AgentPaths(unittest.TestCase):
         collect.assert_not_called()
         self.assertEqual(out, {"recorded": 0})
 
+    def test_push_mac_survives_a_bad_device(self):
+        """No credentials, or no driver, is that device's error only."""
+        from core.core_engine import CredentialResolveError
+        from services import probe_agent
+        from collectors import mac_collector
+        agent_obj = probe_agent.Agent.__new__(probe_agent.Agent)
+        devs = [dict(self.NORMAL, IP="192.0.2.61"),
+                dict(self.NORMAL, IP="192.0.2.62", Vendor="no-such-vendor"),
+                dict(self.NORMAL, IP="192.0.2.63", Vendor="cisco")]
+        with mock.patch.object(probe_agent.core_engine, "get_device_credentials",
+                               side_effect=[CredentialResolveError("x"), ("u", "p", ""), ("u", "p", "")]), \
+             mock.patch.object(mac_collector, "collect_mac_table", return_value={"rows": []}) as collect, \
+             mock.patch.object(agent_obj, "_post", create=True):
+            agent_obj.push_mac(devs)
+        self.assertEqual([c.args[0] for c in collect.call_args_list], ["192.0.2.63"])
+
 
 class PingRoutes(unittest.TestCase):
     ADMIN = {"sub": "admin", "role": "admin"}

@@ -6,7 +6,6 @@
 import asyncio
 import contextlib
 import logging
-import os
 import re
 import threading
 import time
@@ -24,18 +23,18 @@ from services import inventory_manager
 from security import user_manager
 from services import probe_manager
 from core import core_engine
-from core import data_config
 from core import net_ssh
 from core import ssh_legacy
 from security import crypto_vault
 from security.security_manager import log_audit
 from core.app_settings import get_app_settings
+from routers.inventory import DevicePair
 from routers.deps import require_operator, assert_device_allowed, assert_group_allowed, user_group_scope
 
 router = APIRouter(tags=["Commands"])
 
 
-def _prepare_host_keys(client):
+def _prepare_host_keys(client, scope=None):
     """Aggancia il client al known_hosts locale con AutoAddPolicy.
 
     Con un known_hosts caricato, AutoAddPolicy fissa la chiave al primo
@@ -48,9 +47,7 @@ def _prepare_host_keys(client):
     FileNotFoundError — a connessione gia' avviata, quindi come "errore di
     connessione" al primo contatto con ogni apparato.
     """
-    path = data_config.get_path("ssh_known_hosts")
-    if not os.path.exists(path):
-        open(path, "a").close()
+    path = net_ssh._known_hosts_path(scope)
     client.load_host_keys(path)
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
@@ -75,9 +72,11 @@ class CommandRequest(BaseModel):
     # One command, one line: a newline smuggled several CLI lines past a check
     # that only reads the first. Multi-line runs go through bulk-command.
     command: str = Field(pattern=r"^[^\r\n]*$", max_length=1000)
+    tenant: Optional[str] = None   # needed when two tenants share the IP
 
 class BulkCommandRequest(BaseModel):
-    ips: List[str]
+    ips: List[str] = []
+    devices: Optional[List[DevicePair]] = None   # instead of ips: (tenant, IP) pairs
     commands: str
     mode: str = "exec"   # "exec" (show/operational) | "config" (configuration push)
     save: bool = False   # salva la config dopo l'invio (solo mode="config")
@@ -107,13 +106,9 @@ def _bypass_note(current_user) -> str:
     return ("(blacklist bypassata: admin)" if user_manager.is_admin(current_user.get("role"))
             else "(blacklist disattivata per gli operatori)")
 
-def _run_bulk_job(job_id: str, req: BulkCommandRequest):
+def _run_bulk_job(job_id: str, req: BulkCommandRequest, targets: list):
     commands = [c for c in (line.strip() for line in req.commands.splitlines()) if c]
     config_mode = req.mode == "config"
-
-    devices = inventory_manager.get_all_devices()
-    by_ip = {d["IP"]: d for d in devices}
-    targets = [by_ip[ip] for ip in req.ips if ip in by_ip]
 
     def worker(d):
         ip = d["IP"]
@@ -126,6 +121,7 @@ def _run_bulk_job(job_id: str, req: BulkCommandRequest):
             if job is not None:
                 job["results"].append({
                     "ip": ip,
+                    "tenant": d.get("Group") or "",
                     "hostname": d.get("Hostname") or ip,
                     "result": res,
                 })
@@ -153,10 +149,9 @@ async def send_command(payload: CommandRequest, current_user = Depends(require_o
         log_audit(f"Comando in blacklist '{payload.command}' consentito su '{payload.ip}' "
                   f"all'utente '{current_user.get('sub')}' {_bypass_note(current_user)}.")
 
-    devices = await asyncio.to_thread(inventory_manager.get_all_devices)
-    target_device = next((d for d in devices if d['IP'] == payload.ip), None)
+    target_device = await asyncio.to_thread(assert_device_allowed, current_user,
+                                            payload.ip, payload.tenant)
     if target_device:
-        assert_group_allowed(current_user, target_device.get('Group', ''))
         log_audit(f"Comando CLI '{payload.command}' richiesto su dispositivo '{payload.ip}' dall'utente '{current_user.get('sub')}' (One-Shot API).")
         # Dispositivo di una sede agent: il centrale non lo raggiunge via SSH.
         # Il comando passa dalla coda di relay e si attende (breve) l'esito
@@ -198,7 +193,9 @@ def start_bulk_command(payload: BulkCommandRequest, current_user = Depends(requi
     commands = [c for c in (line.strip() for line in payload.commands.splitlines()) if c]
     if not commands:
         raise HTTPException(status_code=400, detail="Nessun comando fornito.")
-    if not payload.ips:
+    wanted = ([(p.ip, p.tenant) for p in payload.devices] if payload.devices is not None
+              else [(ip, None) for ip in payload.ips])
+    if not wanted:
         raise HTTPException(status_code=400, detail="Nessun dispositivo selezionato.")
 
     # Guard di sicurezza: nessun comando distruttivo, in qualsiasi modalità.
@@ -213,21 +210,15 @@ def start_bulk_command(payload: BulkCommandRequest, current_user = Depends(requi
                 detail=f"Comando non consentito per motivi di sicurezza: '{c}'."
             )
 
-    for ip in payload.ips:
+    for ip, _tenant in wanted:
         if not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", ip):
             raise HTTPException(status_code=400, detail=f"IP non valido: {ip}")
 
-    # Scoping: tutti i target devono appartenere a sedi consentite
-    scope = user_group_scope(current_user)
-    if scope is not None:
-        by_ip = {d['IP']: d for d in inventory_manager.get_all_devices()}
-        for ip in payload.ips:
-            dev = by_ip.get(ip)
-            if dev is not None and dev.get('Group', '') not in scope:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Dispositivo '{ip}' in una sede non consentita per il tuo profilo."
-                )
+    # Scoping: tutti i target devono appartenere a sedi consentite. Resolved here
+    # and handed to the job: looking them up again by IP alone sent the commands
+    # to whichever tenant came last.
+    resolved = [assert_device_allowed(current_user, ip, tenant) for ip, tenant in wanted]
+    targets = [d for d in resolved if d]
 
     job_id = str(uuid.uuid4())
     with _bulk_jobs_lock:
@@ -235,20 +226,20 @@ def start_bulk_command(payload: BulkCommandRequest, current_user = Depends(requi
             "status":     "running",
             "results":    [],
             "progress":   0,
-            "total":      len(payload.ips),
+            "total":      len(targets),
             "started_at": time.time(),
             "owner":      current_user.get("sub"),
         }
 
-    thread = threading.Thread(target=_run_bulk_job, args=(job_id, payload), daemon=True)
+    thread = threading.Thread(target=_run_bulk_job, args=(job_id, payload, targets), daemon=True)
     thread.start()
 
     log_audit(
         f"Invio comandi massivo avviato dall'utente '{current_user.get('sub')}' "
         f"(mode={payload.mode}, save={payload.save}, {len(commands)} comandi su "
-        f"{len(payload.ips)} dispositivi, job_id: {job_id})."
+        f"{len(targets)} dispositivi, job_id: {job_id})."
     )
-    return {"job_id": job_id, "status": "started", "total": len(payload.ips)}
+    return {"job_id": job_id, "status": "started", "total": len(targets)}
 
 @router.get("/api/bulk-command/{job_id}", dependencies=[Depends(require_tab("tab-devices"))])
 def get_bulk_command_status(job_id: str, current_user = Depends(require_operator)):
@@ -301,8 +292,8 @@ def _ssh_failure_hint(exc, offer: "dict | None" = None) -> str:
         return (msg + "\r\n[La chiave host SSH non e' quella registrata al "
                 "primo collegamento. Puo' essere un apparato sostituito o "
                 "riconfigurato, oppure qualcuno che si e' interposto sulla "
-                "tratta. Verifica l'apparato prima di rimuovere la voce da "
-                "ssh_known_hosts.]")
+                "tratta. Se la sostituzione e' reale, avvia il triage "
+                "dalla riga in inventario e conferma la nuova chiave.]")
     if offer and ssh_legacy.is_negotiation_failure(exc):
         return (msg + "\r\n[Nessun algoritmo in comune. L'apparato propone:\r\n"
                 + ssh_legacy.describe_offer(offer) + "]")
@@ -316,7 +307,7 @@ def _ssh_failure_hint(exc, offer: "dict | None" = None) -> str:
 
 
 @router.websocket("/api/ws-terminal/{ip}")
-async def ws_terminal(websocket: WebSocket, ip: str):
+async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
     # The OTP arrives as the FIRST frame, not as a query parameter: a URL is
     # written verbatim into uvicorn's access log, journald, any reverse-proxy
     # log and the browser history, so a token carried there is a secret sitting
@@ -350,14 +341,6 @@ async def ws_terminal(websocket: WebSocket, ip: str):
 
     await websocket.send_text(f"[1/3] Risoluzione apparato e credenziali ({ip})...\r\n")
 
-    # 1. Recupero delle credenziali attuali
-    devices = inventory_manager.get_all_devices()
-    device = next((d for d in devices if d['IP'] == ip), None)
-    if not device:
-        await websocket.send_text("[Errore] Dispositivo non trovato in inventario.\r\n")
-        await websocket.close()
-        return
-
     # L'OTP non passa da ``get_current_user``, quindi i controlli che quello fa
     # per le rotte HTTP vanno rifatti qui: un account cancellato ha ruolo None
     # e nessun gruppo, e la sola verifica di scope piu' sotto lo lascerebbe
@@ -368,13 +351,20 @@ async def ws_terminal(websocket: WebSocket, ip: str):
         await websocket.close(code=1008)
         return
 
+    # 1. The device, by (tenant, IP): the credentials sent are the ones of this
+    # row, so the first match of a shared IP would hand them to another tenant.
     # Scoping: l'utente del token OTP deve poter gestire la sede del dispositivo
-    _scope = user_group_scope({"sub": username_from_otp, "role": _role})
-    if _scope is not None:
-        if device.get('Group', '') not in _scope:
-            await websocket.send_text("[Accesso Negato] Sede non consentita per il tuo profilo.\r\n")
-            await websocket.close(code=1008)
-            return
+    try:
+        device = assert_device_allowed({"sub": username_from_otp, "role": _role}, ip, tenant or None)
+    except HTTPException as e:
+        reason = ("Sede non consentita per il tuo profilo." if e.status_code == 403 else e.detail)
+        await websocket.send_text(f"[Accesso Negato] {reason}\r\n")
+        await websocket.close(code=1008)
+        return
+    if not device:
+        await websocket.send_text("[Errore] Dispositivo non trovato in inventario.\r\n")
+        await websocket.close()
+        return
 
     # No credential resolvable (no identity on the row, none on the site): say
     # so and close. Letting it raise here would drop the socket with no reason
@@ -404,17 +394,24 @@ async def ws_terminal(websocket: WebSocket, ip: str):
 
     await websocket.send_text(f"[2/3] Connessione SSH a {username}@{ip}:{ssh_port}...\r\n")
 
+    # Same bastion hop, and same check of who answers, as every netmiko session
+    # (core/net_ssh.py): paramiko here is raw.
+    try:
+        probe, key_scope = await asyncio.to_thread(
+            net_ssh.host_key_scope, ip, ssh_port, device.get("Group"))
+    except Exception as e:
+        with contextlib.suppress(WebSocketDisconnect):
+            await websocket.send_text(f"\r\n[Errore Connessione] {_ssh_failure_hint(e)}\r\n")
+            await websocket.close()
+        return
+
     client = paramiko.SSHClient()
-    _prepare_host_keys(client)
+    _prepare_host_keys(client, key_scope)
     connected = False
 
     # paramiko e' bloccante: chiamarlo diretto qui fermerebbe l'event loop —
     # e con esso ogni altra rotta async — per tutto il timeout di connessione.
     def _ssh_connect(pwd):
-        # Same bastion hop netmiko gets from core.net_ssh: paramiko here is
-        # raw, so without the channel a bastion-probe device stays reachable
-        # from triage and unreachable from the terminal.
-        probe = net_ssh.bastion_probe_for(ip)
         # Same SHA-1 fallback as every netmiko session (core/ssh_legacy.py).
         ssh_legacy.with_fallback(lambda extra: client.connect(
             ip, port=ssh_port, username=username, password=pwd,

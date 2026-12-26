@@ -133,6 +133,68 @@ class PingMonitorCycleTest(unittest.TestCase):
         self.assertFalse(status["enabled"])
 
 
+class LinePingTest(unittest.TestCase):
+    """The «IP to check» of the links between sites, with the site states."""
+    ON = {"ping_monitor": {"enabled": True}}
+    LOCS = {k: {"org": o, "name": k, "role": "branch", "subnets": [], "probe": p, "gateway": g} for k, o, p, g in (
+        ("a", "acme", "central", "192.0.2.1"), ("b", "acme", "central", "192.0.2.2"),
+        ("far", "acme", "bastion", "192.0.2.3"), ("none", "acme", "central", ""),
+        ("x", "beta", "central", ""), ("y", "beta", "central", ""))}
+    DEVICES = [{"IP": "192.0.2.1", "Group": "acme"}, {"IP": "192.0.2.2", "Group": "acme"},
+               {"IP": "192.0.2.3", "Group": "acme", "Probe": "bastion"},
+               # Another tenant's device at the address of the far gateway.
+               {"IP": "192.0.2.3", "Group": "beta"}]
+    PINGS = {"192.0.2.1": True, "192.0.2.2": False, "192.0.2.3": True,
+             "198.51.100.1": True, "198.51.100.2": False}
+
+    setUp = PingMonitorCycleTest.setUp
+    _run_with = PingMonitorCycleTest._run_with
+
+    def _states(self, checks, settings=ON, rounds=1):
+        """{link: state}, {location: state} after a round with those IPs to check."""
+        from services import blueprint
+        links = {k: {"org": self.LOCS[a]["org"], "a": a, "b": b, "kind": kind, "note": "", "check_ip": ip}
+                 for k, (a, b, kind, ip) in checks.items()}
+        with patch("services.inventory_store.read_links", return_value=links), \
+             patch("services.inventory_store.read_locations", return_value=self.LOCS), \
+             patch("services.probe_manager.has_direct_path", side_effect=lambda p: p != "bastion"), \
+             patch("services.blueprint_store.get_observation", return_value=None), \
+             patch("services.notifications.emit") as self.emit, \
+             patch.object(ping_monitor, "get_app_settings", return_value=settings):
+            for _ in range(rounds):
+                self._run_with(self.DEVICES, self.PINGS)
+            got = blueprint.map_states("acme", self.DEVICES)
+            self.status = ping_monitor.get_status()
+        self.at = {l["id"]: l["at"] for l in got["links"]}
+        return ({l["id"]: l["state"] for l in got["links"]}, {k: v["state"] for k, v in got["locations"].items()})
+
+    def test_up_down_and_not_measured(self):
+        links, sites = self._states({
+            "up": ("a", "b", "mpls", "198.51.100.1"), "down": ("a", "b", "wan", "198.51.100.2"),
+            "blank": ("a", "b", "lan", ""), "bastion": ("a", "far", "mpls", "198.51.100.1")})
+        # The same address on a line behind a bastion makes it say nothing for both.
+        self.assertEqual(links, {"up": "unknown", "down": "down", "blank": "unknown", "bastion": "unknown"})
+        self.assertEqual(sites, {"a": "up", "b": "down", "far": "unknown", "none": "unknown"})
+        links, _ = self._states({"up": ("a", "b", "mpls", "198.51.100.1"), "bastion": ("a", "far", "mpls", "198.51.100.2")})
+        self.assertEqual(links, {"up": "up", "bastion": "unknown"})
+        self.assertIsNotNone(self.at["up"])
+        self.assertIsNone(self.at["bastion"])
+
+    def test_address_of_two_tenants_is_not_measured(self):
+        links, _ = self._states({"l": ("a", "b", "mpls", "198.51.100.1"), "other": ("x", "y", "mpls", "198.51.100.1"),
+                                 "dev": ("a", "b", "wan", "192.0.2.3")})
+        self.assertEqual(links, {"l": "unknown", "dev": "unknown"})
+
+    def test_monitor_off_is_not_down(self):
+        links, sites = self._states({"l": ("a", "b", "mpls", "198.51.100.2")}, settings={})
+        self.assertEqual((links, set(sites.values())), ({"l": "unknown"}, {"unknown"}))
+
+    def test_a_line_is_not_a_device(self):
+        self._states({"l": ("a", "b", "mpls", "198.51.100.2")}, rounds=3)
+        self.assertNotIn("198.51.100.2", [d["ip"] for d in self.status["devices"]])
+        self.assertFalse(self.emit.called)
+
+
 from tests.test_purdue_model import _PurdueBase  # noqa: E402  (temp data dir + one location)
 
 

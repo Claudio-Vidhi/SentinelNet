@@ -126,15 +126,19 @@ def _scatter_into_free_bits(cube: Cube, n: int) -> int:
     return (cube.value | out) & 0xFFFFFFFF
 
 
-def _pick_outside_ip(cube: Cube) -> str:
-    """Pick an IP that lies strictly outside the given cube."""
-    if cube.is_any():
-        return "192.0.2.1"
+def _pick_outside_ip(cubes: Sequence[Cube]) -> Optional[str]:
+    """Pick an IP next to the first cube that lies outside every cube.
 
-    # Flip the lowest significant bit of the mask
-    lsb = cube.mask & (-cube.mask) if cube.mask else 1
-    outside_val = (cube.value ^ lsb) & 0xFFFFFFFF
-    return int_to_ip(outside_val)
+    Flips one significant bit, lowest first: the nearest address outside the
+    first cube is often another member of the same group.
+    """
+    first = cubes[0]
+    for bit in range(32):
+        if first.mask & (1 << bit):
+            candidate = first.value ^ (1 << bit)
+            if not any(c.contains_ip(candidate) for c in cubes):
+                return int_to_ip(candidate)
+    return None
 
 
 def generate_rule_example(
@@ -165,17 +169,20 @@ def generate_rule_example(
     dst_ip = _pick_ip_in_cubes(fields.dst_ips, hint_addresses, "198.51.100.20")
 
     # 3. Pick Protocol
+    # One service of the rule: mixing the protocol of one with the port of
+    # another gives a packet the rule does not match.
+    term = fields.service_terms()[0]
     proto_str = "tcp"
     proto_num = 6
-    if fields.protos:
-        proto_num = next(iter(fields.protos))
+    if term.protos:
+        proto_num = min(term.protos)
         proto_str = _PROTO_NAMES_REV.get(proto_num, str(proto_num))
 
     # 4. Pick Destination Port
     dport: Optional[int] = None
     if proto_num in (6, 17):  # TCP or UDP
-        if fields.dst_ports and fields.dst_ports.intervals:
-            lo, hi = fields.dst_ports.intervals[0]
+        if term.dst_ports and term.dst_ports.intervals:
+            lo, hi = term.dst_ports.intervals[0]
             dport = lo if lo > 0 else (80 if proto_num == 6 else 53)
         else:
             dport = 443 if proto_num == 6 else 53
@@ -183,15 +190,15 @@ def generate_rule_example(
     # 5. Pick Source Port
     sport: Optional[int] = None
     if proto_num in (6, 17):
-        if fields.src_ports and fields.src_ports.intervals:
-            sport = fields.src_ports.intervals[0][0]
+        if term.src_ports and term.src_ports.intervals:
+            sport = term.src_ports.intervals[0][0]
         else:
             sport = 52100
 
     # 5b. Pick ICMP message type, when the rule names one
     icmp_type: Optional[int] = None
-    if fields.icmp_types:
-        icmp_type = next(iter(fields.icmp_types))
+    if term.icmp_types:
+        icmp_type = min(term.icmp_types)
 
     # 6. Ingress and Egress interfaces
     ingress_intf = next(iter(fields.ingress_intfs)) if fields.ingress_intfs else None
@@ -234,21 +241,26 @@ def generate_rule_example(
             f"ICMP message type {other_type} instead of {icmp_type}")
 
     # Check 1: Destination Port constraint
-    elif fields.dst_ports and fields.dst_ports.intervals and dport is not None:
-        # Mutate port to one just outside the allowed intervals
-        intervals = fields.dst_ports.intervals
+    elif term.dst_ports and term.dst_ports.intervals and dport is not None:
+        # Mutate port to one just outside the ports of every service that
+        # shares the protocol
+        same_proto = [t.dst_ports for t in fields.service_terms()
+                      if t.protos is None or proto_num in t.protos]
+        allowed = PortSet.any() if None in same_proto else PortSet.from_list(
+            iv for ps in same_proto if ps for iv in ps.intervals)
+        intervals = allowed.intervals
         mutated_port: Optional[int] = None
         for lo, hi in intervals:
-            if hi < 65535 and not fields.dst_ports.contains_port(hi + 1):
+            if hi < 65535 and not allowed.contains_port(hi + 1):
                 mutated_port = hi + 1
                 break
-            if lo > 1 and not fields.dst_ports.contains_port(lo - 1):
+            if lo > 1 and not allowed.contains_port(lo - 1):
                 mutated_port = lo - 1
                 break
         if mutated_port is None:
-            mutated_port = 65534 if not fields.dst_ports.contains_port(65534) else 1
+            mutated_port = 65534 if not allowed.contains_port(65534) else 1
 
-        if not fields.dst_ports.contains_port(mutated_port):
+        if not allowed.contains_port(mutated_port):
             near_miss_flow = Flow(
                 src_ip=src_ip,
                 dst_ip=dst_ip,
@@ -263,8 +275,7 @@ def generate_rule_example(
             near_miss_reason = f"Destination port {mutated_port} outside allowed ports"
 
     # Check 2: Destination IP constraint (if not ANY)
-    elif not all(c.is_any() for c in fields.dst_ips):
-        outside_dst = _pick_outside_ip(fields.dst_ips[0])
+    elif (outside_dst := _pick_outside_ip(fields.dst_ips)) is not None:
         near_miss_flow = Flow(
             src_ip=src_ip,
             dst_ip=outside_dst,
@@ -279,8 +290,7 @@ def generate_rule_example(
         near_miss_reason = f"Destination IP {outside_dst} outside target network"
 
     # Check 3: Source IP constraint (if not ANY)
-    elif not all(c.is_any() for c in fields.src_ips):
-        outside_src = _pick_outside_ip(fields.src_ips[0])
+    elif (outside_src := _pick_outside_ip(fields.src_ips)) is not None:
         near_miss_flow = Flow(
             src_ip=outside_src,
             dst_ip=dst_ip,

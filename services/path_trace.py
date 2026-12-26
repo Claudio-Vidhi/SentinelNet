@@ -498,7 +498,7 @@ def _eval_hop_security(ctx: dict, device: dict, vendor: str, addrs: list, aliase
         )
         # Inbound ACL
         in_info = _find_interface(env.interfaces, ingress_iface)
-        if in_info and in_info.get("acl_in") and in_info["acl_in"] in env.acls:
+        if in_info and in_info.get("acl_in") and in_info["acl_in"] in env.acls and env.acls[in_info["acl_in"]].rules:
             acl_name = in_info["acl_in"]
             acl = env.acls[acl_name]
             m = _first_match(acl.rules, flow)
@@ -525,7 +525,7 @@ def _eval_hop_security(ctx: dict, device: dict, vendor: str, addrs: list, aliase
         # Outbound ACL (only if inbound didn't stop)
         if verdict == "PERMIT":
             out_info = _find_interface(env.interfaces, egress_iface)
-            if out_info and out_info.get("acl_out") and out_info["acl_out"] in env.acls:
+            if out_info and out_info.get("acl_out") and out_info["acl_out"] in env.acls and env.acls[out_info["acl_out"]].rules:
                 acl_name = out_info["acl_out"]
                 acl = env.acls[acl_name]
                 m = _first_match(acl.rules, flow)

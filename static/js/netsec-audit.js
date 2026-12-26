@@ -556,7 +556,7 @@
 
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Audit in corso...`;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${escapeHtml(tr('auditRunning'))}`;
         }
 
         const saveRun = document.getElementById('auditSaveRun') ? document.getElementById('auditSaveRun').checked : false;
@@ -1452,22 +1452,13 @@ ${pagesHtml}
     let _currentReportFilename = '';
     let _currentAuditPayload = null;
 
-    async function ensureHtml2Pdf() {
-        if (typeof window.html2pdf === 'function') return window.html2pdf;
-        return new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = '/static/vendor/html2pdf/html2pdf.bundle.min.js';
-            s.onload = () => resolve(window.html2pdf);
-            s.onerror = () => reject(new Error('Impossibile caricare la libreria html2pdf'));
-            document.head.appendChild(s);
-        });
-    }
-    window.ensureHtml2Pdf = ensureHtml2Pdf;
-
     function openAuditReportModal(html, filename, titleText, payload) {
         _currentReportHtml = html;
         _currentReportFilename = filename || 'audit-report';
         _currentAuditPayload = payload || null;
+        // Word is built from the compliance data; a report without any has no Word version.
+        const docBtn = document.getElementById('auditModalBtnDoc');
+        if (docBtn) docBtn.hidden = !payload;
         const modal = document.getElementById('auditReportModal');
         const frame = document.getElementById('auditReportFrame');
         const titleEl = document.getElementById('auditReportModalTitle');
@@ -1541,16 +1532,6 @@ ${pagesHtml}
     }
 
     async function downloadModalDocx() {
-        const payload = _currentAuditPayload || {
-            rules: _auditRules,
-            summary: _auditSummary,
-            score: _auditScore,
-            device_name: _auditDeviceName,
-            benchmark_title: _auditBenchmarkName,
-            vendor: _auditVendor,
-            lang: currentLang
-        };
-
         const btn = document.getElementById('auditModalBtnDoc');
         const origHtml = btn ? btn.innerHTML : '';
         if (btn) {
@@ -1561,7 +1542,7 @@ ${pagesHtml}
         try {
             const res = await apiFetch('/api/netsec-audit/export/docx', {
                 method: 'POST',
-                body: JSON.stringify(payload)
+                body: JSON.stringify(_currentAuditPayload)
             });
             if (!res || !res.ok) {
                 throw new Error(tr('nsaFailedToGenerateDocx'));

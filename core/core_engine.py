@@ -9,11 +9,12 @@ import socket
 import threading
 from typing import Optional, Any, Dict, List, Tuple
 from opentelemetry import trace
+from core import net_ssh
 from core.net_ssh import ConnectHandler
 from netmiko.base_connection import BaseConnection
 from netmiko.ssh_autodetect import SSHDetect
 from services.inventory_manager import (
-    update_version_inventory, get_all_devices, get_detected_versions,
+    update_version_inventory, get_all_devices, get_detected_versions, detected_for,
     update_device_hostname, get_all_vendors, get_category_assignments,
     parse_transports, meta_signature, is_manual,
 )
@@ -137,7 +138,54 @@ def is_reachable(ip: str, port: int = 22, timeout: int = 2) -> bool:
 
 FORTINET_VENDORS = ('fortinet', 'fortigate', 'fortiwifi', 'fortios')
 
-def _fortigate_backup_and_triage(device):
+def _wrong_device(device, message: str, code: str, **extra) -> dict:
+    """Triage result when the device answering is not, or may not be, the one
+    of this row. Nothing it said is stored; the row turns "not measurable"."""
+    ip, group = device['IP'], device.get('Group')
+    prev = detected_for(get_detected_versions(), ip, group)
+    update_version_inventory(ip, device['Vendor'].lower(), prev.get("version") or "Non Rilevata",
+                             "unknown", tenant=group)
+    log_audit(f"Triage bloccato per '{ip}' ({group}): {message}")
+    return {"status": "error", "message": message, "inventory_status": "unknown",
+            "code": code, **extra}
+
+
+def _host_key_refusal(device, exc) -> dict:
+    return _wrong_device(device, str(exc), getattr(exc, "code", "host_key_mismatch"),
+                         fingerprint=getattr(exc, "fingerprint", ""))
+
+
+def _serial_refusal(device, serial: str, config: str, accept_serial: str = ""):
+    """The error result when the serial just read is not this device's, else None.
+
+    Second check after the SSH host key, and the only one for Telnet and REST."""
+    ip, group = device['IP'], device.get('Group')
+    serial = (serial or "").strip()
+    if not serial:
+        return None
+    versions = get_detected_versions()
+    others = net_ssh.other_tenants(ip, group)
+    if any((detected_for(versions, ip, t).get("serial") or "") == serial for t in others):
+        return _wrong_device(
+            device, f"Su {ip} sta rispondendo il dispositivo di un'altra organizzazione con lo "
+                    f"stesso IP, non quello di '{group}'. Controlla la VPN attiva. "
+                    "Backup non salvato.", "serial_other")
+    known = (detected_for(versions, ip, group).get("serial") or "").strip()
+    if not known or known == serial or accept_serial == serial:
+        return None
+    # Same stack after a master change: the old unit is still listed.
+    if re.search(rf'(?<!\w){re.escape(known)}(?!\w)', config):
+        return None
+    # FortiGate HA answers with the serial of whichever unit is active.
+    if not others and re.search(r'^\s*set mode a-[ap]\b', config, re.MULTILINE):
+        return None
+    return _wrong_device(
+        device, f"Il dispositivo che risponde su {ip} ha seriale {serial}, ma quello registrato "
+                f"e' {known}. VPN sbagliata o dispositivo sostituito. Backup non salvato.",
+        "serial_changed", serial=serial)
+
+
+def _fortigate_backup_and_triage(device, accept_serial=""):
     """FortiGate triage: full config via REST (with SSH fallback handled by
     fortigate_service.get_full_config), saved in backup-config like the
     other vendors; firmware version from monitor/system/status."""
@@ -147,12 +195,27 @@ def _fortigate_backup_and_triage(device):
     ip     = device['IP']
     vendor = device['Vendor'].lower()
 
+    if net_ssh.other_tenants(ip, device.get('Group')):
+        try:
+            net_ssh.host_key_scope(ip, get_device_port(device), device.get('Group'))
+        except net_ssh.DeviceIdentityError as e:
+            return _host_key_refusal(device, e)
+        except Exception as e:
+            # SSH closed on this FortiGate: the serial check below decides.
+            logging.info("Chiave SSH di %s non leggibile: %s", ip, e)
+
     try:
         cfg = fortigate_service.get_full_config(device)
     except Exception as e:
+        # The SSH fallback wraps its errors in FortiGateError.
+        cause: Optional[BaseException] = e
+        while cause is not None:
+            if isinstance(cause, net_ssh.DeviceHostKeyError):
+                return _host_key_refusal(device, cause)
+            cause = cause.__context__
         logging.error(f"Errore su {ip}: {str(e)}")
         st = _failure_status(e)
-        update_version_inventory(ip, vendor, "Non Rilevata", st)
+        update_version_inventory(ip, vendor, "Non Rilevata", st, tenant=device.get('Group'))
         log_audit(f"Triage fallito per FortiGate '{ip}': {str(e)}.")
         return {"status": "error", "message": str(e), "inventory_status": st}
 
@@ -185,18 +248,22 @@ def _fortigate_backup_and_triage(device):
             version = extract_version(raw) or raw
     except Exception:
         pass
+    refusal = _serial_refusal(device, fg_serial, config_out, accept_serial)
+    if refusal:
+        return refusal
     update_version_inventory(ip, vendor, version, "online", model=fg_model,
-                             serial=fg_serial)
+                             serial=fg_serial, tenant=device.get('Group'))
 
     sys_name = extract_hostname_from_config(config_out) or f"{vendor}_{ip}"
-    update_device_hostname(ip, sys_name)
+    update_device_hostname(ip, sys_name, device.get('Group'))
 
     file_path = save_backup(device, sys_name, config_out)
     # The single point every collected config flows through: no second
     # scheduler and no separate collection path for drift.
+    config_changed = None  # None = history not written, so not known
     try:
         from services.config_drift import history
-        history.record_version(device, config_out)
+        config_changed = history.record_version(device, config_out)
     except Exception as e:
         # History is an observer. A failure here must never fail a backup
         # that succeeded.
@@ -205,7 +272,7 @@ def _fortigate_backup_and_triage(device):
               f"(Firmware: '{version}', fonte config: {cfg['source']}).")
     return {"status": "success", "version": version, "hostname": sys_name,
             "file": file_path, "source": cfg["source"],
-            "model": fg_model, "serial": fg_serial}
+            "model": fg_model, "serial": fg_serial, "config_changed": config_changed}
 
 # Quanto si aspetta la configurazione completa. Non e' un comando come gli
 # altri: e' l'intero file, su apparati che lo producono lentamente (AireOS lo
@@ -246,6 +313,14 @@ TRIAGE_EXTRA_COMMANDS = {
         ("show lldp info remote-device",        "--- SHOW LLDP NEIGHBORS ---"),
         ("show lldp info remote-device detail", "--- SHOW LLDP NEIGHBORS DETAIL ---"),
         ("show vlans",                          "--- SHOW VLANS ---"),
+    ],
+    # Same tags as IOS, so the map and the port-channel report read them with
+    # the same parsers; only the names of two commands differ.
+    'cisco_nxos': [
+        ("show cdp neighbors detail",  "--- SHOW CDP NEIGHBORS DETAIL ---"),
+        ("show lldp neighbors detail", "--- SHOW LLDP NEIGHBORS DETAIL ---"),
+        ("show port-channel summary",  "--- SHOW ETHERCHANNEL SUMMARY ---"),
+        ("show interface status",      "--- SHOW INTERFACES STATUS ---"),
     ],
     # Catalyst 9800 is IOS-XE: it answers the switch commands, and
     # 'show chassis' is where an HA pair names both of its members.
@@ -316,7 +391,7 @@ TRIAGE_EXTRA_COMMANDS = {
 }
 # read_timeout per vendor; absent = netmiko's default. Windows pays the .NET
 # runtime start on the first `powershell -Command`.
-TRIAGE_EXTRA_TIMEOUT = {'cisco': 30, 'cisco_ie': 30, 'cisco_9800': 30, 'cisco_wlc': 30, 'paloalto': 30, 'windows': 45}
+TRIAGE_EXTRA_TIMEOUT = {'cisco': 30, 'cisco_ie': 30, 'cisco_nxos': 30, 'cisco_9800': 30, 'cisco_wlc': 30, 'paloalto': 30, 'windows': 45}
 # `hostname` comes out as a bare name: it is written in the form
 # `hostname <name>` so extract_hostname_from_config recognizes it
 # without a dedicated parser (the Linux prompt
@@ -444,7 +519,8 @@ def _manual_refusal(device):
                         "SentinelNet non apre sessioni verso di esso.")}
 
 
-def run_backup_and_triage(device):
+def run_backup_and_triage(device, accept_serial=""):
+    # accept_serial: the new serial the operator confirmed after a "serial_changed".
     # One trace per device for a scheduled triage, which has no request to
     # hang under: the ssh.connect and ssh.command spans nest here. Opened
     # after the slot is taken, so its duration is the device, not the queue.
@@ -452,7 +528,7 @@ def run_backup_and_triage(device):
         with trace.get_tracer("sentinelnet.triage").start_as_current_span(
                 "triage.device", attributes={"server.address": str(device.get("IP") or ""),
                                              "device.vendor": str(device.get("Vendor") or "")}) as span:
-            result = _run_backup_and_triage(device)
+            result = _run_backup_and_triage(device, accept_serial)
             # Failures come back as {"status": "error"}, not as exceptions:
             # without this an unreachable device shows as a green span.
             if (result or {}).get("status") != "success":
@@ -461,7 +537,7 @@ def run_backup_and_triage(device):
             return result
 
 
-def _run_backup_and_triage(device):
+def _run_backup_and_triage(device, accept_serial=""):
     refusal = _manual_refusal(device)
     if refusal:
         return refusal
@@ -483,14 +559,14 @@ def _run_backup_and_triage(device):
     # FortiGate: REST-primary (port 443) with internal SSH fallback in the service,
     # so no pre-check on port 22.
     if vendor in FORTINET_VENDORS:
-        return _fortigate_backup_and_triage(device)
+        return _fortigate_backup_and_triage(device, accept_serial)
 
     cli_kind, ssh_port = get_cli_transport(device)
     # A bastion-probe device has no direct route from the central by design: the
     # session is tunnelled through the bastion by core.net_ssh. Probing the
     # direct path here would always fail and persist a false "offline".
     if probe_manager.has_direct_path(device.get('Probe')) and not is_reachable(ip, ssh_port):
-        update_version_inventory(ip, vendor, "Non Rilevata", "offline")
+        update_version_inventory(ip, vendor, "Non Rilevata", "offline", tenant=device.get('Group'))
         log_audit(f"Triage fallito per dispositivo '{ip}': non raggiungibile sulla porta {ssh_port} ({cli_kind.upper()}).")
         return {"status": "error", "message": f"Device {ip} non raggiungibile sulla porta {ssh_port} ({cli_kind.upper()})"}
 
@@ -508,7 +584,7 @@ def _run_backup_and_triage(device):
         driver_cls, netmiko_type = resolve_driver(vendor)
     except ValueError as ve:
         log_audit(f"Vendor non supportato per '{ip}': {ve}")
-        update_version_inventory(ip, vendor, "Non Rilevata", "error")
+        update_version_inventory(ip, vendor, "Non Rilevata", "error", tenant=device.get('Group'))
         return {"status": "error", "message": str(ve)}
 
     device_params = {
@@ -524,7 +600,7 @@ def _run_backup_and_triage(device):
     }
 
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -542,9 +618,6 @@ def _run_backup_and_triage(device):
             model      = driver.get_model() if hasattr(driver, "get_model") else "Non Rilevato"
             serial     = driver.get_serial()
             backup_cmd = driver.get_backup_command()
-
-            update_version_inventory(ip, vendor, version, "online", model=model,
-                                     serial=serial)
 
             # Il backup e' l'uscita piu' grande della sessione, ed era l'unico
             # send_command del triage senza read_timeout: prendeva il default
@@ -567,17 +640,24 @@ def _run_backup_and_triage(device):
                                           read_timeout=TRIAGE_EXTRA_TIMEOUT.get(vendor),
                                           prefix_hostname=(vendor == 'linux'))
 
+            refusal = _serial_refusal(device, serial, config_out, accept_serial)
+            if refusal:
+                return refusal
+            update_version_inventory(ip, vendor, version, "online", model=model,
+                                     serial=serial, tenant=device.get('Group'))
+
             hostname_from_cfg = extract_hostname_from_config(config_out)
             sys_name = hostname_from_cfg or live_hostname or f"{vendor}_{ip}"
 
-            update_device_hostname(ip, sys_name)
+            update_device_hostname(ip, sys_name, device.get('Group'))
 
             file_path = save_backup(device, sys_name, config_out)
             # The single point every collected config flows through: no second
             # scheduler and no separate collection path for drift.
+            config_changed = None  # None = history not written, so not known
             try:
                 from services.config_drift import history
-                history.record_version(device, config_out)
+                config_changed = history.record_version(device, config_out)
             except Exception as e:
                 # History is an observer. A failure here must never fail a backup
                 # that succeeded.
@@ -599,12 +679,14 @@ def _run_backup_and_triage(device):
 
             log_audit(f"Triage e backup completati con successo per dispositivo '{ip}' (Firmware: '{version}').")
             return {"status": "success", "version": version, "hostname": sys_name, "file": file_path,
-                    "model": model, "serial": serial}
+                    "model": model, "serial": serial, "config_changed": config_changed}
 
+    except net_ssh.DeviceHostKeyError as e:
+        return _host_key_refusal(device, e)
     except Exception as e:
         logging.error(f"Errore su {ip}: {str(e)}")
         st = _failure_status(e)
-        update_version_inventory(ip, vendor, "Non Rilevata", st)
+        update_version_inventory(ip, vendor, "Non Rilevata", st, tenant=device.get('Group'))
         log_audit(f"Triage fallito per dispositivo '{ip}': errore di connessione/autenticazione ({str(e)}).")
         return {"status": "error", "message": str(e), "inventory_status": st}
 
@@ -644,7 +726,7 @@ def probe_device(device):
         'banner_timeout': 10,
     }
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type in ('linux', 'generic'):
                 # Senza questa, le sequenze di "shell integration" cambiano il
                 # prompt a ogni comando e ogni lettura va in timeout.
@@ -702,7 +784,8 @@ def probe_device_auto(device):
     if cli_kind != 'ssh':
         return {"status": "error", "message": "Il vendor si rileva solo via SSH: sceglilo a mano."}
     try:
-        guess = _VendorDetect(host=device['IP'], port=cli_port, username=username,
+        guess = _VendorDetect(tenant=device.get('Group'), host=device['IP'],
+                              port=cli_port, username=username,
                               password=password, secret=secret, timeout=15,
                               auth_timeout=10, banner_timeout=10).autodetect()
     except Exception as e:
@@ -747,7 +830,7 @@ def send_custom_command(device, command: str, bypass_blacklist: bool = False,
         'banner_timeout': 10,
     }
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -809,7 +892,7 @@ def run_bulk_command(device, commands, config_mode=False, save_after=False):
     }
 
     try:
-        with ConnectHandler(**device_params) as net_connect:
+        with ConnectHandler(tenant=device.get('Group'), **device_params) as net_connect:
             if netmiko_type == 'linux':
                 sanitize_session(net_connect)
             elif netmiko_type == 'generic':   # windows
@@ -1094,7 +1177,9 @@ def classify_device_type(hostname: str = "", description: str = "",
     # "switch" evidence from description/platform (CDP/LLDP), NEVER from hostname:
     # beats "ap" keywords based only on the hostname (e.g. "sw-wifi-floor2"
     # with platform "Cisco Catalyst 9300" -> switch, not ap).
-    desc_plat = " ".join(filter(None, [description, platform])).lower()
+    # "FW: V1.2.3" and "fw_version" label a firmware, not a firewall.
+    fw_label = re.compile(r'\bfw(?=:|[ _-]?version)')
+    desc_plat = fw_label.sub('', " ".join(filter(None, [description, platform])).lower())
     switch_evidence = any(s in desc_plat for s in _SWITCH_SUBSTRINGS)
     # Platform+Description (CDP/LLDP) take precedence over the hostname, which is
     # the weakest signal: e.g. hostname "fw-edge1" with platform "Cisco ISR4321"
@@ -1111,7 +1196,7 @@ def classify_device_type(hostname: str = "", description: str = "",
     if switch_evidence:
         return "switch"
     # Last: the hostname alone, the weakest signal.
-    hostname_l = (hostname or "").lower()
+    hostname_l = fw_label.sub('', (hostname or "").lower())
     for t in _TYPE_ORDER:
         if any(s in hostname_l for s in _TYPE_SUBSTRINGS.get(t, ())):
             return t
@@ -1131,7 +1216,7 @@ def extract_version(text: str) -> str | None:
     m = re.search(r'\bv(?:ersion)?\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?[a-z0-9().]*)',
                   text, re.IGNORECASE)
     if not m:
-        m = re.search(r'\b([0-9]+\.[0-9]+(?:\.[0-9]+)+[a-z0-9().]*)', text)
+        m = re.search(r'(?<![\w.])([0-9]+\.[0-9]+(?:\.[0-9]+)+[a-z0-9().]*)', text)
     if not m:
         return None
     return m.group(1).strip().strip('.,);')
@@ -1183,6 +1268,10 @@ def extract_model(platform: str = "", description: str = "") -> str | None:
         if p:
             return p
     if description:
+        # "Siemens, <family>, <model>, <order no.>, HW: ..., FW: ..., <serial>"
+        m = re.match(r'Siemens, [^,]+, ([^,]+)', description)
+        if m:
+            return m.group(1).strip()
         m = re.search(r'\b([A-Za-z][A-Za-z0-9]*-[A-Za-z0-9][\w/-]*)', description)
         if m:
             return m.group(1)
@@ -1496,7 +1585,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     Returns a list of dicts with keys:
         neighbor_id, neighbor_ip, local_port, remote_port, version
     """
-    neighbors = []
+    neighbors: list[dict] = []
 
     # ------------------------------------------------------------------
     # 1. CDP Neighbors Detail (Cisco) — block parsing to also capture
@@ -1507,12 +1596,21 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         content, re.DOTALL | re.IGNORECASE
     )
     cdp_detail_body = cdp_detail_section.group(1) if cdp_detail_section else content
-    for block in re.split(r'-{15,}', cdp_detail_body):
+    # Some releases print no dashed line between neighbors.
+    for block in re.split(r'(?im)-{15,}|^(?=[ \t]*Device ID:)', cdp_detail_body):
         dev_m = re.search(r'Device ID:\s*([^\n\r]+)', block, re.IGNORECASE)
         if not dev_m:
             continue
-        ip_m       = re.search(r'IP address:\s*([0-9.]+)', block, re.IGNORECASE)
-        iface_m    = re.search(r'Interface:\s*([^,\n]+),\s*Port ID \(outgoing port\):\s*([^\n\r]+)',
+        # NX-OS announces 'hostname(serial)': with the serial the name matches
+        # neither the inventory nor the same neighbor seen via LLDP.
+        device_id  = re.sub(r'(?<=.)\([0-9A-Z]{11}\)$', '', dev_m.group(1).strip())
+        # The management address is what identifies the device in the inventory;
+        # the interface address is only the fallback.
+        mgmt_m     = re.search(r'M(?:ana)?ge?m(?:en)?t address\(es\):(.*)', block, re.IGNORECASE | re.DOTALL)
+        ip_re      = r'IP(?:v4)? address:\s*([0-9]+(?:\.[0-9]+){3})'
+        ip_m       = ((re.search(ip_re, mgmt_m.group(1), re.IGNORECASE) if mgmt_m else None)
+                      or re.search(ip_re, block, re.IGNORECASE))
+        iface_m    = re.search(r'Interface:\s*([^,\n]+),\s*Port ID \(outgoing port\):[ \t]*([^\n\r]*)',
                                block, re.IGNORECASE)
         plat_m     = re.search(r'Platform:\s*([^,\n]+?)\s*,\s*Capabilities:\s*([^\n\r]*)',
                                block, re.IGNORECASE)
@@ -1523,14 +1621,15 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         capabilities = plat_m.group(2).strip() if plat_m else None
         ver_text     = ver_m.group(1).strip() if ver_m else None
         neighbors.append({
-            "neighbor_id": dev_m.group(1).strip(),
+            "neighbor_id": device_id,
             "neighbor_ip": ip_m.group(1).strip() if ip_m else None,
             "local_port":  iface_m.group(1).strip() if iface_m else "Unknown",
-            "remote_port": iface_m.group(2).strip() if iface_m else "Unknown",
+            "remote_port": (iface_m.group(2).strip() if iface_m else "") or "Unknown",
             "version":     extract_version(ver_text) if ver_text else None,
             "platform":    platform,
             "capabilities": capabilities,
             "vtp_domain":  vtp_m.group(1).strip().strip("'") if vtp_m else None,
+            "_cdp": True,
         })
 
     # ------------------------------------------------------------------
@@ -1608,6 +1707,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     # ------------------------------------------------------------------
     # 5. LLDP neighbors summary — Cisco "show lldp neighbors"
     # ------------------------------------------------------------------
+    lldp_summary: list[dict] = []
     lldp_cisco_section = re.search(
         r'--- SHOW LLDP NEIGHBORS ---\s*\n(.*?)(\n---|\Z)', content, re.DOTALL | re.IGNORECASE
     )
@@ -1623,7 +1723,7 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
                 continue
             parts = re.split(r'\s{2,}', line.strip())
             if len(parts) >= 5:
-                neighbors.append({
+                lldp_summary.append({
                     "neighbor_id": parts[0].strip(),
                     "neighbor_ip": None,
                     "local_port":  parts[1].strip(),
@@ -1653,14 +1753,18 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         r'--- SHOW LLDP NEIGHBORS DETAIL ---\s*\n(.*?)(?=\n--- [A-Z]|\n===|\Z)',
         content, re.DOTALL | re.IGNORECASE
     )
+    detail_ports: set[str] = set()
     if lldp_detail_section:
-        raw_blocks = re.split(r'-{20,}', lldp_detail_section.group(1))
+        lldp_body = lldp_detail_section.group(1)
+        # NX-OS prints no separator: each neighbor starts at its Chassis id.
+        nxos_lldp = re.search(r'^\s*Local Port id:', lldp_body, re.IGNORECASE | re.MULTILINE)
+        raw_blocks = re.split(r'(?im)^(?=[ \t]*Chassis id:)' if nxos_lldp else r'-{20,}', lldp_body)
 
         for block in raw_blocks:
             if not block.strip():
                 continue
 
-            local_port_m = re.search(r'Local Intf:\s*([^\n\r]+)',      block, re.IGNORECASE)
+            local_port_m = re.search(r'(?:Local Intf|Local Port id):\s*([^\n\r]+)', block, re.IGNORECASE)
             port_id_m    = re.search(r'Port id:\s*([^\n\r]+)',          block, re.IGNORECASE)
             port_desc_m  = re.search(r'Port Description:\s*([^\n\r]+)', block, re.IGNORECASE)
             sys_name_m   = re.search(r'System Name:\s*([^\n\r]+)',      block, re.IGNORECASE)
@@ -1681,26 +1785,52 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
 
             # System Description — handles both indented and non-indented
             version_str = _parse_sys_description(block)
+            if local_port_m:
+                detail_ports.add(_normalize_iface(local_port_m.group(1)))
 
-            if not sys_name_m:
+            # PLCs, drives and PCs leave System Name out, or put the product
+            # name in it; their own name is the chassis id.
+            name    = sys_name_m.group(1).strip() if sys_name_m else ""
+            chassis = chassis_m.group(1).strip() if chassis_m else ""
+            if name.lower() in ("null", "(none)", "not advertised"):
+                name = ""
+            by_chassis = False
+            if ((not name or ' ' in name) and chassis and ' ' not in chassis
+                    and not _mac_key(chassis) and not _looks_like_ip(chassis)):
+                name, by_chassis = chassis, True
+            elif not name and version_str:
+                name, by_chassis = chassis, True
+            # A bare MAC with no description says nothing the MAC table does not.
+            if not name:
                 continue
 
             remote_port = "Unknown"
-            if port_desc_m:
+            port_id = port_id_m.group(1).strip() if port_id_m else ""
+            # PROFINET: "port-001.<station name>"
+            port_id = re.sub(r'^(port-\d{3})\..*', r'\1', port_id)
+            # The description is free text once someone configures it ('to core'):
+            # a port id that is an interface name wins. A MAC or an index does not.
+            if re.fullmatch(r'[A-Za-z][A-Za-z-]*\d+(?:[/.:]\d+)*', port_id) and not _mac_key(port_id):
+                remote_port = port_id
+            elif port_desc_m and port_desc_m.group(1).strip() != "null":
                 remote_port = port_desc_m.group(1).strip()
-            elif port_id_m:
-                remote_port = port_id_m.group(1).strip()
+            elif port_id:
+                remote_port = port_id
 
             neighbors.append({
-                "neighbor_id": sys_name_m.group(1).strip(),
+                "neighbor_id": name,
                 "neighbor_ip": ip_m.group(1).strip() if ip_m else None,
                 "local_port":  local_port_m.group(1).strip() if local_port_m else "Unknown",
                 "remote_port": remote_port,
-                "version":     extract_version(version_str or "") or version_str,
+                "version":     extract_version(version_str or ""),
                 "description": version_str,
                 # Often the neighbour's MAC; some devices put their name here.
-                "chassis_id":  chassis_m.group(1).strip() if chassis_m else None,
+                "chassis_id":  chassis or None,
+                # An endpoint, not a network device: see uplink_ports_from_backup.
+                "named_by_chassis": by_chassis,
             })
+    neighbors.extend(n for n in lldp_summary
+                     if _normalize_iface(n["local_port"]) not in detail_ports)
 
     # ------------------------------------------------------------------
     # Smart deduplication — keeps the richest entry
@@ -1710,8 +1840,8 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
     for n in neighbors:
         neigh_id = str(n.get("neighbor_id") or "")
         local_port = str(n.get("local_port") or "")
-        base_id  = neigh_id.split('.')[0] if '.' in neigh_id else neigh_id
-        key      = (local_port.lower(), base_id.lower())
+        base_id  = base_hostname(neigh_id)
+        key      = (_normalize_iface(local_port), base_id.lower())
 
         if key not in merged:
             merged[key] = dict(n)
@@ -1724,9 +1854,14 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
             for fld in ("platform", "capabilities", "vtp_domain", "description", "chassis_id"):
                 if n.get(fld) and not existing.get(fld):
                     existing[fld] = n[fld]
+            # Over a CDP port name only its own short form wins: an industrial
+            # switch calls the same port "port-002" in LLDP.
             if (n.get("remote_port") and n["remote_port"] != "Unknown"
                     and (existing.get("remote_port") == "Unknown"
-                         or len(n["remote_port"]) < len(existing.get("remote_port", "")))):
+                         or (len(n["remote_port"]) < len(existing.get("remote_port", ""))
+                             and (not existing.get("_cdp")
+                                  or _normalize_iface(n["remote_port"])
+                                  == _normalize_iface(existing["remote_port"]))))):
                 existing["remote_port"] = n["remote_port"]
 
     # ------------------------------------------------------------------
@@ -1753,6 +1888,26 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
 
     final: list = []
     for group in by_port.values():
+        # Several CDP neighbors on one port are several devices behind a hub or
+        # an unmanaged switch, not one device with two names. Same IP = same
+        # device, seen twice after a rename.
+        cdp = [e for e in group if e.get("_cdp")]
+        ips = [e["neighbor_ip"] for e in cdp if e.get("neighbor_ip")]
+        if len(cdp) > 1 and len(ips) == len(cdp) == len(set(ips)):
+            # LLDP may repeat one of them under another name: same IP, no extra node.
+            final.extend(e for e in group if e.get("_cdp") or e.get("neighbor_ip") not in ips)
+            continue
+        # Same for LLDP: several chassis ids are several devices.
+        by_chassis_id: dict = {}
+        for e in group:
+            if e.get("chassis_id"):
+                by_chassis_id.setdefault(_mac_key(e["chassis_id"]) or e["chassis_id"].lower(), e)
+        if len(by_chassis_id) > 1:
+            seen_ips = {e["neighbor_ip"] for e in by_chassis_id.values()}
+            final.extend(by_chassis_id.values())
+            final.extend(e for e in group
+                         if not e.get("chassis_id") and e.get("neighbor_ip") not in seen_ips)
+            continue
         if len(group) == 1:
             final.append(group[0])
             continue
@@ -1782,6 +1937,8 @@ def parse_cdp_lldp_neighbors(content: str) -> list:
         final.append(canonical)
 
     final.extend(singles)
+    for n in final:
+        n.pop("_cdp", None)
     return final
 
 
@@ -1808,6 +1965,14 @@ def _is_portchannel_port(port: str) -> bool:
     return bool(port and PORTCHANNEL_RE.match(port.strip()))
 
 
+def base_hostname(name: str) -> str:
+    """Hostname without its domain. A MAC ("aabb.cc00.0001"), an IP, a product
+    name with spaces and a name whose first label is only a number have no
+    domain to remove: cut at the dot, different devices became one."""
+    first = name.split('.')[0]
+    return name if first.isdigit() or ' ' in name or _mac_key(name) else first
+
+
 def _looks_like_ip(value: str) -> bool:
     """True if the string is an IPv4 dotted-quad (and not a hostname)."""
     return bool(re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', (value or '').strip()))
@@ -1820,11 +1985,13 @@ _IFACE_ALIASES = {
     'ethernet': 'et', 'eth': 'et', 'et': 'et',
     'gigabitethernet': 'gi', 'gigabit': 'gi', 'gig': 'gi', 'gi': 'gi', 'ge': 'gi',
     'tengigabitethernet': 'te', 'tengige': 'te', 'tengig': 'te', 'te': 'te',
+    'twogigabitethernet': 'tw', 'tw': 'tw', 'fivegigabitethernet': 'fi', 'fi': 'fi',
     'twentyfivegige': 'twe', 'twe': 'twe',
     'fortygigabitethernet': 'fo', 'fortygige': 'fo', 'fo': 'fo',
     'hundredgige': 'hu', 'hu': 'hu',
     'fastethernet': 'fa', 'fast': 'fa', 'fa': 'fa',
     'portchannel': 'po', 'port-channel': 'po', 'po': 'po',
+    'vlan': 'vl', 'vl': 'vl', 'loopback': 'lo', 'lo': 'lo',
 }
 
 
@@ -1908,6 +2075,13 @@ def _same_discovered(a: dict, b: dict, port_macs) -> bool:
     ca, cb = _mac_key(a["chassis"]), _mac_key(b["chassis"])
     if ca and cb:
         return ca == cb
+    if a["chassis"] and b["chassis"] and not ca and not cb:
+        if base_hostname(a["chassis"]).lower() != base_hostname(b["chassis"]).lower():
+            return False
+        # A factory name repeats; the description, which carries
+        # model and serial on industrial devices, does not.
+        if a.get("desc") and b.get("desc") and a["desc"] != b["desc"]:
+            return False
     ma, mb = port_macs(*a["seen"]), port_macs(*b["seen"])
     if ma and mb:
         return bool(ma & mb)
@@ -2005,12 +2179,14 @@ def parse_etherchannel_status(content: str) -> dict:
     if not sec:
         return {}
     result = {}
-    for m in re.finditer(r'^\s*\d+\s+Po(\d+)\(([A-Za-z]+)\)\s+\S+\s+(.*)$',
-                         sec.group(1), re.MULTILINE):
+    # Members wrap onto indented lines: bring them back onto the group's row.
+    body = re.sub(r'\r?\n[ \t]+(?=[A-Za-z][\w/.]*\d\([\w-]+\))', ' ', sec.group(1))
+    for m in re.finditer(r'^[ \t]*\d+[ \t]+Po(\d+)\(([A-Za-z]+)\)[ \t]+\S+[ \t]+(.*)$',
+                         body, re.MULTILINE):
         num, po_flags, ports = m.group(1), m.group(2), m.group(3)
-        members = re.findall(r'(\S+?)\((\w+)\)', ports)
+        members = re.findall(r'(\S+?)\(([\w-]+)\)', ports)
         total = len(members)
-        up = sum(1 for _, fl in members if fl == 'P')
+        up = sum(1 for _, fl in members if fl in ('P', 'bndl'))
         po_up = ('U' in po_flags) and ('D' not in po_flags)
         issue = (not po_up) or (up < total)
         if not po_up:
@@ -2039,17 +2215,11 @@ def get_portchannel_report(group_filter=None) -> list:
     # The inventory is part of the key, not just the backups: the report joins
     # the two, and a device added or removed changes the answer with every
     # backup file untouched. Reading it costs ~1ms against the ~1s it guards.
-    inventory = tuple(sorted((d.get("IP", ""), d.get("Group", "")) for d in get_all_devices()))
-    sig = (_netmap_signature(), inventory)
-    if _pcreport_cache["sig"] != sig:
-        _pcreport_cache["sig"] = sig
-        _pcreport_cache["by_filter"] = {}
-    key = group_filter or "all"
-    cached = _pcreport_cache["by_filter"].get(key)
-    if cached is None:
-        cached = _get_portchannel_report(group_filter)
-        if _pcreport_cache["sig"] == sig:
-            _pcreport_cache["by_filter"][key] = cached
+    def signature():
+        return (_netmap_signature(),
+                tuple(sorted((d.get("IP", ""), d.get("Group", "")) for d in get_all_devices())))
+    cached = _cached_by_signature(_pcreport_cache, signature, group_filter or "all",
+                                  lambda: _get_portchannel_report(group_filter))
     return copy.deepcopy(cached)
 
 
@@ -2105,7 +2275,7 @@ def _get_portchannel_report(group_filter=None) -> list:
                 neighbors = []
                 for m in members:
                     nm = neigh_by_port.get(_normalize_iface(m))
-                    base = nm.split('.')[0] if nm and '.' in nm else nm
+                    base = base_hostname(nm) if nm else nm
                     if base and base not in neighbors:
                         neighbors.append(base)
                 num = re.sub(r'\D', '', po)  # "Port-channel8" -> "8"
@@ -2152,6 +2322,31 @@ _netmap_cache: dict = {"sig": None, "by_filter": {}, "sig_ts": 0.0, "last_sig": 
 # Same signature, different payload: the port-channel report parses the very
 # same backup files.
 _pcreport_cache: dict = {"sig": None, "by_filter": {}}
+# One request computes, the others wait for its result: without it every request
+# that arrives while the cache is cold repeats the same seconds of parsing, and
+# they slow each other down. Taken only on a miss.
+_netmap_lock = threading.RLock()
+
+
+def _cached_by_signature(cache: dict, signature, key: str, compute):
+    """cache["by_filter"][key], computed once per signature."""
+    if cache["sig"] == signature():
+        hit = cache["by_filter"].get(key)
+        if hit is not None:
+            return hit
+    with _netmap_lock:
+        sig = signature()  # again: the wait may have outlived the first one
+        if cache["sig"] != sig:
+            cache["sig"] = sig
+            cache["by_filter"] = {}
+        # Kept aside: an invalidation during compute() replaces the dict, and
+        # the result computed before it must not land in the new one.
+        by_filter = cache["by_filter"]
+        hit = by_filter.get(key)
+        if hit is None:
+            hit = by_filter[key] = compute()
+        return hit
+
 
 def _netmap_signature():
     now = time.time()
@@ -2205,6 +2400,7 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
     for n in nodes:
         node_copy = dict(n)
         nid = n.get("id")
+        scan = detected_for(versions, nid, n.get("group"))
         # Live status: continuous ping monitor is authoritative when available,
         # otherwise detected_versions, otherwise preserve discovered/parsed status.
         if nid in pm_devices:
@@ -2213,17 +2409,15 @@ def _enrich_map_with_redundancy(data: dict) -> dict:
             pm_up = pm_devices[nid].get("up")
             node_copy["status"] = "online" if pm_up is True else "offline" if pm_up is False else "unknown"
             node_copy["services"] = pm_devices[nid].get("services") or []
-        elif nid in versions and versions[nid].get("status"):
-            node_copy["status"] = versions[nid].get("status")
+        elif scan.get("status"):
+            node_copy["status"] = scan["status"]
         elif n.get("status") != "discovered":
-            node_copy["status"] = versions.get(nid, {}).get("status", n.get("status", "offline"))
+            node_copy["status"] = n.get("status", "offline")
 
-        if nid in versions:
-            v_info = versions[nid]
-            if v_info.get("version"):
-                node_copy["version"] = v_info.get("version")
-            if v_info.get("vendor"):
-                node_copy["vendor"] = v_info.get("vendor")
+        if scan.get("version"):
+            node_copy["version"] = scan["version"]
+        if scan.get("vendor"):
+            node_copy["vendor"] = scan["vendor"]
 
         node_copy["redundancy"] = badges.get(n["id"])
         nodes_decorated.append(node_copy)
@@ -2251,16 +2445,8 @@ def generate_network_map(group_filter=None) -> dict:
     """Cached wrapper: see _generate_network_map for the real logic.
     Callers (routers/catalog.py, topology.py, mac.py) only read the
     result without mutating it, so it is safe to share the cache object."""
-    sig = _netmap_signature()
-    if _netmap_cache["sig"] != sig:
-        _netmap_cache["sig"] = sig
-        _netmap_cache["by_filter"] = {}
-    key = group_filter or "all"
-    cached = _netmap_cache["by_filter"].get(key)
-    if cached is None:
-        cached = _generate_network_map(group_filter)
-        if _netmap_cache["sig"] == sig:
-            _netmap_cache["by_filter"][key] = cached
+    cached = _cached_by_signature(_netmap_cache, _netmap_signature, group_filter or "all",
+                                  lambda: _generate_network_map(group_filter))
     return _enrich_map_with_redundancy(cached)
 
 
@@ -2340,7 +2526,7 @@ def _generate_network_map(group_filter=None) -> dict:
         _info["neighbors"] = parse_cdp_lldp_neighbors(_content)
         for _n in _info["neighbors"]:
             _nid  = _n["neighbor_id"]
-            _base = _nid.split('.')[0] if '.' in _nid else _nid
+            _base = base_hostname(_nid)
             _entry = {
                 "platform":     _n.get("platform") or "",
                 "capabilities": _n.get("capabilities") or "",
@@ -2365,7 +2551,8 @@ def _generate_network_map(group_filter=None) -> dict:
     for ip, d in ip_to_device.items():
         pinfo  = parsed_devices.get(ip, {})
         label  = pinfo.get("hostname", ip)
-        status = versions.get(ip, {}).get("status", "offline")
+        scan   = detected_for(versions, ip, d.get('Group'))
+        status = scan.get("status", "offline")
         vendor = d.get('Vendor', 'cisco')
         # The vendor participates in classification: a Fortinet/Palo Alto device
         # is a firewall even if the hostname does not say so. If the node was
@@ -2387,7 +2574,7 @@ def _generate_network_map(group_filter=None) -> dict:
             description=_ninfo.get("description") or vendor,
             platform=_ninfo.get("platform", ""),
             capabilities=_ninfo.get("capabilities", ""),
-            model=model or versions.get(ip, {}).get("model") or "",
+            model=model or scan.get("model") or "",
         )
         nodes_map[ip] = {
             "id":          ip,
@@ -2396,11 +2583,11 @@ def _generate_network_map(group_filter=None) -> dict:
             "status":      status,
             "device_type": apply_category(ip, auto_type, d.get('Group')),
             "vendor":      vendor,
-            "version":     versions.get(ip, {}).get("version"),
+            "version":     scan.get("version"),
             "vtp_mode":    pinfo.get("vtp_mode"),
             "vtp_domain":  pinfo.get("vtp_domain"),
             "model":       model,
-            "serial":      (versions.get(ip, {}).get("serial")
+            "serial":      (scan.get("serial")
                            or (extract_serial_from_backup(pinfo.get("content", "")) if pinfo else None)),
             # Management IP and VLAN shown inside the box on the minimalist
             # map. The IP is the inventory one (node id); the VLAN is
@@ -2470,7 +2657,7 @@ def _generate_network_map(group_filter=None) -> dict:
             neigh_caps  = neigh.get("capabilities")
             neigh_dom   = neigh.get("vtp_domain")
 
-            base_neigh_id = neigh_id.split('.')[0] if '.' in neigh_id else neigh_id
+            base_neigh_id = base_hostname(neigh_id)
 
             # --- Robust target node resolution (IP fix + duplicate dedup) ---
             # 1. Hostname → known management IP. It has PRIORITY over the IP announced by
@@ -2500,7 +2687,7 @@ def _generate_network_map(group_filter=None) -> dict:
                     # The same name seen from another site is another device
                     # unless the MACs say it is the same one.
                     here = {"loc": ip_to_device.get(ip, {}).get('Location') or '',
-                            "chassis": neigh.get("chassis_id") or '', "seen": (ip, local_port)}
+                            "chassis": neigh.get("chassis_id") or '', "desc": neigh_desc, "seen": (ip, local_port)}
                     key, n = target_ip, 1
                     while key in disc_meta and not _same_discovered(disc_meta[key], here, _port_macs):
                         n += 1

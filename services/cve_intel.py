@@ -266,10 +266,10 @@ def refresh(device: dict, version_text: str = "", version_seen_at: str = "",
     from services import inventory_manager
 
     if not version_text or not version_seen_at:
-        entry = inventory_manager.get_detected_versions().get(device["IP"], {})
-        if isinstance(entry, dict):
-            version_text = version_text or entry.get("version", "")
-            version_seen_at = version_seen_at or entry.get("seen_at", "")
+        entry = inventory_manager.detected_for(
+            inventory_manager.get_detected_versions(), device["IP"], device.get("Group"))
+        version_text = version_text or entry.get("version", "")
+        version_seen_at = version_seen_at or entry.get("seen_at", "")
 
     # `seen_at` e' nato con la correlazione CVE: le voci scritte prima non lo
     # hanno, e lo avranno solo dopo il prossimo triage. Nel frattempo l'ora del
@@ -350,8 +350,8 @@ def refresh_due() -> int:
     versions = inventory_manager.get_detected_versions()
     done = 0
     for device in inventory_manager.get_all_devices():
-        entry = versions.get(device.get("IP"), {})
-        if not isinstance(entry, dict) or not entry.get("version"):
+        entry = inventory_manager.detected_for(versions, device.get("IP"), device.get("Group"))
+        if not entry.get("version"):
             continue
         age = age_hours(load(device).get("fetched_at", ""))
         if age is not None and age < limit:
@@ -475,8 +475,8 @@ def summary(devices: list) -> list:
         row: dict = tenants[tenant]
         row["devices"] += 1
 
-        entry = detected.get(device.get("IP"), {})
-        version = entry.get("version", "") if isinstance(entry, dict) else ""
+        entry = inventory_manager.detected_for(detected, device.get("IP"), device.get("Group"))
+        version = entry.get("version", "")
         has_version = version not in (None, "", "Unknown", "Non Scansionato")
         if has_version:
             row["with_version"] += 1

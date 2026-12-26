@@ -219,6 +219,8 @@
                 const badge = document.getElementById('aiActiveProfileBadge');
                 const active = aiProfilesCache.find(p => p.id === profileId);
                 if (badge) badge.textContent = active ? `${active.name} · ${active.model || tr('optAiModelCustom')}` : '';
+            } else {
+                await toastApiError(res);
             }
         } catch (e) { /* silenzioso */ }
     }

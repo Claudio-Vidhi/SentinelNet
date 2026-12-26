@@ -5,7 +5,9 @@
 
 Enabled from Settings: a background thread pings every inventory device at a
 user-defined interval and keeps per-device state (up/down, last check,
-transitions) in memory.
+transitions) in memory. The same round pings the «IP to check» of the links
+between locations (Network Blueprint), kept apart: they are not devices, so
+they count nowhere and raise no notification.
 
 Configuration stored in app_settings.json::
 
@@ -31,6 +33,7 @@ MAX_INTERVAL = 86400
 
 _lock = threading.Lock()
 _state = {}          # ip -> {up, last_check, last_change, checks, fails}
+_lines = {}          # (org, ip) -> {up, last_check}: IPs to check of the links
 _thread = None       # worker thread
 _stop = threading.Event()
 _cycle = threading.Event()   # wake the worker immediately on config change
@@ -78,6 +81,25 @@ def _check_one(item: tuple) -> tuple:
     return ip, icmp_up, {p: is_reachable(ip, p, timeout=1) for p in ports}
 
 
+def _line_targets(direct_tenants: dict) -> dict:
+    """(org, ip) -> whether a ping from here says something about the line.
+    Not when either end is reached through a bastion or an agent, nor when
+    another tenant uses the same address: the answer could be anyone's."""
+    from services import inventory_manager, inventory_store, probe_manager
+    from services.tenant_telemetry import is_telemetry_enabled
+    with inventory_manager._db() as conn:
+        links, locs = inventory_store.read_links(conn), inventory_store.read_locations(conn)
+    out: dict = {}
+    users: dict = {}
+    for k in links.values():
+        ip = k.get("check_ip")
+        if ip:
+            out[(k["org"], ip)] = (is_telemetry_enabled(k["org"], "ping")
+                                   and all(probe_manager.has_direct_path(locs[s]["probe"]) for s in (k["a"], k["b"])))
+            users.setdefault(ip, set(direct_tenants.get(ip, ()))).add(k["org"])
+    return {(org, ip): ok and len(users[ip]) < 2 for (org, ip), ok in out.items()}
+
+
 def _run_cycle() -> None:
     """One ping round over the full inventory."""
     global _last_run
@@ -87,37 +109,43 @@ def _run_cycle() -> None:
     # Map IP -> Probe so a bastion-probe device can be excluded from ICMP without
     # losing its identity (a plain set of IPs would drop the Probe column).
     ip_probe = {}
+    direct_tenants: dict = {}   # ip -> tenants whose device is reached from here
     ip_ports = {}   # ip -> declared service ports (union if the IP repeats across tenants)
     for d in devices:
         if inventory_manager.is_manual(d):
             continue  # never reachable by design: a ping would only paint it red
         tenant = d.get("Group") or d.get("tenant") or ""
+        if probe_manager.has_direct_path(d.get("Probe") or "central"):
+            direct_tenants.setdefault((d.get("IP") or "").strip(), set()).add(tenant)
         if not is_telemetry_enabled(tenant, "ping"):
             continue
         ip = (d.get("IP") or "").strip()
         if ip:
-            ip_probe[ip] = d.get("Probe") or "central"
+            # Shared by two tenants: measurable if either is reached from here.
+            if ip not in ip_probe or not probe_manager.has_direct_path(ip_probe[ip]):
+                ip_probe[ip] = d.get("Probe") or "central"
             ip_ports.setdefault(ip, set()).update(inventory_manager.service_ports(d))
-    if not ip_probe:
-        with _lock:
-            _state.clear()
-            _last_run = time.time()
-        return
+    lines = _line_targets(direct_tenants)
 
     # A jump site is reachable over SSH only: ICMP cannot cross the bastion
     # tunnel, so these devices are never pinged and are reported "unknown"
     # rather than a false "down".
+    # Same for an IP that two tenants reach directly: which of the two answers
+    # depends on the VPN that is up, and a ping cannot tell.
     pingable_ips = sorted(ip for ip, probe in ip_probe.items()
-                          if probe_manager.has_direct_path(probe))
+                          if probe_manager.has_direct_path(probe)
+                          and len(direct_tenants.get(ip, ())) < 2)
     unknown_ips = sorted(ip for ip in ip_probe if ip not in pingable_ips)
 
     results = {}
     service_results = {}
-    if pingable_ips:
+    line_ips = {ip for (_, ip), ok in lines.items() if ok}
+    targets = sorted(line_ips.union(pingable_ips))
+    if targets:
         # Same parallelism level as subnet scan: enough to avoid serializing
         # hundreds of pings, low enough not to saturate the network.
-        work = [(ip, sorted(ip_ports.get(ip, ()))) for ip in pingable_ips]
-        with ThreadPoolExecutor(max_workers=min(50, max(4, len(pingable_ips)))) as pool:
+        work = [(ip, sorted(ip_ports.get(ip, ()))) for ip in targets]
+        with ThreadPoolExecutor(max_workers=min(50, max(4, len(targets)))) as pool:
             for ip, icmp_up, services in pool.map(_check_one, work):
                 # A host that drops ICMP but answers on a declared port is up:
                 # Windows servers discard ping by default.
@@ -125,8 +153,12 @@ def _run_cycle() -> None:
                 service_results[ip] = services
 
     now = time.time()
+    line_state = {key: {"up": results[key[1]] if ok else None, "last_check": now} for key, ok in lines.items()}
+    results = {ip: results[ip] for ip in pingable_ips}
     events_to_emit = []
     with _lock:
+        _lines.clear()
+        _lines.update(line_state)
         for ip, up in results.items():
             new_status = "up" if up else "down"
             prev = _state.get(ip)
@@ -297,3 +329,12 @@ def get_status() -> dict:
         "summary": {"total": len(devices), "up": up_count, "down": down_count,
                     "unknown": unknown_count},
     }
+
+
+def reachability() -> tuple:
+    """({ip: record}, {(org, ip): record}): devices and checked line IPs of the
+    last round. Both empty with the monitor off: an old answer is not a state."""
+    if not get_config()["enabled"]:
+        return {}, {}
+    with _lock:
+        return {ip: dict(st) for ip, st in _state.items()}, dict(_lines)

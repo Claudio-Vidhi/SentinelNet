@@ -275,7 +275,7 @@ def _placement(env: Any, ip: str) -> Tuple[str, Optional[Route]]:
             return "gateway", r
     r = env.route_table.lookup(ip)
     # Reached only through the default route: this firewall does not own the IP.
-    if r is not None and not r.prefix_cube.is_any():
+    if r is not None and not r.prefix_cube.is_any() and r.source != "discard":
         return "transit", r
     return "unrelated", None
 
@@ -453,25 +453,17 @@ def _sample_ip(cube: Any, env: Any) -> str:
 def _rule_sample_ports(rule: Rule) -> List[Tuple[str, int]]:
     if _service_all(rule):
         return []
-    protos = sorted(rule.fields.protos) if rule.fields.protos else [6]
     pname_map = {6: "tcp", 17: "udp", 1: "icmp"}
-    out: List[Tuple[str, int]] = []
-    if rule.fields.dst_ports is not None and rule.fields.dst_ports.intervals:
-        port = rule.fields.dst_ports.intervals[0][0] or 1
-        for pnum in protos:
+    out: Dict[str, int] = {}
+    for term in rule.fields.service_terms():
+        for pnum in sorted(term.protos or {6}):
             pname = pname_map.get(pnum)
-            if pname in ("tcp", "udp"):
-                out.append((pname, port))
-        if not out:
-            out.append(("tcp", port))
-    else:
-        for pnum in protos:
-            pname = pname_map.get(pnum)
-            if pname in ("tcp", "udp"):
-                out.append((pname, 443))
-            elif pname == "icmp":
-                out.append(("icmp", 0))
-    return out
+            if pname == "icmp":
+                out.setdefault("icmp", 0)
+            elif pname:
+                intervals = term.dst_ports.intervals if term.dst_ports else ()
+                out.setdefault(pname, (intervals[0][0] or 1) if intervals else 443)
+    return list(out.items())
 
 
 def _other_subnets(env: Any, ip_int: int, own_intf: str, wan: str) -> List[Tuple[str, str, str]]:

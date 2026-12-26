@@ -116,6 +116,34 @@ class TestApplyOps(unittest.TestCase):
         self.assertEqual((list(view["locations"]), view["links"]), (["zurigo"], {}))
 
 
+class TestUpdateLink(unittest.TestCase):
+    VPN = "milano--roma--vpn"
+
+    def test_sets_and_clears_the_ip_to_check(self):
+        def update(fields):
+            return {"op": "update_link", "id": self.VPN, "fields": fields}
+        _, links, _ = apply([update({"check_ip": " 192.0.2.7 ", "note": "n"})])
+        self.assertEqual(links[self.VPN], dict(LINKS[self.VPN], check_ip="192.0.2.7", note="n"))
+        view = bm.org_view(LOCS, links, "acme")
+        self.assertEqual(bm.diff(bm.org_view(LOCS, LINKS, "acme"), view)["links"]["changed"][0]["fields"],
+                         {"check_ip": [None, "192.0.2.7"], "note": ["", "n"]})
+        # A restore brings the address back, in both directions.
+        for cur, target in ((LINKS, links), (links, LINKS)):
+            ops = bm.restore_ops(bm.org_view(LOCS, cur, "acme"), bm.org_view(LOCS, target, "acme"))
+            self.assertEqual(apply(ops, links=cur)[1], target)
+        self.assertEqual(apply([update({"check_ip": ""})], links=links)[1], {self.VPN: dict(LINKS[self.VPN], note="n")})
+
+    def test_refused(self):
+        for fields in ({"check_ip": "not-an-ip"}, {"kind": "wan"}, {}, None):
+            with self.assertRaises(bm.OpError):
+                apply([{"op": "update_link", "id": self.VPN, "fields": fields}])
+        with self.assertRaises(bm.OpError):
+            apply([{"op": "update_link", "id": "gone", "fields": {"note": "x"}}])
+        with self.assertRaises(bm.OpError):   # one answer cannot prove two lines
+            apply([{"op": "update_link", "id": self.VPN, "fields": {"check_ip": "192.0.2.7"}},
+                   {"op": "add_link", "a": "milano", "b": "roma", "kind": "mpls", "check_ip": "192.0.2.7"}])
+
+
 class TestDiff(unittest.TestCase):
     def test_added_removed_changed(self):
         old = bm.org_view(LOCS, LINKS, "acme")

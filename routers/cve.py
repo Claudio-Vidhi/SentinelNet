@@ -183,7 +183,8 @@ def ot_list_ics_advisories(
         snap = cve_intel.load(device)
         cves = [str(c.get("id") or "") for c in (snap.get("cves") or []) if isinstance(c, dict)]
         from services import inventory_manager
-        detected = inventory_manager.get_detected_versions().get(ip, {})
+        detected = inventory_manager.detected_for(
+            inventory_manager.get_detected_versions(), ip, device.get("Group"))
         items = ot_vuln_intel.advisories_for_device(device, detected, cves)[:max(1, min(1000, limit))]
     else:
         items = ot_vuln_intel.list_ics_advisories(vendor=vendor, cve=cve, q=q, limit=limit)

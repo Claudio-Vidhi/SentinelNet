@@ -272,7 +272,7 @@
         },
     });
 
-    async function openManualConfigWizard(ip) {
+    async function openManualConfigWizard(ip, tenant) {
         mc.gen++;
         Object.assign(mc, { files: [], rows: [], results: null, fixed: null });
         const form = $('mcForm');
@@ -280,7 +280,7 @@
         renderFileList();
         if (!(await loadGuide())) { showToast(tr('alertError'), 'error'); return; }
         if (ip) {
-            const d = (globalDevices || []).find((x) => x.IP === ip && x.manual);
+            const d = (globalDevices || []).find((x) => x.IP === ip && x.manual && (!tenant || x.Group === tenant));
             if (d) {
                 mc.fixed = { ip: d.IP, group: d.Group, location: d.Location || '', probe: d.Probe || 'central', hostname: d.Hostname || '' };
                 const sel = $('mcVendor');

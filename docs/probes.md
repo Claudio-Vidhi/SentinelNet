@@ -105,6 +105,11 @@ Key principles:
    central too, which is the right call when one team runs both ends and the
    wrong one when the customer's passwords must not sit on a shared server.
 
+   Either way, an agent's push updates only the devices of its own probe and
+   those in a location assigned to it; any other is skipped and audited. A
+   device that central already manages moves to a probe only when someone
+   assigns it there.
+
    Two rules make it safe to run:
 
    - **Credentials never travel over plain HTTP.** They are resolved to

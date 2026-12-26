@@ -214,7 +214,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
         const bundles = ids.slice(1).map(a => ({ from: 'core-01', to: a, members: [{}] }));
         new Function('networkInstance', 'minimalOverlayData', 'prefs', `
             const topoZone = () => ({ key: 'z' }), saveSchemaPositions = () => {}, setTimeout = () => {};
-            const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaLadderActive = () => null;
+            const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaWraps = () => prefs.schemaWrap === '1', schemaLadderActive = () => null;
             const SCHEMA_GAP = 70, SCHEMA_WRAP_MIN = 8;
             const GROUPABLE_TYPES = ['ap'];
             ${extract('function zigzagRow(')}
@@ -248,7 +248,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
                       moveNode: (id, x, y) => { moved[id] = { x, y }; }, fit() {} };
         new Function('networkInstance', 'minimalOverlayData', 'prefs', `
             const topoZone = () => ({ key: 'z' }), saveSchemaPositions = () => {}, setTimeout = () => {};
-            const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaLadderActive = () => null;
+            const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaWraps = () => prefs.schemaWrap === '1', schemaLadderActive = () => null;
             const SCHEMA_GAP = 70, SCHEMA_WRAP_MIN = 8, GROUPABLE_TYPES = ['ap'];
             ${extract('function zigzagRow(')}
             ${extract('function schemaLeafColumns(')}
@@ -271,12 +271,13 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
     let xml = '';
     new Function('networkInstance', 'capture', `
         const topoZone = () => ({ key: 'z', label: 'tenant-a' }), shortIface = s => s.replace('GigabitEthernet', 'Gi');
-        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', alert = () => {}, tr = k => k;
+        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', alert = () => {}, tr = k => k;
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };
-        const getMapView = () => 'minimal';
+        const getMapView = () => 'minimal', mapOverviewOn = () => false, layeredBends = () => [];
         ${extract('function mapExportName(')}
+        ${extract('function saveDrawio(')}
         ${extract('function drawioSide(')}
         ${extract('function drawioAnchors(')}
         const TB_SIZE = {}, tbCfg = { style: 'none' };
@@ -334,15 +335,16 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
     let xml = '';
     new Function('networkInstance', 'capture', `
         const topoZone = () => ({ key: 'z', label: 'tenant-a' }), shortIface = s => s;
-        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', alert = () => {}, tr = k => k;
+        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', alert = () => {}, tr = k => k;
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };
-        const getMapView = () => 'minimal';
+        const getMapView = () => 'minimal', mapOverviewOn = () => false, layeredBends = () => [];
         ${extract('function mapExportName(')}
         ${extract('function drawioSide(')}
         ${extract('function drawioAnchors(')}
         const TB_SIZE = {}, tbCfg = { style: 'none' };
+        ${extract('function saveDrawio(')}
         ${extract('function exportDrawioMap(')}
         exportDrawioMap();`)(net, x => { xml = x; });
     const glue = [...xml.matchAll(/exitX=([\d.]+);exitY=([\d.]+);exitPerimeter=0;entryX=([\d.]+);entryY=([\d.]+)/g)].map(m => m.slice(1).map(Number));
@@ -355,6 +357,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
 // --- Export file names follow the tenant shown in the selector.
 {
     const name = (text, value, view) => new Function('document', 'getMapView', 'lastMapGroup', `
+        const mapPageTitle = () => '', mapOverviewOn = () => false;
         ${extract('function mapExportName(')}
         return mapExportName('drawio');`)(
         { getElementById: () => ({ selectedOptions: [{ text, value }] }) }, () => view, 'fallback');
@@ -409,7 +412,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
                      ...ids.filter(i => i.startsWith('ap-')).map(a => b('access-01', a))];
     new Function('networkInstance', 'minimalOverlayData', 'prefs', `
         const topoZone = () => ({ key: 'z' }), saveSchemaPositions = () => {}, setTimeout = () => {};
-        const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaLadderActive = () => null;
+        const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaWraps = () => prefs.schemaWrap === '1', schemaLadderActive = () => null;
         const SCHEMA_GAP = 70, SCHEMA_WRAP_MIN = 8, GROUPABLE_TYPES = ['ap', 'phone', 'camera', 'pc', 'server'];
         const COL_GAP = 6, COL_SIDE = 10, BRANCH = 50;
         ${extract('function schemaColumnsNow(')}
@@ -434,7 +437,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
     nodes.forEach(n => { if (n.id.startsWith('ap-')) n._compact = true; });
     new Function('networkInstance', 'minimalOverlayData', 'prefs', `
         const topoZone = () => ({ key: 'z' }), saveSchemaPositions = () => {}, setTimeout = () => {};
-        const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaLadderActive = () => null;
+        const schemaPref = (k, f) => k in prefs ? prefs[k] : f, schemaWraps = () => prefs.schemaWrap === '1', schemaLadderActive = () => null;
         const SCHEMA_GAP = 70, SCHEMA_WRAP_MIN = 8, GROUPABLE_TYPES = ['ap'];
         ${extract('function zigzagRow(')}
         ${extract('function schemaLeafColumns(')}

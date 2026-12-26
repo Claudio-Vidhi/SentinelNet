@@ -334,7 +334,7 @@ def ssh_command(device: dict, command: str, timeout: int = 30) -> str:
                   # after REST already failed, so an unreachable device must not
                   # spend another full timeout on the TCP connect.
                   "conn_timeout": CONNECT_TIMEOUT}
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=device.get("Group"), **params) as conn:
             # UNA RIGA ALLA VOLTA. send_command aspetta il prompt DOPO il
             # comando che gli si passa: dandogliene tre separati da newline
             # aspettava un prompt che conteneva tutte e tre le righe, non lo

@@ -108,4 +108,9 @@ assert.equal(out.links.filter(l => l.kind === 'group').length, 0);
 out = build({ 'tenant-b': [groupId] })(nodes, links, 'tenant-a');
 assert.ok(out.nodes.map(n => n.id).includes(groupId));
 
+// PLCs and panels have no type of their own: they are 'client' and group too.
+out = build({})([nodes[0], ...['a', 'b', 'c'].map(id => ({ id, device_type: 'client', status: 'discovered' }))],
+    ['a', 'b', 'c'].map(id => ({ source: '192.0.2.10', target: id })), 'tenant-a');
+assert.equal(out.nodes.find(n => n.id === 'grp:192.0.2.10:client').member_count, 3);
+
 console.log('layered_groups: ok');

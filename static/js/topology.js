@@ -156,7 +156,8 @@
         if (!body) return;
         const hidden = body.style.display === 'none';
         body.style.display = hidden ? 'flex' : 'none';
-        if (btn) btn.innerHTML = `<i class="fa-solid fa-chevron-${hidden ? 'down' : 'up'}"></i>`;
+        document.getElementById('networkLegend').classList.toggle('is-closed', !hidden);
+        if (btn) { btn.innerHTML = `<i class="fa-solid fa-chevron-${hidden ? 'down' : 'up'}"></i>`; btn.setAttribute('aria-expanded', String(hidden)); }
     }
 
     // --- VIS.JS TOPOLOGY GRAPH VIEW ---
@@ -235,6 +236,36 @@
     const ROOT_TYPES = ['firewall', 'router'];
     const LAYERED_SEPARATION = 190;   // row pitch: 56px cards, port tags in between, clusters up to ~140px
     const LAYERED_PITCH = 250;        // card centre to card centre on one row (cards ~220px)
+    const LAYERED_WRAP = 6;           // more leaves than this under one parent go on several rows
+    const LAYERED_RAIL = 40;          // room left of those rows for the cables that go down to them
+    // Rows wrapped by tidyLayeredTree: the same level drawn on several lines.
+    // extra: {level: rows added}; at: {id: {x, y, row, block}} of the wrapped
+    // cards, block: {left, width, rows, top} shared by the cards of one parent.
+    let layeredWraps = { extra: {}, at: {} };
+    // Line of the drawing where a level starts, and the level a line belongs to.
+    const layeredLine = lv => Object.entries(layeredWraps.extra).reduce((t, [l, n]) => t + (Number(l) < lv ? n : 0), lv);
+    function layeredLevelAt(y) {
+        const line = Math.round(y / LAYERED_SEPARATION);
+        let lv = 0;
+        while (layeredLine(lv + 1) <= line) lv++;
+        return lv;
+    }
+    // Bends of a cable that ends on a wrapped row, for the editable exports:
+    // down the left of the block instead of across the rows above. [] otherwise.
+    function layeredBends(from, to, pos) {
+        const [up, id] = pos[from].y < pos[to].y ? [from, to] : [to, from], w = layeredWraps.at[id];
+        if (!w || !w.row || Math.abs(pos[id].x - w.x) > 1 || Math.abs(pos[id].y - w.y) > 1 || pos[up].y > w.block.top - 1) return [];
+        const x = w.block.left - 14, pts = [[pos[up].x, w.block.top - 70], [x, w.block.top - 70], [x, w.y - 70], [w.x, w.y - 70]];
+        return up === from ? pts : pts.reverse();
+    }
+    // Where a card stands in its parent's order: its x, or for a wrapped card
+    // its place reading the block's rows one after the other.
+    function layeredOrderX(id, p) {
+        const w = layeredWraps.at[id];
+        if (!w) return p.x;
+        const b = w.block, row = Math.max(0, Math.min(b.rows - 1, Math.round((p.y - b.top) / LAYERED_SEPARATION)));
+        return b.left + (row + Math.max(0, Math.min(0.999, (p.x - b.left) / b.width))) / b.rows * b.width;
+    }
 
     function tierLevel(t) {
         return TIER_LEVEL[t] === undefined ? TIER_LEVEL.other : TIER_LEVEL[t];
@@ -296,7 +327,7 @@
         });
         saveLayeredLevels();
         // A free-move position would keep the card on its old row.
-        const free = layeredFreePos[layeredGroup];
+        const free = layeredFreePos[mapPosKey()];
         if (free) { ids.forEach(id => { delete free[id]; }); saveLayeredFreePos(); }
         // Keep them selected (and lit), so Alt+arrow can be pressed again.
         return Promise.resolve(redrawInteractiveMap()).then(() => {
@@ -383,7 +414,7 @@
     // diventano un riquadro solo; un click lo apre, un doppio click su un
     // membro lo richiude. Solo apparati terminali: switch e router non si
     // raggruppano mai, sono la struttura della mappa.
-    const GROUPABLE_TYPES = ['ap', 'phone', 'camera', 'pc', 'server'];
+    const GROUPABLE_TYPES = ['ap', 'phone', 'camera', 'pc', 'server', 'client'];
     const GROUP_MIN = 3;
     const GROUP_PREFIX = 'grp:';
 
@@ -396,6 +427,7 @@
         const idx = arr.indexOf(key);
         if (idx === -1) arr.push(key); else arr.splice(idx, 1);
         saveLayeredExpanded();
+        if (getMapView() === 'minimal') schemaRetidy = 'group';
         redrawInteractiveMap();
     }
     // Free move: cards go anywhere and stay there, per site:
@@ -433,7 +465,9 @@
     // old order after them. The other side of a group drawn now (its card, or
     // its members) is dropped: tidy derives it from this side.
     function recordLayeredRowOrder() {
-        const now = networkInstance.getPositions(), ids = Object.keys(now).sort((a, b) => now[a].x - now[b].x);
+        const now = networkInstance.getPositions(), at = {};
+        Object.keys(now).forEach(id => { at[id] = layeredOrderX(id, now[id]); });
+        const ids = Object.keys(now).sort((a, b) => at[a] - at[b]);
         const openGroups = new Set(ids.map(id => layeredGroupOfChild[id]));
         layeredRowOrder[layeredGroup] = ids.concat((layeredRowOrder[layeredGroup] || [])
             .filter(id => !now[id] && !now[layeredGroupOfChild[id]] && !openGroups.has(id)));
@@ -677,7 +711,9 @@
         if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return Promise.resolve(null);
         let pending = drawerAnalysisCache.get(ip);
         if (!pending) {
-            pending = apiFetch('/api/config-analyzer/' + encodeURIComponent(ip))
+            const group = (cachedTopologyNodes || []).find(n => n.id === ip)?.group;
+            const known = (globalDevices || []).some(d => d.IP === ip && d.Group === group);
+            pending = apiFetch('/api/config-analyzer/' + encodeURIComponent(ip) + tenantQuery(known ? group : ''))
                 .then(res => (res && res.ok) ? res.json() : null)
                 .catch(() => null);
             drawerAnalysisCache.set(ip, pending);
@@ -718,6 +754,7 @@
         // or one id per location).
         const chosen = layeredRoots[group];
         const picked = new Set([].concat(...(typeof chosen === 'string' ? [chosen] : Object.values(chosen || {}))));
+        const upRefs = new Set(nodesData.filter(n => n.is_up).map(n => n.id));
         const depth = new Map();
         const walk = start => {
             let frontier = start, d = 0;
@@ -746,6 +783,9 @@
             }
             const typeOf = new Map(nodesData.map(x => [x.id, x.device_type]));
             let r = part.filter(id => picked.has(id));
+            // A connector towards the border of the site (map-pages.js) is the
+            // uplink of the page: it stands above, not among the leaves.
+            if (!r.length) r = part.filter(id => upRefs.has(id));
             for (const t of ROOT_TYPES) {
                 if (r.length) break;
                 r = part.filter(id => typeOf.get(id) === t);
@@ -763,7 +803,7 @@
         return levels;
     }
     function deviceTypeMeta(t) { return DEVICE_TYPE_META[t] || DEVICE_TYPE_META.other; }
-    function deviceTypeLabel(t) { const m = deviceTypeMeta(t); return currentLang === 'en' ? m.en : m.it; }
+    function deviceTypeLabel(t) { return mapCatLabel(t || 'other'); }
 
     // Colore stabile per dominio VTP (feature: range dominio VTP).
     const VTP_PALETTE = ["#b76bff","#4f8ef7","#3be188","#ffb84d","#ff6b7c","#38d9c0","#f7b84f","#8d6bff","#e879f9","#22d3ee"];
@@ -796,7 +836,7 @@
     function toggleMapCat(cat, on) {
         mapCatVis[cat] = on;
         localStorage.setItem('mapCatVis', JSON.stringify(mapCatVis));
-        loadInteractiveMap();
+        redrawInteractiveMap();
     }
     // Metadati (colore + etichetta) per una categoria di mappa, incluse quelle
     // dinamiche non presenti in DEVICE_TYPE_META (es. "client" o categorie
@@ -997,6 +1037,7 @@
     function nodeVisual(n, status, vendor, vtp, stack) {
         // Groups of leaves only exist in the hierarchy view.
         if (n.is_group) return createGroupClusterSvg(n);
+        if (n.is_ref) return mapRefVisual(n);   // connector to another page
         const bands = (stack ? 1 : 0) + ((vtp && vtp.showDomain && vtp.domain) ? 1 : 0);
         return { image: createNodeSvg(n.label || String(n.id), String(n.id), n.device_type, status, n.is_boundary, vendor, vtp, stack, stack ? '' : (n.model || n.platform || '')),
                  size: Math.round(classicCardHeight(bands) * 0.45) };
@@ -1080,7 +1121,7 @@
         if (hidden && idx === -1) arr.push(id);
         if (!hidden && idx !== -1) arr.splice(idx, 1);
         saveDeviceFilterHidden();
-        loadInteractiveMap();
+        redrawInteractiveMap();
     }
     // Popola la checklist coi dispositivi della Sede selezionata (dati grezzi,
     // prima del filtro per categoria/scoperti: la checklist mostra sempre tutto).
@@ -1135,7 +1176,9 @@
     // Nessuna Sede scelta: la mappa resta vuota. Disegnare d'ufficio TUTTE le
     // sedi mescolava reti di tenant diversi appena si apriva la tab, oltre a
     // interrogare il backend per dati che nessuno aveva chiesto.
-    function showMapPlaceholder() {
+    // Also the wait for another tenant's map, and its failure.
+    function showMapPlaceholder(txt = tr('topoChooseATenantTo2')) {
+        lastMapGroup = null;
         if (networkInstance) { networkInstance.destroy(); networkInstance = null; }
         cachedTopologyNodes = [];
         cachedTopologyLinks = [];
@@ -1143,7 +1186,9 @@
         const container = document.getElementById("networkGraphContainer");
         if (!container) return;
         container.style.background = '';
-        const txt = tr('topoChooseATenantTo2');
+        ['mapShell', 'mapToolbar'].forEach(id => document.getElementById(id).classList.remove('is-overview'));
+        ['mapCrumbs', 'mapSummary'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+        ['mapNav', 'mapSide'].forEach(id => { document.getElementById(id).hidden = true; });
         container.innerHTML = `<div style="display:flex; align-items:center; justify-content:center; height:100%; color:var(--text-muted); font-size:14px; gap:8px;"><i class="fa-solid fa-diagram-project"></i>${escapeHtml(txt)}</div>`;
     }
 
@@ -1152,6 +1197,9 @@
     // backend e ricostruiva la scheda SVG di ogni nodo.
     let lastMapPayload = null;
     let lastMapGroup = null;
+    // Positions are kept per page of the map (map-pages.js): the same device
+    // stands elsewhere on another page.
+    const mapPosKey = () => (lastMapGroup || '') + mapPageKey();
     function redrawInteractiveMap() {
         const sel = document.getElementById('interactiveGroupSelect');
         const same = lastMapPayload && lastMapGroup === (sel ? sel.value : '');
@@ -1162,6 +1210,7 @@
         const groupSelect = document.getElementById('interactiveGroupSelect');
         const selectedGroup = groupSelect ? groupSelect.value : '';
         if (!selectedGroup) { showMapPlaceholder(); return; }
+        if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('epiLoading'));
         await (mapLayoutSync = mapLayoutSync || syncMapLayout());
         const fromCache = !!(opts && opts.fromCache) && lastMapPayload
                           && lastMapGroup === selectedGroup;
@@ -1173,12 +1222,12 @@
                 const pm = await pmRes.json();
                 if (pm.devices && pm.devices.length) {
                     pm.devices.forEach(d => {
-                        if (!globalVersions[d.ip]) globalVersions[d.ip] = {};
                         // d.status is the tri-state the ping monitor already computed
                         // server-side: for a bastion-probe device (bastion tunnel, no ICMP)
                         // d.up is null and d.status is 'unknown' — never collapse that
                         // to 'offline', it would paint the map with a false down.
-                        globalVersions[d.ip].status = d.status === 'unknown' ? 'unknown' : (d.up ? 'online' : 'offline');
+                        const state = d.status === 'unknown' ? 'unknown' : (d.up ? 'online' : 'offline');
+                        pingMonitorScans(d.ip).forEach(scan => { scan.status = state; });
                     });
                 }
             }
@@ -1186,13 +1235,23 @@
 
         let data = lastMapPayload;
         if (!fromCache) {
-            const res = await apiFetch("/api/network-map?group=" + encodeURIComponent(selectedGroup));
-            if (!res || !res.ok) return;
+            const [res] = await Promise.all([apiFetch("/api/network-map?group=" + encodeURIComponent(selectedGroup)), mapPagesFetch(selectedGroup)]);
+            if (!res || !res.ok) {
+                if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('mpMapError'));
+                return;
+            }
             data = await res.json();
             lastMapPayload = data;
             lastMapGroup = selectedGroup;
         }
         await loadMapSegments(selectedGroup, !fromCache);
+        if (mapPagesPlace(data, selectedGroup)) {
+            // Areas or locations below: map-pages.js drew the overview.
+            closeTopologyNodeDrawer();
+            if (networkInstance) { networkInstance.destroy(); networkInstance = null; }
+            viewPosGroup = null;
+            return;
+        }
         cachedTopologyNodes = data.nodes || [];
         cachedTopologyLinks = data.links || [];
 
@@ -1201,14 +1260,16 @@
         const showDiscovered   = document.getElementById("toggleDiscovered")?.checked || false;
 
         renderDeviceTypeLegend();
-        renderMapCatMenu(data.nodes);
-        renderDeviceFilterMenu(data.nodes, selectedGroup);
+        const pageIds = mapPageDevices(), pageNodes = data.nodes.filter(n => pageIds.has(n.id));
+        renderMapCatMenu(pageNodes);
+        renderDeviceFilterMenu(pageNodes, selectedGroup);
 
         // Filtra i nodi: terminali (server/telefoni/PC) e access point sono nascosti
         // di default, lasciando in mappa solo switch e router.
         let filteredNodesData = data.nodes.filter(n => {
             // I dispositivi scoperti (CDP/LLDP) si vedono solo col toggle "Mostra
             // Scoperti". La visibilità per TIPO è governata dal selettore Categorie.
+            if (n.id === mpFocusId) return true;   // searched for: always drawn
             if (n.status === 'discovered' && !showDiscovered) return false;
             // Esclusione manuale via checklist dispositivi (per Sede/Gruppo).
             if (isDeviceHidden(selectedGroup, n.id)) return false;
@@ -1218,6 +1279,9 @@
         // Mantieni solo i link i cui due estremi sono ancora visibili
         const validNodeIds = new Set(filteredNodesData.map(n => n.id));
         let filteredLinksData = data.links.filter(l => validNodeIds.has(l.source) && validNodeIds.has(l.target));
+        const onPage = mapPageGraph(filteredNodesData, filteredLinksData);
+        filteredNodesData = onPage.nodes;
+        filteredLinksData = onPage.links;
         mapZones = assignZones(filteredNodesData, filteredLinksData, selectedGroup === 'all');
 
         // La nuova mappa minimalista riusa gli STESSI dati e filtri: cambia solo la
@@ -1285,7 +1349,7 @@
 
         // Trasforma nodi filtrati per l'interfaccia interattiva Vis.js
         const nodes = filteredNodesData.map(n => {
-            const scan = globalVersions[n.id] || { version: tr('topoNotDetected'), status: n.status };
+            const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
             const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
             n.status = effectiveStatus;
             
@@ -1305,7 +1369,7 @@
                 ...nodeVisual(n, effectiveStatus, resolvedVendor, vtp, stack),
                 // A group's tooltip lists its members: what is inside shows
                 // without opening it.
-                title: n.is_group ? groupTooltip(n) : createNodeTooltip(n, scan, resolvedVendor),
+                title: n.is_group ? groupTooltip(n) : n.is_ref ? mapRefTooltip(n) : createNodeTooltip(n, scan, resolvedVendor),
                 labelVal: n.label,
                 deviceTypeVal: n.device_type,
                 isBoundaryVal: n.is_boundary || false,
@@ -1601,7 +1665,7 @@
         const g = /** @type {HTMLInputElement|null} */ (document.getElementById('toggleSchemaGroupUplinks'));
         const l = /** @type {HTMLSelectElement|null} */ (document.getElementById('schemaPortLabels'));
         if (f) f.checked = schemaPref('schemaFocus', '1') === '1';
-        if (w) w.checked = schemaPref('schemaWrap', '0') === '1';
+        if (w) w.checked = schemaWraps();
         if (g) g.checked = schemaPref('schemaGroupUplinks', '0') === '1';
         const cn = /** @type {HTMLInputElement|null} */ (document.getElementById('toggleSchemaCorePortNear'));
         if (cn) cn.checked = schemaPref('schemaCorePortNear', '0') === '1';
@@ -1625,7 +1689,7 @@
     };
     function applySchemaPreset(name) {
         const p = SCHEMA_PRESETS[name];
-        const wrapChanged = schemaPref('schemaWrap', '0') !== p.schemaWrap;
+        const wrapChanged = schemaWraps() !== (p.schemaWrap === '1');
         Object.entries(p).forEach(([k, v]) => setSchemaPref(k, v));
         syncSchemaReadControls();
         if (wrapChanged) packSchemaRows();
@@ -1635,7 +1699,7 @@
         mapViewMode = MAP_VIEWS.includes(mode) ? mode : 'layered';
         localStorage.setItem('mapViewMode', mapViewMode);
         updateMapViewButtons();
-        loadInteractiveMap();
+        redrawInteractiveMap();
     }
 
     // "Salva disposizione": the map's localStorage keys, copied to the server
@@ -1718,14 +1782,15 @@
         // Each view keeps its own positions: opened after the hierarchy, the
         // overview used to inherit its rows. The Schema ones also outlive a
         // reload (saved per site in the browser).
-        const group = lastMapGroup || '';
+        const group = mapPosKey();
         const view = getMapView(), hierarchy = view === 'layered';
         // Same map drawn again (a level moved, a group opened): keep the
         // user's zoom and position instead of fitting the whole site again.
         const keepView = networkInstance && lastNetworkView === view && viewPosGroup === group
             ? { scale: networkInstance.getScale(), position: networkInstance.getViewPosition() } : null;
+        // Another site or page: the drawing on screen says nothing about this one.
         if (viewPosGroup !== group) { viewPositions = {}; viewPosGroup = group; }
-        if (networkInstance && lastNetworkView) viewPositions[lastNetworkView] = networkInstance.getPositions();
+        else if (networkInstance && lastNetworkView) viewPositions[lastNetworkView] = networkInstance.getPositions();
         const prevPos = viewPositions[view] || (view === 'minimal' ? loadSchemaPositions(group)
             : view === 'purdue' ? loadSchemaPositions(group, 'purduePositions') : null);
         // Hierarchy view: the layout owns y (the level) and x; a horizontal
@@ -1737,6 +1802,7 @@
             });
         }
         lastNetworkView = view;
+        layeredWraps = { extra: {}, at: {} };   // vis.js starts from one line per level
         const allKnown = !!prevPos && nodes.length > 0 && nodes.every(nd => prevPos[nd.id]);
         if (allKnown) {
             // Clona per non mutare l'oggetto opzioni del chiamante e disattiva fisica.
@@ -1749,6 +1815,22 @@
         const graphData = { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) };
         if (networkInstance) networkInstance.destroy();
         networkInstance = new vis.Network(container, graphData, options);
+        // vis.js redraws the whole map once per moveNode(): laying out a thousand
+        // devices queued a thousand full redraws and froze the page. Physics is
+        // off in every view, so moving is just x/y plus one redraw next frame.
+        const net = networkInstance;
+        net.moveNode = (id, x, y) => {
+            const node = net.body.nodes[id];
+            if (!node) return;
+            // vis.js refreshes the box only when it draws the node: fitting or
+            // drawing the backdrop before that would use the old place.
+            const b = node.shape.boundingBox, dx = Number(x) - node.x, dy = Number(y) - node.y;
+            b.left += dx; b.right += dx; b.top += dy; b.bottom += dy;
+            node.x = Number(x);
+            node.y = Number(y);
+            net.body.emitter.emit('_requestRedraw');
+        };
+        visKeepZoom(net);
         // Overlay disegnato in coordinate rete (ctx già trasformato da vis.js):
         // usato dalla vista minimalista per i fasci Port-Channel/vPC in stile Visio.
         if (typeof afterDraw === 'function') {
@@ -1821,10 +1903,9 @@
             networkInstance.on('dragging', p => {
                 if (layeredFree || !dragFrom || !p.nodes || !p.nodes.length) return;
                 const id = p.nodes[0];
-                const steps = Math.round((networkInstance.getPositions([id])[id].y - dragFrom.y) / LAYERED_SEPARATION);
-                const lv = Math.max(0, (layeredAssigned[id] || 0) + steps);
+                const lv = layeredLevelAt(networkInstance.getPositions([id])[id].y);
                 if (layeredDrop && layeredDrop.lv === lv) return;
-                layeredDrop = { id, lv, y: dragFrom.y + (lv - (layeredAssigned[id] || 0)) * LAYERED_SEPARATION };
+                layeredDrop = { id, lv, y: layeredLine(lv) * LAYERED_SEPARATION };
                 networkInstance.redraw();
             });
             networkInstance.on('dragEnd', p => {
@@ -1833,7 +1914,7 @@
                 if (layeredFree) {
                     dragFrom = null;
                     if (!p.nodes || !p.nodes.length) return;
-                    const saved = layeredFreePos[layeredGroup] || (layeredFreePos[layeredGroup] = {});
+                    const saved = layeredFreePos[mapPosKey()] || (layeredFreePos[mapPosKey()] = {});
                     Object.assign(saved, networkInstance.getPositions(p.nodes));
                     saveLayeredFreePos();
                     return;
@@ -1841,15 +1922,14 @@
                 if (!dragFrom || !p.nodes || !p.nodes.length) return;
                 const id = p.nodes[0];
                 const to = networkInstance.getPositions([id])[id];
-                const steps = Math.round((to.y - dragFrom.y) / LAYERED_SEPARATION);
-                const fromY = dragFrom.y;
+                const lv = layeredLevelAt(to.y);
                 dragFrom = null;
                 // The drop x sets the card's place in the order; the tidy
                 // layout then gives it its slot (on this row, or the new one).
                 recordLayeredRowOrder();
                 // Same level: back onto its row, in its new place.
-                if (!steps) { networkInstance.moveNode(id, to.x, fromY); tidyLayeredTree(); networkInstance.redraw(); return; }
-                setLayeredLevel(layeredGroup, id, Math.max(0, (layeredAssigned[id] || 0) + steps));
+                if (lv === (layeredAssigned[id] || 0)) { tidyLayeredTree(); networkInstance.redraw(); return; }
+                setLayeredLevel(layeredGroup, id, lv);
                 redrawInteractiveMap();
             });
         }
@@ -1866,10 +1946,10 @@
                 return;
             }
             if (id.startsWith(GROUP_PREFIX)) {
-                schemaRetidy = getMapView() === 'minimal';
                 toggleLayeredGroup(layeredGroup, id);
                 return;
             }
+            if (mapFollowRef(networkInstance.body.data.nodes.get(id)?.nodeDataVal)) return;
             openTopologyNodeDrawer(p.nodes[0]);
         });
         // Doppio click su un membro di un gruppo aperto: lo richiude.
@@ -1877,7 +1957,6 @@
             if (!p.nodes || !p.nodes.length) return;
             const key = layeredGroupOfChild[p.nodes[0]];
             if (!key) return;
-            schemaRetidy = getMapView() === 'minimal';
             toggleLayeredGroup(layeredGroup, key);
         });
         networkInstance.on('deselectNode', () => {
@@ -1913,10 +1992,14 @@
         // The ladder is laid out from the plan on every render, never from saved positions.
         if (isMinimal && (!allKnown || schemaRetidy || schemaLadderActive())) {
             const full = schemaRetidy || !!schemaLadderActive();
+            // A new layout was asked for: the old view says nothing about it.
+            const keep = schemaRetidy === true ? null : keepView;
             schemaRetidy = false;
             networkInstance.once('afterDrawing', () => {
                 const known = nodes.filter(nd => prevPos && prevPos[nd.id]).map(nd => nd.id);
-                if (known.length && !full) placeNewSchemaNodes(known); else packSchemaRows();
+                if (!known.length || full) { packSchemaRows(keep); return; }
+                placeNewSchemaNodes(known);
+                if (keep) networkInstance.moveTo({ ...keep, animation: false });
             });
         } else if (isMinimal) {
             // A saved layout whose boxes overlap (saved by an older build under
@@ -1924,8 +2007,9 @@
             // A few boxes grown into a neighbour (wider port labels, a taller
             // AP column) are only pushed apart: a full tidy drops every manual move.
             networkInstance.once('afterDrawing', () => {
+                if (keepView) networkInstance.moveTo({ ...keepView, animation: false }); else fitMap(1);
                 const over = schemaBoxesOverlap();
-                if (over.length > networkInstance.body.nodeIndices.length / 2) packSchemaRows();
+                if (over.length > networkInstance.body.nodeIndices.length / 2) packSchemaRows(keepView);
                 else if (over.length) { resolveNodeOverlaps(over); saveSchemaPositions(); }
             });
         }
@@ -1945,13 +2029,12 @@
                 // The rows are ours anyway (tidy pass): let the card follow
                 // the mouse, dragEnd snaps it to a level.
                 Object.values(networkInstance.body.nodes).forEach(n => { if (n.options.fixed) n.options.fixed.y = false; });
-                const free = layeredFree && layeredFreePos[layeredGroup];
+                const free = layeredFree && layeredFreePos[mapPosKey()];
                 if (free) Object.keys(free).forEach(id => { if (nodes.some(nd => nd.id === id)) networkInstance.moveNode(id, free[id].x, free[id].y); });
                 // A first draw fits the site (vis.js centred the cards before
                 // the tidy pass moved them); a redraw stays where the user was.
                 if (keepView) { networkInstance.moveTo({ ...keepView, animation: false }); return; }
-                networkInstance.fit();
-                networkInstance.moveTo({ scale: networkInstance.getScale() * 0.85 });
+                fitMap(0.85);
             });
         } else if (view === 'purdue') {
             networkInstance.on('dragEnd', p => { if (p.nodes && p.nodes.length) savePurduePositions(); });
@@ -1964,8 +2047,7 @@
                     if (!allKnown) placeNewPurdueNodes(prevPos);
                 }
                 if (keepView) { networkInstance.moveTo({ ...keepView, animation: false }); return; }
-                networkInstance.fit();
-                networkInstance.moveTo({ scale: networkInstance.getScale() * 0.88 });
+                fitMap(0.88);
             });
         }
         networkInstance.once('stabilizationIterationsDone', freezeLayout);
@@ -1986,8 +2068,25 @@
     // ponytail: one pitch for every card; a narrower leaf cluster only
     // leaves extra room.
     const LAYERED_TENANT_GAP = 160;
+    // First view of a drawing: all of it. A page too wide to be read that way
+    // opens on its top row at a readable size; the zoom bar still fits it all.
+    const MAP_READABLE = 0.7;
+    function fitMap(margin) {
+        networkInstance.fit();
+        const scale = networkInstance.getScale() * margin;
+        if (scale >= MAP_READABLE || !mapPageKey() || mapPageKey().endsWith('*')) { networkInstance.moveTo({ scale }); return; }
+        const boxes = networkInstance.body.nodeIndices.map(id => networkInstance.getBoundingBox(id));
+        const top = Math.min(...boxes.map(b => b.top)), row = boxes.filter(b => b.top < top + 40);
+        const x = row.reduce((t, b) => t + (b.left + b.right) / 2, 0) / row.length;
+        networkInstance.moveTo({ scale: MAP_READABLE, position: { x, y: top + networkInstance.canvas.frame.canvas.clientHeight / 2 / MAP_READABLE - 90 } });
+    }
     function tidyLayeredTree() {
         const pos = networkInstance.getPositions(), ids = Object.keys(pos), adj = {}, kids = {}, isKid = {}, parentOf = {};
+        // One line per level while the tree is built: a tidy after a drag
+        // starts from rows already wrapped, in the order they read.
+        const shown = {};
+        ids.forEach(id => { shown[id] = layeredOrderX(id, pos[id]); });
+        ids.forEach(id => { pos[id] = { x: shown[id], y: (layeredAssigned[id] || 0) * LAYERED_SEPARATION }; });
         const nodesDs = networkInstance.body.data.nodes;
         // Blocks side by side per location (the zone), not per tenant.
         const tenantOf = id => { const nd = nodesDs.get(id); return nd && nd.nodeDataVal ? topoZone(nd.nodeDataVal).key : ''; };
@@ -2041,14 +2140,41 @@
             if (!parentOf[p] && Math.abs(pos[p].y - pos[id].y) < 1) (satOf[p] || (satOf[p] = [])).push(id);
         });
         const inBlock = new Set([].concat(...Object.values(satOf)));
+        // Many leaves under one parent, on one level: rows of LAYERED_WRAP, as
+        // one block that takes the place of its first leaf. A child with
+        // devices below it stays on the first row.
+        const wraps = { extra: {}, at: {} }, slots = {}, colW = {};
+        Object.entries(kids).forEach(([p, ks]) => {
+            const leaves = {}, blockOf = {};
+            ks.filter(k => !(adj[k] || []).some(n => pos[n] && pos[n].y > pos[k].y + 1)).forEach(k => (leaves[pos[k].y] || (leaves[pos[k].y] = [])).push(k));
+            Object.values(leaves).filter(l => l.length > LAYERED_WRAP).forEach(l => {
+                const lv = layeredAssigned[l[0]] || 0, rows = Math.ceil(l.length / LAYERED_WRAP), b = { ids: l, rows, left: 0, width: 0, top: 0 };
+                wraps.extra[lv] = Math.max(wraps.extra[lv] || 0, rows - 1);
+                l.forEach(k => { blockOf[k] = b; });
+            });
+            slots[p] = ks.filter(k => !blockOf[k] || blockOf[k].ids[0] === k).map(k => blockOf[k] || k);
+        });
         const width = {};
+        const col = b => colW[b.ids[0]] || (colW[b.ids[0]] = Math.max(...b.ids.map(span)));
+        const slotW = s => typeof s === 'string' ? span(s) : LAYERED_RAIL + LAYERED_WRAP * col(s);
         const span = id => width[id] || (width[id] = Math.max(LAYERED_PITCH * (1 + (satOf[id] || []).length), tagW[id] || 0,
-            (kids[id] || []).reduce((t, k) => t + span(k), 0)));
+            (slots[id] || []).reduce((t, s) => t + slotW(s), 0)));
         const place = (id, left) => {
-            const ks = kids[id] || [];
+            const ks = slots[id] || [], mids = [];
             let l = left;
-            ks.forEach(k => { place(k, l); l += span(k); });
-            pos[id].x = ks.length ? (pos[ks[0]].x + pos[ks[ks.length - 1]].x) / 2 : left + span(id) / 2;
+            ks.forEach(s => {
+                if (typeof s === 'string') { place(s, l); mids.push(pos[s].x); }
+                else {
+                    s.left = l + LAYERED_RAIL; s.width = LAYERED_WRAP * col(s);
+                    s.ids.forEach((k, i) => {
+                        pos[k].x = s.left + (i % LAYERED_WRAP + 0.5) * col(s);
+                        wraps.at[k] = { x: pos[k].x, y: 0, row: Math.floor(i / LAYERED_WRAP), block: s };
+                    });
+                    mids.push(s.left + s.width / 2);
+                }
+                l += slotW(s);
+            });
+            pos[id].x = ks.length ? (mids[0] + mids[mids.length - 1]) / 2 : left + span(id) / 2;
         };
         let left = 0, prevTenant = null;
         ids.filter(id => !isKid[id] && !beside.includes(id))
@@ -2074,7 +2200,14 @@
             pos[id].x = x !== undefined ? x : (left += LAYERED_PITCH) - LAYERED_PITCH / 2;
             taken.push(id);
         });
-        ids.forEach(id => networkInstance.moveNode(id, pos[id].x, pos[id].y));
+        // The levels below a wrapped one step down to make room for its rows.
+        layeredWraps = wraps;
+        ids.forEach(id => {
+            const w = wraps.at[id];
+            pos[id].y = (layeredLine(layeredAssigned[id] || 0) + (w ? w.row : 0)) * LAYERED_SEPARATION;
+            if (w) { w.y = pos[id].y; w.block.top = pos[id].y - w.row * LAYERED_SEPARATION; }
+            networkInstance.moveNode(id, pos[id].x, pos[id].y);
+        });
     }
 
     function roundRectPath(ctx, x, y, w, h, r) {
@@ -2595,9 +2728,12 @@
             + (mapOtFindings.multi_mac_ports || []).length
             + (mapOtFindings.wan_exposures || []).length;
         const badgeCount = open + otTotal;
-        badge.hidden = !badgeCount || !!segDraft;
-        badge.textContent = String(badgeCount);
-        badge.setAttribute('aria-label', tr('mapSegFindingsBadge', { n: badgeCount }));
+        // On the section and on the button that opens its panel.
+        [badge, segEl('mapEditBadge')].forEach(el => {
+            el.hidden = !badgeCount || !!segDraft;
+            el.textContent = String(badgeCount);
+            el.setAttribute('aria-label', tr('mapSegFindingsBadge', { n: badgeCount }));
+        });
         sec.hidden = !fs.length || !!segDraft;
         if (sec.hidden) { list.innerHTML = ''; return; }
         segEl('mapSegFindingsTitle').textContent = tr('mapSegFindingsTitle', { n: fs.length });
@@ -2815,7 +2951,7 @@
         let total = 0, off = 0;
         nds.forEach(nd => {
             const n = nd.nodeDataVal || {};
-            const ms = n.is_group ? (n.members || []) : [n];
+            const ms = n.is_group ? (n.members || []) : n.is_ref ? [] : [n];   // a connector is not a device here
             total += ms.length;
             off += ms.filter(m => m.status === 'offline').length;
         });
@@ -2899,7 +3035,7 @@
         // The row the dragged card will land in (a new one below the last too).
         if (layeredDrop) {
             const xs = Object.values(tenants), x0 = Math.min(...xs.map(s => s.x0)) - 30, x1 = Math.max(...xs.map(s => s.x1)) + 30;
-            const h = LAYERED_SEPARATION * 0.8, y = layeredDrop.y - h / 2;
+            const h = LAYERED_SEPARATION * (0.8 + (layeredWraps.extra[layeredDrop.lv] || 0)), y = layeredDrop.y - LAYERED_SEPARATION * 0.4;
             const accent = cssVar('--primary', '#0ea5e9');
             roundRectPath(ctx, x0 + 6, y, x1 - x0 - 12, h, 10);
             ctx.globalAlpha = 0.12;
@@ -3063,24 +3199,53 @@
             const o = bb(id);
             return x > o.left - 8 && x < o.right + 8 && o.bottom > y0 && o.top < y1;
         });
-        const corridor = {};
+        // A card on a wrapped row hangs off a line of its own above that row,
+        // reached by a rail down the left of the block. A card moved off its
+        // place (free move, a drag) is cabled like any other.
+        const wrapped = {};
         vert.forEach(e => {
-            const U = upper(e), D = lower(e), y0 = bb(U).bottom + 24, y1 = bb(D).top - 60, skip = [U, D];
-            if (!hits(dropX[e.id], y0, y1, skip)) return;
+            const id = lower(e), w = layeredWraps.at[id];
+            if (w && w.row && Math.abs(pos[id].x - w.x) < 1 && Math.abs(pos[id].y - w.y) < 1 && pos[upper(e)].y < w.block.top - 1) wrapped[e.id] = w;
+        });
+        // x itself when nothing stands in the way between y0 and y1, else the
+        // nearest free gap; undefined when there is none.
+        const freeX = (x, y0, y1, skip) => {
+            if (!hits(x, y0, y1, skip)) return x;
             const cands = [];
             ids.forEach(id => {
                 if (skip.includes(id)) return;
                 const o = bb(id);
                 if (o.bottom > y0 && o.top < y1) cands.push(o.left - 16, o.right + 16);
             });
-            const x = cands.filter(c => !hits(c, y0, y1, skip)).sort((a, b) => Math.abs(a - dropX[e.id]) - Math.abs(b - dropX[e.id]))[0];
-            if (x !== undefined) corridor[e.id] = x;
+            return cands.filter(c => !hits(c, y0, y1, skip)).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0];
+        };
+        const corridor = {};
+        vert.forEach(e => {
+            if (wrapped[e.id]) return;
+            const U = upper(e), D = lower(e), x = freeX(dropX[e.id], bb(U).bottom + 24, bb(D).top - 60, [U, D]);
+            if (x !== undefined && x !== dropX[e.id]) corridor[e.id] = x;
+        });
+        // One rail per parent and block, or two where the parent's Po cables
+        // have a lane of their own: {up, pc, block, x, from, rows: {row: [edge]}}.
+        const kinds = {};
+        vert.forEach(e => { (kinds[upper(e)] || (kinds[upper(e)] = new Set())).add(!!e.lnk.is_portchannel); });
+        const rails = [], railOf = {};
+        vert.filter(e => wrapped[e.id]).sort((a, b) => pos[upper(a)].x - pos[upper(b)].x).forEach(e => {
+            const w = wrapped[e.id], up = upper(e), pc = layeredTagCfg.lane && kinds[up].size > 1 && !!e.lnk.is_portchannel;
+            let r = rails.find(k => k.up === up && k.block === w.block && k.pc === pc);
+            if (!r) {
+                const x = w.block.left - 14 - 10 * rails.filter(k => k.block === w.block).length;
+                r = { up, pc, block: w.block, x, from: freeX(x, bb(up).bottom + 24, w.block.top - 90, [up]) ?? x, rows: {}, y: {} };
+                rails.push(r);
+            }
+            (r.rows[w.row] || (r.rows[w.row] = [])).push(e);
+            railOf[e.id] = r;
         });
         const buses = {};
         vert.forEach(e => {
             const up = upper(e);
             const b = buses[up] || (buses[up] = { up, xs: [pos[up].x], pcXs: [], plainXs: [] });
-            const x = corridor[e.id] ?? dropX[e.id];
+            const x = railOf[e.id] ? railOf[e.id].from : corridor[e.id] ?? dropX[e.id];
             b.xs.push(x);
             (e.lnk.is_portchannel ? b.pcXs : b.plainXs).push(x);
         });
@@ -3094,15 +3259,24 @@
         const PC_LANE = 5;
         // Buses below the same row get their own lane only where they overlap.
         const busY = {}, laneEnds = {};
-        Object.values(buses).sort((a, b) => Math.min(...a.xs) - Math.min(...b.xs)).forEach(b => {
-            const lo = Math.min(...b.xs), hi = Math.max(...b.xs), row = Math.round(pos[b.up].y);
+        const laneFor = (row, lo, hi) => {
             const ends = laneEnds[row] || (laneEnds[row] = []);
             let lane = ends.findIndex(x => x < lo - 12);
             if (lane === -1) lane = ends.length;
             ends[lane] = hi;
-            busY[b.up] = bb(b.up).bottom + 16 + lane * 10;
+            return lane;
+        };
+        Object.values(buses).sort((a, b) => Math.min(...a.xs) - Math.min(...b.xs)).forEach(b => {
+            const lo = Math.min(...b.xs), hi = Math.max(...b.xs);
+            busY[b.up] = bb(b.up).bottom + 16 + laneFor(Math.round(pos[b.up].y), lo, hi) * 10;
             b.lo = lo; b.hi = hi;
         });
+        // The line above each wrapped row runs just under the row before it.
+        rails.forEach(r => Object.keys(r.rows).map(Number).forEach(row => {
+            const above = r.block.ids.filter(id => layeredWraps.at[id].row === row - 1 && pos[id]).map(id => bb(id).bottom);
+            const line = Math.round(r.block.top + (row - 1) * LAYERED_SEPARATION);
+            r.y[row] = Math.max(...above) + 16 + laneFor(line, r.x, Math.max(...r.rows[row].map(e => dropX[e.id]))) * 10;
+        }));
         // Where tags must not land (auto placement): cards, buses, cables.
         const obstacles = ids.map(id => { const o = bb(id); return { x: o.left, y: o.top, w: o.right - o.left, h: o.bottom - o.top }; });
         // Rounded corners where the bus turns: at its two ends, into the
@@ -3141,9 +3315,28 @@
             busRun(b.up, b.plainXs, busY[b.up], muted, -PC_LANE);
             busRun(b.up, b.pcXs, busY[b.up] + PC_LANE, PC_COPPER, PC_LANE);
         });
+        // The way from the parent's bus to the line above a wrapped row.
+        const railRun = (r, row) => {
+            const top = busY[r.up] + (r.pc ? PC_LANE : 0), jog = r.block.top - 60 - Math.min(20, (r.block.left - 14 - r.x) / 2);
+            return (r.from === r.x ? [[r.x, top]] : [[r.from, top], [r.from, jog], [r.x, jog]]).concat([[r.x, r.y[row]]]);
+        };
+        rails.forEach(r => {
+            ctx.strokeStyle = r.pc || buses[r.up].pc ? PC_COPPER : muted;
+            const rows = Object.keys(r.rows).map(Number).sort((a, b) => a - b), last = rows[rows.length - 1];
+            rows.forEach(row => {
+                const y = r.y[row], hi = Math.max(...r.rows[row].map(e => dropX[e.id]));
+                // The last line is the rail itself, turning; the others leave it.
+                const run = (row === last ? railRun(r, row) : [[r.x, y]]).concat([[hi, y], [hi, y + LINK_R]]);
+                run[0] = [run[0][0], run[0][1] + (row === last ? hooked.get(hookKey(...run[0])) || 0 : 0)];
+                ctx.beginPath(); roundedRun(ctx, run); ctx.stroke();
+                hooked.set(hookKey(hi, y), LINK_R);
+                obstacles.push({ x: r.x - 2, y: y - 3, w: hi - r.x + 4, h: 6 });
+            });
+            obstacles.push({ x: r.x - 3, y: r.block.top - 40, w: 6, h: r.y[last] - r.block.top + 40 });
+        });
         ctx.restore();
         // Top of a drop: its own copper lane when the parent's bus is split.
-        const dropTop = e => busY[upper(e)] + (buses[upper(e)].split && e.lnk.is_portchannel ? PC_LANE : 0);
+        const dropTop = e => railOf[e.id] ? railOf[e.id].y[wrapped[e.id].row] : busY[upper(e)] + (buses[upper(e)].split && e.lnk.is_portchannel ? PC_LANE : 0);
 
         // Label text. Small labels drop the prefix every device of the view
         // shares ("abbr"), or the name ("ports"), or become one per link ("one").
@@ -3250,7 +3443,9 @@
             if (lit(e)) {
                 // The whole way: parent's trunk, its stretch of bus, the drop.
                 const tx = pos[U].x + (buses[U].split ? (isPC ? PC_LANE : -PC_LANE) : 0);
-                const run = [[tx, bb(U).bottom], [tx, top], ...(cor === undefined ? [[cx, top], [cx, cy]] : [[cor, top], [cor, jy], [cx, jy], [cx, cy]])];
+                const run = railOf[e.id]
+                    ? [[tx, bb(U).bottom], [tx, railRun(railOf[e.id], wrapped[e.id].row)[0][1]], ...railRun(railOf[e.id], wrapped[e.id].row), [cx, top], [cx, cy]]
+                    : [[tx, bb(U).bottom], [tx, top], ...(cor === undefined ? [[cx, top], [cx, cy]] : [[cor, top], [cor, jy], [cx, jy], [cx, cy]])];
                 routes.push({ e, pts: U === e.from ? run : run.slice().reverse() });
             }
             const half = 4;
@@ -3422,7 +3617,7 @@
         // dal backend insieme al MAC, che per un apparato senza IP è l'unico
         // identificativo stabile.
         const serial = [dev.Serial || topNode.serial, topNode.mac].filter(Boolean).join(' · ') || '—';
-        const software = (globalVersions[nodeId] || {}).version || topNode.version || '—';
+        const software = (globalVersions[scanKey(nodeId, topNode.group)] || {}).version || topNode.version || '—';
         const mgmtVlan = topNode.mgmt_vlan ? `VLAN ${topNode.mgmt_vlan}` : '';
         const vtp = [topNode.vtp_domain, topNode.vtp_mode].filter(Boolean).join(' · ');
         // Un AP non ha né VLAN di management né VTP: al loro posto vale sapere a
@@ -3751,9 +3946,10 @@
         networkInstance.redraw();
     }
     const SCHEMA_WRAP_MIN = 8;   // rows longer than this wrap when "Wrap rows" is on
-    function packSchemaRows() {
+    // view: the zoom and position to keep; without it the new layout is fitted.
+    function packSchemaRows(view = null) {
         if (!networkInstance) return;
-        const wrap = schemaPref('schemaWrap', '0') === '1';
+        const wrap = schemaWraps();
         const ds = networkInstance.body.data.nodes;
         // One block of rows per location, blocks side by side: packed as one
         // set of rows, two sites' boxes interleaved and their zones overlapped.
@@ -3885,7 +4081,8 @@
                                                           : ladderPositions(lad, box, base));
         Object.entries(pos).forEach(([id, p]) => networkInstance.moveNode(id, p.x, p.y));
         saveSchemaPositions();
-        setTimeout(() => networkInstance && networkInstance.fit(), 50);
+        if (view) networkInstance.moveTo({ ...view, animation: false });
+        else setTimeout(() => networkInstance && fitMap(1), 50);
     }
 
     // Draws the ladder's own cables (see drawMinimalOverlay) and returns the
@@ -4739,7 +4936,7 @@
     function applyLayeredAiRows(rows) {
         const ds = networkInstance.body.data.nodes, g = layeredGroup;
         const levels = layeredLevels[g] || (layeredLevels[g] = {});
-        const free = layeredFree ? (layeredFreePos[g] || (layeredFreePos[g] = {})) : null;
+        const free = layeredFree ? (layeredFreePos[mapPosKey()] || (layeredFreePos[mapPosKey()] = {})) : null;
         // Free move: each site's rows are laid out where that site is now
         // (centre of its cards, its top row), so sites never end up mixed.
         const anchor = {};
@@ -4801,7 +4998,7 @@
                 const g = layeredGroup;
                 mapAiUndo = { view, group: g,
                               levels: JSON.stringify(layeredLevels[g] || null),
-                              free: JSON.stringify(layeredFreePos[g] || null) };
+                              free: JSON.stringify(layeredFreePos[mapPosKey()] || null) };
                 applyLayeredAiRows(data.rows);
             } else {
                 mapAiUndo = { view, pos: networkInstance.getPositions(),
@@ -4846,9 +5043,9 @@
         if (!networkInstance || !u) return;
         mapAiUndo = null;
         if (u.view === 'layered') {
-            const restore = (store, json) => { const v = JSON.parse(json); if (v) store[u.group] = v; else delete store[u.group]; };
-            restore(layeredLevels, u.levels);
-            restore(layeredFreePos, u.free);
+            const restore = (store, json, key) => { const v = JSON.parse(json); if (v) store[key] = v; else delete store[key]; };
+            restore(layeredLevels, u.levels, u.group);
+            restore(layeredFreePos, u.free, mapPosKey());
             saveLayeredLevels();
             saveLayeredFreePos();
             redrawInteractiveMap();
@@ -4897,7 +5094,7 @@
             const all = JSON.parse(localStorage.getItem(key) || '{}') || {};
             const m = {};
             Object.entries(networkInstance.getPositions()).forEach(([id, p]) => { m[id] = [Math.round(p.x), Math.round(p.y)]; });
-            all[lastMapGroup || ''] = m;
+            all[mapPosKey()] = m;
             localStorage.setItem(key, JSON.stringify(all));
         } catch (e) { /* storage full or blocked: the layout just is not remembered */ }
     }
@@ -5428,7 +5625,7 @@
 
         const compact = schemaCompactLeaves(nodeData, linkData, GROUPABLE_TYPES);
         const nodes = nodeData.map((n, idx) => {
-            const scan = globalVersions[n.id] || { version: tr('topoNotDetected'), status: n.status };
+            const scan = globalVersions[scanKey(n.id, n.group)] || { version: tr('topoNotDetected'), status: n.status };
             const effectiveStatus = (scan && scan.status && scan.status !== 'unknown') ? scan.status : (n.status || 'offline');
             n.status = effectiveStatus;
             const matchedDev = globalDevices.find(d => d.IP === n.id);
@@ -5458,7 +5655,8 @@
                 if (modelLine) label += `\n${modelLine}`;
                 if (mgmtLine)  label += `\n<i>${mgmtLine}</i>`;
             }
-            if (showVtpDomain && n.vtp_domain) {
+            if (n.is_ref) label = `<b>${n.label}</b>\n<i>→ ${n.ref_name}</i>`;
+            else if (showVtpDomain && n.vtp_domain) {
                 const vtpModeTxt = n.vtp_mode ? String(n.vtp_mode).toLowerCase() : '';
                 label += `\nVTP: ${vtpModeTxt ? `${n.vtp_domain} · ${vtpModeTxt}` : n.vtp_domain}`;
             }
@@ -5475,11 +5673,11 @@
             return {
                 id: n.id,
                 shape: S.node.shape,
-                shapeProperties: { borderRadius: S.node.borderRadius },
+                shapeProperties: { borderRadius: S.node.borderRadius, borderDashes: n.is_ref ? [5, 4] : false },
                 margin: compact.has(n.id) ? { top: 5, right: 10, bottom: 5, left: 10 } : S.node.margin,
                 _compact: compact.has(n.id),
                 label,
-                title: hoverInfo ? (n.is_group ? groupTooltip(n) : createNodeTooltip(n, scan, resolvedVendor)) : undefined,
+                title: n.is_ref ? mapRefTooltip(n) : hoverInfo ? (n.is_group ? groupTooltip(n) : createNodeTooltip(n, scan, resolvedVendor)) : undefined,
                 borderWidth: (stack && stack.health === 'degraded') ? S.node.borderWidth + 1
                            : (showVtpDomain && n.vtp_domain ? 2 : S.node.borderWidth),
                 borderWidthSelected: S.node.borderWidth + 1,
@@ -6226,11 +6424,15 @@
     }
     // Set before a redraw whose new boxes need the full tidy (AP mode, a group
     // opened or closed): placed at the end of their row they land far away.
+    // 'group' keeps the zoom, true fits the new layout.
+    /** @type {boolean|'group'} */
     let schemaRetidy = false;
     // Preferences: storage can throw (private window, blocked site data).
     function schemaPref(key, fallback) {
         try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; }
     }
+    // Long rows wrap by default on the pages of the map; the whole network keeps one row per level.
+    const schemaWraps = () => schemaPref('schemaWrap', mapPageKey() ? '1' : '0') === '1';
     function setSchemaPref(key, value) {
         try { localStorage.setItem(key, value); } catch (e) { /* still applies to this page */ }
     }
@@ -8059,6 +8261,7 @@
     function updateTopologyMapNodeStatus(ip, newStatus) {
         if (!globalVersions[ip]) globalVersions[ip] = {};
         globalVersions[ip].status = newStatus;
+        mapPagesStatusChanged();
 
         if (networkInstance && networkInstance.body && networkInstance.body.data && networkInstance.body.data.nodes) {
             const nodesDataSet = networkInstance.body.data.nodes;
@@ -8089,10 +8292,21 @@
     window.updateTopologyMapNodeStatus = updateTopologyMapNodeStatus;
     window.loadInteractiveMap = loadInteractiveMap;
 
+    // ponytail: 50 Mpx cap keeps Chrome/Edge/Firefox inside their canvas
+    // limits; Safari tops out at 16.7 Mpx, tile the export if it matters.
+    function mapExportScale(w, h) {
+        const MAX_SIDE = 16384, MAX_AREA = 50e6;
+        return Math.min(1, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_AREA / (w * h)));
+    }
+    // What an exported image is drawn on: white under the Schema, whose colours are fixed.
+    const mapBackground = () => getMapView() === 'minimal' && !mapOverviewOn() ? '#ffffff' : cssVar('--surface-2', '#181e23');
+
     // Cattura la mappa corrente su un canvas ad alta risoluzione (fit su tutta
     // la topologia, sfondo opaco) e lo passa a cb; poi ripristina la vista.
     // Usata sia dall'export PNG che da quello PDF.
     function captureMapCanvas(cb) {
+        const overview = mapOverviewOn() && mapOverviewCanvas();
+        if (overview) { cb(overview); return; }
         if (!networkInstance) {
             alert(tr('alertNoTopology'));
             return;
@@ -8107,9 +8321,7 @@
 
         // Size the canvas from the topology itself, at EXPORT_SCALE px per
         // map unit, so a large map gets more pixels instead of smaller nodes.
-        // ponytail: 50 Mpx cap keeps Chrome/Edge/Firefox inside their canvas
-        // limits; Safari tops out at 16.7 Mpx, tile the export if it matters.
-        const EXPORT_SCALE = 2, MAX_SIDE = 16384, MAX_AREA = 50e6;
+        const EXPORT_SCALE = 2;
         const dpr = window.devicePixelRatio || 1;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         networkInstance.body.data.nodes.getIds().forEach(id => {
@@ -8120,8 +8332,7 @@
         });
         let EXPORT_W = Math.max(3200, (x1 - x0) * 1.1 * EXPORT_SCALE || 0);
         let EXPORT_H = Math.max(2000, (y1 - y0) * 1.1 * EXPORT_SCALE || 0);
-        const k = Math.min(1, MAX_SIDE / (EXPORT_W * dpr), MAX_SIDE / (EXPORT_H * dpr),
-                           Math.sqrt(MAX_AREA / (EXPORT_W * EXPORT_H * dpr * dpr)));
+        const k = mapExportScale(EXPORT_W * dpr, EXPORT_H * dpr);
         EXPORT_W = Math.floor(EXPORT_W * k);
         EXPORT_H = Math.floor(EXPORT_H * k);
         container.style.width  = EXPORT_W + "px";
@@ -8148,8 +8359,7 @@
                 out.width  = src.width;
                 out.height = src.height;
                 const ctx = out.getContext("2d");
-                // La nuova mappa minimalista ha sfondo bianco, la classica scuro.
-                ctx.fillStyle = getMapView() === 'minimal' ? "#ffffff" : cssVar('--surface-2', '#181e23');
+                ctx.fillStyle = mapBackground();
                 ctx.fillRect(0, 0, out.width, out.height);
                 ctx.drawImage(src, 0, 0);
                 cb(out);
@@ -8163,15 +8373,15 @@
 
     // Every map export is named after the tenant shown, as the user reads it
     // in the selector, plus the view and the day:
-    // sentinelnet-<tenant>-<schema|hierarchy>-YYYY-MM-DD.<ext>.
+    // sentinelnet-<tenant>-<schema|hierarchy|purdue|overview>-YYYY-MM-DD.<ext>.
     function mapExportName(ext) {
         const sel = /** @type {HTMLSelectElement|null} */ (document.getElementById('interactiveGroupSelect'));
         const opt = sel && sel.selectedOptions[0];
-        const tenant = ((opt && opt.value && opt.text) || lastMapGroup || 'map')
+        const tenant = [(opt && opt.value && opt.text) || lastMapGroup || 'map', mapPageTitle()].join(' ').trim()
             .normalize('NFKD').replace(/[̀-ͯ]/g, '')
             .replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').toLowerCase() || 'map';
         const mView = getMapView();
-        const view = mView === 'purdue' ? 'purdue' : (mView === 'layered' ? 'hierarchy' : 'schema');
+        const view = mapOverviewOn() ? 'overview' : mView === 'purdue' ? 'purdue' : (mView === 'layered' ? 'hierarchy' : 'schema');
         return `sentinelnet-${tenant}-${view}-${new Date().toISOString().slice(0, 10)}.${ext}`;
     }
 
@@ -8412,7 +8622,7 @@
         out.width = map.width;
         out.height = Math.ceil(map.height + bh * s + m);
         const ctx = out.getContext('2d');
-        ctx.fillStyle = getMapView() === 'minimal' ? '#ffffff' : cssVar('--surface-2', '#181e23');
+        ctx.fillStyle = mapBackground();
         ctx.fillRect(0, 0, out.width, out.height);
         ctx.drawImage(map, 0, 0);
         ctx.translate(out.width - m - bw * s, map.height);
@@ -8609,6 +8819,16 @@
     }
 
     async function exportVisioMap() {
+        const overview = mapOverviewOn() && mapOverviewObjects();
+        if (overview) {
+            const page = mapOverviewVisio(overview), bs = overview.blocks;
+            if (TB_SIZE[tbCfg.style]) {
+                const tb = titleBlockPrims(Math.max(...bs.map(b => b.x + b.w)) - TB_SIZE[tbCfg.style][0], Math.max(...bs.map(b => b.y + b.h)) + 60, false);
+                Object.keys(tb).forEach(k => page.primitives[k].push(...tb[k]));
+            }
+            await saveVisioPages([page]);
+            return;
+        }
         if (!networkInstance) {
             alert(tr('alertNoTopology'));
             return;
@@ -8666,7 +8886,7 @@
                 const ex = e.exportVal || {};
                 const pe = ex.pcEnds;
                 return {
-                    source: e.from, target: e.to,
+                    source: e.from, target: e.to, bends: layeredBends(e.from, e.to, pos),
                     // Same orientation as on screen: the left device's Po first.
                     label: ex.isPortChannel && pe
                         ? sideLabel({ prefix: '', a: pe.local, b: pe.remote, same: pe.same }, aIsLeft(pos, e.from, e.to))
@@ -8700,6 +8920,10 @@
             pg.primitives = pg.primitives || { lines: [], polys: [], rects: [], texts: [] };
             drawExportLegend(makeRecordingCtx(pg.primitives), legend, left, top);
         });
+        await saveVisioPages(pages);
+    }
+
+    async function saveVisioPages(pages) {
         const res = await apiFetch('/api/map/export/vsdx', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -8793,10 +9017,17 @@
     // middle and each end's ports beside the card. Built in the browser:
     // draw.io reads plain uncompressed XML.
     function exportDrawioMap() {
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const overview = mapOverviewOn() && mapOverviewObjects();
+        if (overview) {
+            const bs = overview.blocks, cells = mapOverviewDrawio(overview, esc);
+            if (TB_SIZE[tbCfg.style]) cells.push(...drawioTitleBlock(Math.max(...bs.map(b => b.x + b.w)), Math.max(...bs.map(b => b.y + b.h)), esc));
+            saveDrawio(cells, esc);
+            return;
+        }
         if (!networkInstance) { alert(tr('alertNoTopology')); return; }
         const pos = networkInstance.getPositions();
         const ds = networkInstance.body.data.nodes;
-        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const ACCENT = { switch: '#0EA5E9', router: '#22C55E', firewall: '#EF4444', wlc: '#8B5CF6', ap: '#3B82F6',
                          server: '#EAB308', phone: '#14B8A6', camera: '#F97316', pc: '#64748B' };
         const HI = '#F97316';
@@ -8905,7 +9136,8 @@
             const tip = `${labelOf(c.from)} ${lp.join(', ')} ⇄ ${labelOf(c.to)} ${rp.join(', ')}`.replace(/\s+/g, ' ').trim();
             const tags = ['sn-cable', eid, `${eid}-${kind}`, A, `${A}-${kind}`, B, `${B}-${kind}`, `sn-k-${kind}`].join(' ');
             const acts = [...toggle(eid, [kind]), { highlight: { cells: [A, B], color: HI, duration: 1500 } }];
-            cells.push(`<UserObject id="${eid}" label="${esc(mid)}" tooltip="${esc(tip)}" tags="${tags}" link="${action(acts)}"><mxCell style="${style}" edge="1" parent="1" source="${A}" target="${B}"><mxGeometry relative="1" as="geometry"/></mxCell></UserObject>`);
+            const bends = layeredBends(c.from, c.to, pos).map(p => `<mxPoint x="${p[0]}" y="${p[1]}"/>`).join('');
+            cells.push(`<UserObject id="${eid}" label="${esc(mid)}" tooltip="${esc(tip)}" tags="${tags}" link="${action(acts)}"><mxCell style="${style}" edge="1" parent="1" source="${A}" target="${B}"><mxGeometry relative="1" as="geometry">${bends && `<Array as="points">${bends}</Array>`}</mxGeometry></mxCell></UserObject>`);
             if (kind !== 'pc' && kind !== 'link') return;
             // Port names beside the card, just outside the point the cable
             // leaves from: the near end's above (or left of) the cable, the far
@@ -8931,6 +9163,10 @@
             const bs = Object.values(box);
             cells.push(...drawioTitleBlock(Math.max(...bs.map(b => b.right)), Math.max(...bs.map(b => b.bottom)), esc));
         }
+        saveDrawio(cells, esc);
+    }
+
+    function saveDrawio(cells, esc) {
         const xml = `<mxfile host="SentinelNet"><diagram id="sentinelnet" name="${esc(lastMapGroup || 'SentinelNet')}"><mxGraphModel grid="1" gridSize="10" guides="1" page="0" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`;
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
@@ -8971,14 +9207,14 @@
     document.getElementById('topologyGroupSelect')?.addEventListener('change', loadTopology);
     document.getElementById('btnResetPortchannels')?.addEventListener('click', resetTopology);
     document.getElementById('interactiveGroupSelect')?.addEventListener('change', loadInteractiveMap);
-    document.getElementById('toggleDiscovered')?.addEventListener('change', loadInteractiveMap);
-    document.getElementById('toggleVtpDomain')?.addEventListener('change', loadInteractiveMap);
+    document.getElementById('toggleDiscovered')?.addEventListener('change', redrawInteractiveMap);
+    document.getElementById('toggleVtpDomain')?.addEventListener('change', redrawInteractiveMap);
     document.getElementById('mapViewMinimalBtn')?.addEventListener('click', () => setMapView('minimal'));
     document.getElementById('mapViewLayeredBtn')?.addEventListener('click', () => setMapView('layered'));
     document.getElementById('mapViewPurdueBtn')?.addEventListener('click', () => setMapView('purdue'));
     document.getElementById('mapAiRunBtn')?.addEventListener('click', runMapAiLayout);
     document.getElementById('mapLayoutSaveBtn')?.addEventListener('click', saveMapLayout);
-    document.getElementById('mapViewMenu')?.addEventListener('toggle', e => {
+    document.getElementById('mapAiMenu')?.addEventListener('toggle', e => {
         if (/** @type {HTMLDetailsElement} */ (e.target).open) renderMapAiZones();
     });
     document.getElementById('mapAiZones')?.addEventListener('change', e => {
@@ -9092,7 +9328,7 @@
         redrawInteractiveMap();
     });
     document.getElementById('layeredTidyBtn')?.addEventListener('click', () => {
-        delete layeredFreePos[layeredGroup];
+        delete layeredFreePos[mapPosKey()];
         saveLayeredFreePos();
         delete layeredRowOrder[layeredGroup];
         saveLayeredRowOrder();

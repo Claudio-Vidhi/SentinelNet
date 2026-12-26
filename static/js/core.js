@@ -232,6 +232,21 @@ if (document.readyState === 'loading') {
     initUiVariant();
 }
 
+// vis.js scales a drawing with its container: opening a side panel or resizing
+// the window changed the zoom, and not back to the same value. Same size
+// before and after = scale and centre stay as they are.
+function visKeepZoom(net) {
+    const setCamera = net.canvas._setCameraState;
+    net.canvas._setCameraState = function () {
+        const cam = this.cameraState;
+        if (cam.previousWidth > 0 && cam.previousHeight > 0) {
+            cam.previousWidth = this.frame.canvas.width / this.pixelRatio;
+            cam.previousHeight = this.frame.canvas.height / this.pixelRatio;
+        }
+        setCamera.call(this);
+    };
+}
+
 // Canvas e librerie esterne (vis.js, xterm.js) vogliono un colore vero: una
 // stringa 'var(--x)' non la sanno risolvere. Qui il token viene letto dallo
 // stile calcolato, così anche la mappa e il terminale seguono la resa attiva.
@@ -326,6 +341,25 @@ function pickLocation(org) {
 window.pickLocation = pickLocation;
 let globalVendors = {};
 let globalVersions = {}; // Cache globale per lo stato delle scansioni (ottimizzazione UI)
+
+// globalVersions is keyed by IP, or by "tenant|IP" for an IP that more than one
+// visible device has (inventory_manager.scan_keys).
+function scanKey(ip, tenant) {
+    const key = `${tenant}|${ip}`;
+    return key in globalVersions ? key : ip;
+}
+const scanOf = d => globalVersions[scanKey(d.IP, d.Group)];
+
+// The ping monitor answers per IP: apply it to every device it can speak for,
+// not to one behind a bastion that shares the address with a reachable one.
+function pingMonitorScans(ip) {
+    const keys = (globalDevices || []).filter(d => d.IP === ip && d.icmp_reachable !== false)
+        .map(d => scanKey(ip, d.Group));
+    return (keys.length ? keys : [ip]).map(k => (globalVersions[k] ||= {}));
+}
+
+// Says which device an IP-keyed route means when two tenants share the IP.
+const tenantQuery = tenant => tenant ? `?tenant=${encodeURIComponent(tenant)}` : '';
 let currentRole = 'viewer';   // ruolo dell'utente loggato (admin/operator/viewer)
 let currentUsername = '';
 let currentUserGroups = [];   // tenant dell'utente loggato (vuoto = tutti); da /api/auth/me
@@ -1882,9 +1916,9 @@ async function appInit() {
 // I vendor restano in bundle con il modulo che li consuma (vis-network
 // prima di topology.js: async=false conserva l'ordine di esecuzione).
 const LAZY_TAB_SCRIPTS = {
-    'tab-map': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js'],
-    'tab-map-interactive': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js'],
-    'tab-categories': ['/static/js/topology.js'],
+    'tab-map': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js', '/static/js/map-pages.js'],
+    'tab-map-interactive': ['/static/vendor/vis/vis-network.min.js', '/static/js/topology.js', '/static/js/map-pages.js'],
+    'tab-categories': ['/static/js/topology.js', '/static/js/map-pages.js'],
     'tab-flows': ['/static/js/flow-analytics.js', '/static/js/observability.js'],
     // vis-network: the Routing sub-tab draws its route map with it.
     'tab-config': ['/static/vendor/vis/vis-network.min.js', '/static/js/config-analyzer.js', '/static/js/device-summary-pdf.js'],
@@ -1905,7 +1939,7 @@ const LAZY_TAB_SCRIPTS = {
     // has to load together with the tab that contains it. The FortiGate module
     // renders the advisor section of a FortiOS backup scan, and observability.js
     // owns the Firewall Hygiene sub-tab moved here.
-    'tab-netsec-audit': ['/static/vendor/html2pdf/html2pdf.bundle.min.js', '/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js', '/static/js/observability.js'],
+    'tab-netsec-audit': ['/static/js/netsec-audit.js', '/static/js/audit_checklist.js', '/static/js/fortigate-management.js', '/static/js/observability.js'],
     'tab-policy-test': ['/static/js/policy-test.js'],
     'tab-ip-investigation': ['/static/js/ip-investigation.js'],
     'tab-fw-live': ['/static/js/fortigate-management.js'],
@@ -2021,7 +2055,7 @@ window.addEventListener('popstate', () => {
 async function switchTab(tabId, clickedBtn, opts = {}) {
     // Swap the visible panel FIRST, then await the module. Awaiting up here
     // meant a cold tab looked frozen for the whole download of its script
-    // (vis-network, the html2pdf bundle): no active class, no panel change.
+    // (vis-network): no active class, no panel change.
     // Only the data-loading dispatch below actually needs the module.
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
@@ -2077,6 +2111,7 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     else if (tabId === 'tab-wlc' && typeof loadWlcTab === 'function') loadWlcTab();
     else if (tabId === 'tab-settings') {
         loadAppSettings();
+        renderVendorTable();
         if (document.body.classList.contains('role-admin')) loadAiProfiles();
     }
     // Queste tre tab prima si inizializzavano con una seconda chiamata
@@ -2129,9 +2164,17 @@ function showToast(msg, kind) {
 // --- Shared across tabs (promoted from templates/dashboard.html during
 // static/js/provisioning.js extraction): renderVendorTable/buildVendorOptions
 // are used by the device form (populateProvisioningFormSelects) AND by
-// the Groups tab (loadVendors) AND by changeLanguage() in static/js/i18n.js.
+// the Settings tab (loadVendors) AND by changeLanguage() in static/js/i18n.js.
 // refreshIdentityOptions fills the device form's credentials (devices.js);
 // renderIdentitiesPanel draws the Credentials page (provisioning.js). ---
+
+// Says why a write was refused. A null response needs nothing: apiFetch has
+// already reported it (server unreachable, session expired).
+async function toastApiError(res) {
+    if (!res) return;
+    const d = (await res.json().catch(() => ({}))).detail;
+    showToast(tr('uiError') + (typeof d === 'string' ? d : `HTTP ${res.status}`), 'error');
+}
 
 function buildVendorOptions(selected) {
     const builtins = ["cisco", "hpe"];
@@ -2162,9 +2205,10 @@ function renderVendorTable() {
     if (!body) return;
     body.innerHTML = '';
     Object.entries(globalVendors).forEach(([name, meta]) => {
-        const isSystem = name === 'cisco' || name === 'hpe';
+        const isSystem = meta.builtin && !meta.overridden;
         const systemText = tr('coreSystem');
-        const deleteText = tr('uiDelete');
+        const deleteText = tr(meta.overridden ? 'vendorRestore' : 'uiDelete');
+        const icon = meta.overridden ? 'fa-rotate-left' : 'fa-trash-can';
         body.innerHTML += `<tr>
             <td><strong>${escapeHtml(name)}</strong></td>
             <td><span style="font-family:var(--font-code); font-size:12px; color:var(--text-muted);">${escapeHtml(meta.driver) || '—'}</span></td>
@@ -2172,10 +2216,15 @@ function renderVendorTable() {
                 ? '<span style="color:var(--text-muted); font-size:12px;">—</span>'
                 : (isSystem
                     ? `<span style="color:var(--text-muted); font-size:12px;">${systemText}</span>`
-                    : `<button data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid fa-trash-can"></i> ${deleteText}</button>`)
+                    : `<button data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid ${icon}"></i> ${deleteText}</button>`)
             }</td>
         </tr>`;
     });
+    // Every driver ships with a builtin vendor: name them by that vendor.
+    const driverSel = document.getElementById('newVendorDriver');
+    if (driverSel) driverSel.innerHTML = Object.entries(globalVendors)
+        .filter(([, meta]) => meta.builtin && !meta.overridden)
+        .map(([name, meta]) => `<option value="${escapeHtml(meta.driver)}">${escapeHtml(name.toUpperCase())}</option>`).join('');
 }
 
 document.getElementById('vendorTableBody')?.addEventListener('click', (e) => {

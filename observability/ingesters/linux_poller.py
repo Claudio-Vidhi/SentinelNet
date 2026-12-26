@@ -209,7 +209,7 @@ def _poll_device(device: dict) -> list:
     username, password, _ = core_engine.get_device_credentials(device)
     try:
         with ConnectHandler(device_type=core_engine._cli_device_type("linux", cli_kind),
-                            host=ip, port=port, username=username,
+                            tenant=device.get("Group"), host=ip, port=port, username=username,
                             password=password, timeout=15, auth_timeout=10,
                             banner_timeout=10) as conn:
             sanitize_session(conn)

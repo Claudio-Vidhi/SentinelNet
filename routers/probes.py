@@ -18,7 +18,7 @@ from services import inventory_manager, probe_manager
 router = APIRouter(tags=["Probes"])
 
 
-def _device_in_scope(current_user, device_ip: str) -> bool:
+def _device_in_scope(current_user, device_ip: str, probe_id: str) -> bool:
     """Il device ricade in una sede consentita all'utente (CONTRIBUTING §4).
 
     Predicato e non ``assert_device_allowed``: quello solleva 403 se il device
@@ -29,9 +29,10 @@ def _device_in_scope(current_user, device_ip: str) -> bool:
     scope = user_group_scope(current_user)
     if scope is None:
         return True
-    device = next((d for d in inventory_manager.get_all_devices()
-                   if d["IP"] == device_ip), None)
-    return device is not None and device.get("Group", "") in scope
+    rows = [d for d in inventory_manager.get_all_devices() if d["IP"] == device_ip]
+    if len(rows) > 1:  # shared by two tenants: the one behind this probe
+        rows = [d for d in rows if (d.get("Probe") or "central") == probe_id]
+    return any(d.get("Group", "") in scope for d in rows)
 
 class ProbeCreateSchema(BaseModel):
     name: str
@@ -268,7 +269,7 @@ def probe_command_ep(probe_id: str, payload: ProbeCommandSchema,
         raise HTTPException(status_code=400, detail="Il relay comandi è disponibile solo per sedi in modalità agent.")
     if not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", payload.ip):
         raise HTTPException(status_code=400, detail="IP non valido.")
-    if not _device_in_scope(current_user, payload.ip):
+    if not _device_in_scope(current_user, payload.ip, probe_id):
         log_audit(f"Relay comando negato (fuori scope) su '{payload.ip}' sonda "
                   f"'{probe_id}' a '{current_user.get('sub')}'.")
         raise HTTPException(
@@ -299,20 +300,17 @@ def get_command_job_ep(job_id: str, current_user = Depends(require_operator)):
         raise HTTPException(status_code=404, detail="Job non trovato.")
     # Job fuori scope: 404 identico al job inesistente, per non confermare
     # l'esistenza di attività in sedi altrui.
-    if not _device_in_scope(current_user, job.get("device_ip", "")):
+    if not _device_in_scope(current_user, job.get("device_ip", ""), job.get("probe_id", "")):
         raise HTTPException(status_code=404, detail="Job non trovato.")
     return job
 
 @router.get("/api/probes/{probe_id}/command-jobs", dependencies=[Depends(require_tab("tab-probes"))])
 def list_probe_command_jobs_ep(probe_id: str, current_user = Depends(require_operator)):
     jobs = probe_manager.list_jobs(probe_id)
-    scope = user_group_scope(current_user)
-    if scope is not None:
+    if user_group_scope(current_user) is not None:
         # Filtro, non 403: la lista è la vista dell'utente sulla sede, e deve
         # contenere ciò che gli è consentito vedere e nient'altro.
-        allowed = {d["IP"] for d in inventory_manager.get_all_devices()
-                   if d.get("Group", "") in scope}
-        jobs = [j for j in jobs if j.get("device_ip") in allowed]
+        jobs = [j for j in jobs if _device_in_scope(current_user, j.get("device_ip", ""), probe_id)]
     return {"jobs": jobs}
 
 

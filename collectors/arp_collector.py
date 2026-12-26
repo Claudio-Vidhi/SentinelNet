@@ -22,7 +22,7 @@ import logging
 log = logging.getLogger("arp_collector")
 
 # ARP command per driver lives in the drivers layer (plan item 15).
-from drivers.registry import arp_command_for
+from drivers.registry import arp_command_for, driver_name_for
 from core.net_ssh import is_auth_failure
 
 _MAC_ANY = re.compile(
@@ -51,6 +51,11 @@ def parse_arp_output(text: str) -> list:
         # Interface: last non-numeric token of the line (heuristic valid
         # for Cisco/FortiOS/HP; if wrong the mac<->ip binding still holds).
         tokens = line.split()
+        # NX-OS ends the row with adjacency flags, IOS with 'pv <vlan>'.
+        while tokens and (tokens[-1] in ("*", "+", "#", "CP", "PS", "RO", "D")):
+            tokens.pop()
+        if len(tokens) > 2 and tokens[-2] == "pv":
+            tokens = tokens[:-2]
         iface = tokens[-1] if tokens and not tokens[-1].isdigit() else ""
         # CBS ends the row with the status column ('dynamic'), AireOS
         # 'show arp switch' with the type column ('Host'): not the interface.
@@ -95,12 +100,7 @@ def collect_from_device(device: dict) -> dict:
         return {"status": "success", "source_type": "firewall", "entries": entries}
 
     try:
-        driver_name = None
-        try:
-            from services.inventory_manager import get_all_vendors
-            driver_name = (get_all_vendors().get(vendor) or {}).get("driver")
-        except Exception:
-            pass
+        driver_name = driver_name_for(vendor)
         _, netmiko_type = resolve_driver(vendor)
     except ValueError as e:
         return {"status": "error", "source_type": "switch", "message": str(e)}
@@ -120,7 +120,7 @@ def collect_from_device(device: dict) -> dict:
               "username": username, "password": password, "secret": secret,
               "timeout": 20, "auth_timeout": 15, "banner_timeout": 15}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=device.get("Group"), **params) as conn:
             try:
                 conn.enable()
             except Exception:

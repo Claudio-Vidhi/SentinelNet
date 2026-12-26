@@ -118,6 +118,7 @@ async function profileLogoutAll() {
     const res = await apiFetch('/api/auth/logout-all', { method: 'POST' });
     closeModal('profileModal');
     if (res && res.ok) logout();
+    else await toastApiError(res);
 }
 
 document.getElementById('btnOpenProfile')?.addEventListener('click', (e) => {

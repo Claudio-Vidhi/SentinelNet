@@ -120,6 +120,23 @@ class TestLayeredMapView(unittest.TestCase):
         # Il ridimensionamento manuale resta.
         self.assertIn("resize: vertical", block)
 
+    def test_map_takes_the_wide_column_with_the_navigator_hidden(self):
+        # Placed automatically, the map fell into the navigator's `auto` column
+        # and shrank to its content: 285px of 1589 before a tenant was chosen.
+        css = open(os.path.join(_REPO_ROOT, "static", "css", "dashboard.css"),
+                   encoding="utf-8").read()
+        self.assertTrue("\n.map-main { grid-column: 2;" in css)
+        # One column on a narrow window: a second one would come back otherwise.
+        self.assertTrue("\n  .map-main { grid-column: auto; }" in css)
+
+    def test_another_tenant_never_leaves_the_old_drawing_or_message(self):
+        load = self.src[self.src.index("async function loadInteractiveMap("):]
+        load = load[:load.index("data = await res.json()")]
+        waiting = "if (lastMapGroup !== selectedGroup) showMapPlaceholder(tr('epiLoading'));"
+        self.assertTrue(waiting in load, "no loading message")
+        self.assertLess(load.index(waiting), load.index("apiFetch("))
+        self.assertTrue("showMapPlaceholder(tr('mpMapError'))" in load, "a failed load says nothing")
+
     def test_kpi_values_do_not_break_mid_word(self):
         # break-all spezzava "AIR-AP2802I-E-K9" e "1 min ago" a meta' parola.
         css = open(os.path.join(_REPO_ROOT, "static", "css", "dashboard.css"),
@@ -154,6 +171,68 @@ class TestLayeredMapView(unittest.TestCase):
         proc = subprocess.run([shutil.which("node"), harness],
                               capture_output=True, text=True, cwd=_REPO_ROOT)
         self.assertEqual(0, proc.returncode, proc.stderr or proc.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node non disponibile")
+    def test_moving_many_nodes_does_not_redraw_once_per_node(self):
+        # vis.js redraws synchronously per moveNode(): a thousand devices
+        # froze the page. The replacement only asks for the next frame.
+        start = self.src.index("net.moveNode = (id, x, y) => {")
+        fn = self.src[start:self.src.index("};", start) + 2]
+        script = ("const seen = []; const net = { body: { nodes: { a: { x: 1, y: 1,"
+                  " shape: { boundingBox: { left: 0, right: 2, top: 0, bottom: 2 } } } },"
+                  " emitter: { emit: e => seen.push(e) } } };" + fn +
+                  "net.moveNode('a', '3', 4); net.moveNode('gone', 1, 1);"
+                  "console.log(JSON.stringify([net.body.nodes, seen]));")
+        out = subprocess.run([shutil.which("node"), "-e", script],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual('[{"a":{"x":3,"y":4,"shape":{"boundingBox":{"left":2,"right":4,"top":3,"bottom":5}}}},'
+                         '["_requestRedraw"]]', out.strip())
+
+    @unittest.skipUnless(shutil.which("node"), "node non disponibile")
+    def test_container_resize_keeps_the_zoom(self):
+        # vis.js scales the drawing with its container: opening the filter
+        # panel zoomed the map out. Real vendor method, wrapped by ours.
+        with open(os.path.join(_REPO_ROOT, "static", "vendor", "vis", "vis-network.min.js"),
+                  encoding="utf-8") as f:
+            vendor = f.read()
+        start = vendor.index("_setCameraState(){")
+        method = vendor[start:vendor.index("}_prepareValue(", start) + 1]
+        js = {}
+        for name in ("core", "topology", "blueprint", "config-analyzer"):
+            with open(os.path.join(_REPO_ROOT, "static", "js", name + ".js"), encoding="utf-8") as f:
+                js[name] = f.read()
+            if name != "core":   # every vis.js drawing goes through it
+                self.assertEqual(js[name].count("new vis.Network("), js[name].count("visKeepZoom("), name)
+        start = js["core"].index("function visKeepZoom(net) {")
+        wrap = js["core"][start:js["core"].index("\n}", start) + 2]
+        script = ("class C {" + method + "DOMtoCanvas(p) { const v = this.body.view;"
+                  " return { x: (p.x - v.translation.x) / v.scale, y: (p.y - v.translation.y) / v.scale }; } }"
+                  "const c = new C(); c.pixelRatio = 1;"
+                  "c.body = { view: { scale: 1.3, translation: { x: 0, y: 0 } } };"
+                  "c.frame = { canvas: { width: 550, height: 400, clientWidth: 550, clientHeight: 400 } };"
+                  "c.cameraState = { previousWidth: 870, previousHeight: 560, scale: 1.3, position: { x: 120, y: 80 } };"
+                  "const net = { canvas: c };" + wrap + "visKeepZoom(net);"
+                  "net.canvas._setCameraState(); const m = c.DOMtoCanvas({ x: 275, y: 200 });"
+                  "console.log(JSON.stringify([c.body.view.scale, Math.round(m.x), Math.round(m.y)]));")
+        proc = subprocess.run([shutil.which("node"), "-e", script], capture_output=True, text=True)
+        self.assertEqual("[1.3,120,80]", proc.stdout.strip(), proc.stderr)
+
+    def test_schema_redraw_keeps_the_view(self):
+        # Hierarchy and Purdue kept zoom and position on a redraw, Schema
+        # fitted the whole site again at every filter or refresh.
+        body = self.src[self.src.index("if (isMinimal && (!allKnown"):self.src.index("if (isMinimal && schemaPlaceColumns)")]
+        self.assertIn("const keep = schemaRetidy === true ? null : keepView;", body)
+        self.assertIn("packSchemaRows(keep)", body)
+        self.assertIn("if (keepView) networkInstance.moveTo({ ...keepView, animation: false }); else fitMap(1);", body)
+
+    def test_device_table_is_written_once(self):
+        # innerHTML += per row re-parses the whole table at every device.
+        with open(os.path.join(_REPO_ROOT, "static", "js", "devices.js"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        body = src[src.index("function renderDeviceTable("):]
+        body = body[:body.index("getElementById('deviceTableBody')?.addEventListener")]
+        self.assertNotIn("innerHTML +=", body.replace("// Written once at the end: innerHTML +=", ""))
 
     def test_portchannel_report_waits_for_a_tenant(self):
         # Il report Port-Channel apriva il tab elencando TUTTI i tenant:

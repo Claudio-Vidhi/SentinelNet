@@ -10,7 +10,7 @@ import logging
 import os
 import threading
 from datetime import datetime, timezone
-from typing import Annotated, Optional, List, Dict, Any
+from typing import Annotated, Optional, List, Dict, Any, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from routers.deps import require_tab
@@ -45,6 +45,7 @@ class VisioEdgeSchema(BaseModel):
     target: str
     label: str = ""
     color: str = "#6A5FC1"
+    bends: List[Tuple[float, float]] = []
 
 class VisioPageSchema(BaseModel):
     name: str = Field("", max_length=200)
@@ -111,6 +112,10 @@ def enrich_map_nodes(data: dict) -> dict:
 
     versions = inventory_manager.get_detected_versions()
     entries = ap_store.read_all()
+    from services import area_manager
+    areas = {a["id"]: a for a in area_manager.list_areas()}
+    placed = {inventory_manager.device_pair(d): (d.get("Location") or "", area_manager.area_of(d, areas))
+              for d in inventory_manager.get_all_devices()}
     dev_purdue = {
         d.get("IP"): (d.get("Purdue Level") or "")
         for d in inventory_manager.get_all_devices()
@@ -119,14 +124,15 @@ def enrich_map_nodes(data: dict) -> dict:
     for node in data.get("nodes") or []:
         discovered = node.get("status") == "discovered"
         node["display_ip"] = (node.get("reported_ip") or "") if discovered else node["id"]
+        # Location and area: the pages of the map. Empty on a discovered node.
+        node["location"], node["area"] = placed.get((node.get("group"), node["id"]), ("", ""))
         if not node.get("purdue_level"):
             node["purdue_level"] = dev_purdue.get(node["id"]) or dev_purdue.get(node["display_ip"]) or ""
         if node.get("serial"):
             continue
         name = node.get("label") or node["id"]
-        scan = (versions.get(node["id"])
-                or (versions.get(node["display_ip"]) if node["display_ip"] else None)
-                or {})
+        scan = (inventory_manager.detected_for(versions, node["id"], node.get("group"))
+                or inventory_manager.detected_for(versions, node["display_ip"], node.get("group")))
         entry = (ap_store.lookup_in(entries, name, node.get("group"),
                                     ip=node["display_ip"] or None)
                  or ap_store.lookup_in(entries, name, node.get("group")))
@@ -298,7 +304,6 @@ async def _attach_live_state(report: list) -> None:
     """
     if not report:
         return
-    from collectors.mac_collector import expand_iface
     # Joining the newest id per entity beats "id IN (subquery)": the latter made
     # SQLite scan every interface.state row to test membership, while the join
     # resolves the handful of winners by rowid. With idx_events_type_entity this
@@ -315,7 +320,7 @@ async def _attach_live_state(report: list) -> None:
             attrs = json.loads(r["attrs_json"] or "{}")
         except (ValueError, TypeError):
             continue
-        live[(r["device_ip"], expand_iface(r["interface"] or ""))] = {
+        live[(r["device_ip"], core_engine._normalize_iface(r["interface"] or ""))] = {
             "link": attrs.get("link"), "admin_status": attrs.get("admin_status"),
             "ts": r["ts"]}
 
@@ -324,7 +329,7 @@ async def _attach_live_state(report: list) -> None:
         for po in device.get("portchannels") or []:
             states = {}
             for member in po.get("members") or []:
-                state = live.get((device["ip"], expand_iface(member)))
+                state = live.get((device["ip"], core_engine._normalize_iface(member)))
                 if state:
                     states[member] = state
                     seen = True

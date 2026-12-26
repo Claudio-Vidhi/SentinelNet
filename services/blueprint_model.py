@@ -77,6 +77,30 @@ def _clean_fields(fields: dict, probes) -> dict:
     return out
 
 
+def _set_link_fields(links: dict, k: str, fields) -> None:
+    """Note and «IP to check» of a link; what identifies it (ends, kind) is not a field."""
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError("nessun campo da modificare")
+    for f, v in fields.items():
+        if f == "note":
+            links[k]["note"] = str(v or "")[:MAX_NOTE]
+        elif f == "check_ip":
+            links[k].pop("check_ip", None)
+            v = str(v or "").strip()
+            if not v:
+                continue
+            try:
+                v = str(ipaddress.ip_address(v))
+            except ValueError:
+                raise ValueError(f"IP da controllare non valido: {v}")
+            # One answer cannot prove two lines.
+            if any(o["org"] == links[k]["org"] and o.get("check_ip") == v for o in links.values()):
+                raise ValueError(f"IP da controllare già usato da un altro collegamento: {v}")
+            links[k]["check_ip"] = v
+        else:
+            raise ValueError(f"campo sconosciuto: {f}")
+
+
 def apply_ops(org: str, locations: dict, links: dict, ops: list, probes=None):
     """Apply draft operations to copies of the whole locations and links
     tables (whole, because a new location's id must be unique across every
@@ -138,12 +162,16 @@ def apply_ops(org: str, locations: dict, links: dict, ops: list, probes=None):
                 if k in lnks:
                     raise ValueError("collegamento già presente")
                 a, b = sorted((a, b))
-                lnks[k] = {"org": org, "a": a, "b": b, "kind": op["kind"], "note": str(op.get("note") or "")[:MAX_NOTE]}
-            elif kind == "remove_link":
+                lnks[k] = {"org": org, "a": a, "b": b, "kind": op["kind"]}
+                _set_link_fields(lnks, k, {"note": op.get("note"), "check_ip": op.get("check_ip")})
+            elif kind in ("remove_link", "update_link"):
                 k = op.get("id")
-                if k not in lnks or lnks[k]["org"] != org:
+                if k is None or k not in lnks or lnks[k]["org"] != org:
                     raise ValueError(f"collegamento '{k}' inesistente")
-                del lnks[k]
+                if kind == "remove_link":
+                    del lnks[k]
+                else:
+                    _set_link_fields(lnks, k, op.get("fields"))
             else:
                 raise ValueError(f"operazione sconosciuta: {kind}")
         except OpError:
@@ -191,7 +219,7 @@ def restore_ops(current: dict, target: dict) -> list:
         if cur_k.get(k) != tgt_k[k]:
             t = tgt_k[k]
             ops.append({"op": "add_link", "a": created.get(t["a"], t["a"]), "b": created.get(t["b"], t["b"]),
-                        "kind": t["kind"], "note": t.get("note") or ""})
+                        "kind": t["kind"], "note": t.get("note") or "", "check_ip": t.get("check_ip") or ""})
     return ops
 
 

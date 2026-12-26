@@ -63,7 +63,7 @@ def running_config(content):
     return lines
 
 
-_SHOW_VLAN_ROW = re.compile(r'^(\d{1,4})\s+(\S+)\s+(?:active|act/\S+|suspended|sus/\S+)', re.I)
+_SHOW_VLAN_ROW = re.compile(r'^(\d{1,4})\s+(\S.*?)\s+(?:active|act/\S+|suspended|sus/\S+)', re.I)
 
 def parse_show_vlan(content):
     """VLANs learned via VTP from the '--- SHOW VLAN ---' section appended to
@@ -75,7 +75,10 @@ def parse_show_vlan(content):
                   content or '', re.DOTALL | re.IGNORECASE)
     if not m:
         return out
-    for ln in m.group(1).splitlines():
+    # A name wider than its column pushes the status to the next line.
+    body = re.sub(r'(?m)^(\d{1,4}[ \t]+\S+)[ \t]*\r?\n[ \t]+(?=(?:active|act/|suspended|sus/))',
+                  r'\1 ', m.group(1))
+    for ln in body.splitlines():
         row = _SHOW_VLAN_ROW.match(ln.strip())
         if row:
             out[row.group(1)] = row.group(2)

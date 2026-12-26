@@ -1,20 +1,20 @@
-# Python floor: >=3.11 (verified 2026-10-03: full suite green on 3.11.15
+# Python floor: >=3.11.5 (verified 2026-12-24: full suite green on 3.11.15
 # with exactly these versions; same suite green on 3.14 via uv.lock).
 # Pinned to the versions that pass the full test suite — the Docker artifact
 # must install the same runtime as the lockfile, not a fresh re-resolution.
-fastapi==0.142.2
-uvicorn==0.54.0
-pydantic==2.13.5
-cryptography==50.0.2
-bcrypt==5.0.0
+fastapi==0.168.4
+uvicorn==0.58.0
+pydantic==2.14.4
+cryptography==51.0.1
+bcrypt==5.1.0
 netmiko==4.8.0
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.2
 pyjwt==2.15.1
-websockets==17.1
-paramiko==5.0.0
+websockets==17.4
+paramiko==5.1.0
 requests==2.34.2
 keyring==25.7.0
-ncclient==0.7.1
+ncclient==0.7.2
 pyserial==3.5
-pysnmp==7.1.30
+pysnmp==7.1.38
 python-docx==1.2.0

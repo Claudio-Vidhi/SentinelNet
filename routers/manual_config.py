@@ -83,11 +83,6 @@ def manual_config_preview(payload: ManualPreviewSchema, current_user=Depends(req
 def manual_config_import(payload: ManualImportSchema, current_user=Depends(require_operator)):
     _check_text(payload.text)
     assert_group_allowed(current_user, payload.group)
-    # update_version_inventory is keyed by IP only: refuse an address that
-    # belongs to a tenant this user may not touch (same gate as /api/add-device).
-    for d in inventory_manager.get_all_devices():
-        if d.get("IP") == payload.ip:
-            assert_group_allowed(current_user, d.get("Group") or "")
     if payload.group not in inventory_manager.get_all_groups():
         raise HTTPException(status_code=400, detail=f"Tenant '{payload.group}' inesistente.")
     if payload.probe not in {s["id"] for s in probe_manager.list_probes()}:
@@ -123,7 +118,7 @@ def manual_config_import(payload: ManualImportSchema, current_user=Depends(requi
     inventory_manager.update_version_inventory(
         payload.ip, vendor, version or "Non Rilevata", "manual",
         model=payload.model.strip() or parsed["model"] or None,
-        serial=parsed["serial"] or None)
+        serial=parsed["serial"] or None, tenant=payload.group)
     inventory_manager.update_device_hostname(payload.ip, hostname, payload.group)
     if payload.category:
         inventory_manager.set_device_meta(payload.ip, tenant=payload.group,

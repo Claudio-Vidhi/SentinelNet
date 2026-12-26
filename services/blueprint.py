@@ -5,8 +5,10 @@
 organization's locations and links, applied in one transaction, every write
 versioned. Storage in blueprint_store, pure logic in blueprint_model, checks
 in blueprint_checks, observed data in blueprint_observe."""
+from datetime import datetime, timezone
+
 from services import (blueprint_checks, blueprint_model, blueprint_observe, blueprint_store,
-                      inventory_manager, inventory_store, location_manager, probe_manager)
+                      inventory_manager, inventory_store, location_manager, ping_monitor, probe_manager)
 
 
 class Conflict(Exception):
@@ -60,6 +62,38 @@ def checks(org: str) -> dict:
     view = st["preview"] or {"locations": st["locations"], "links": st["links"]}
     observed = blueprint_observe.gather(org, view)
     return {"findings": blueprint_checks.run(view, observed), "observed_at": observed.get("observed_at")}
+
+
+def map_states(org: str, devices: list) -> dict:
+    """State of the organization's locations and links for the map, from the
+    stored snapshot and the last round of the ping monitor. No connection is
+    opened. ``devices``: the whole inventory."""
+    with inventory_manager._db() as conn:
+        view = blueprint_model.org_view(*_tables(conn), org)
+        obs = blueprint_store.get_observation(conn, org)
+    devices = [d for d in devices if d.get("Group") == org]
+    pinged, lines = ping_monitor.reachability()
+    lines = {ip: rec for (o, ip), rec in lines.items() if o == org}
+    # The monitor keys its devices by IP: a gateway behind a bastion must not
+    # take the answer of the device another tenant has at the same address.
+    here = {d["IP"] for d in devices if probe_manager.has_direct_path(d.get("Probe") or "central")}
+    pinged = {ip: rec for ip, rec in pinged.items() if ip in here}
+    tunnels = {ip: e["tunnels"] for ip, e in (obs["data"] if obs else {}).items() if e.get("tunnels")}
+    states = blueprint_checks.link_states(view, tunnels, devices, lines)
+    sites = blueprint_checks.location_states(view["locations"], pinged)
+
+    def at(rec, state):
+        if state == "unknown":
+            return None
+        if rec and rec.get("up") is not None:
+            return datetime.fromtimestamp(rec["last_check"], timezone.utc).isoformat(timespec="seconds")
+        return obs["at"] if obs else None
+
+    return {"locations": {k: {"state": s, "at": at(pinged.get(view["locations"][k]["gateway"]), s)}
+                          for k, s in sites.items()},
+            "links": [{"id": k, "a": v["a"], "b": v["b"], "kind": v["kind"], "state": states[k],
+                       "at": at(lines.get(v.get("check_ip")), states[k])}
+                      for k, v in sorted(view["links"].items())]}
 
 
 def _with_unique_refs(existing: list, new: list) -> list:

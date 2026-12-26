@@ -1289,66 +1289,10 @@ def generate_audit_relazione(engagement_id: int) -> str:
         @media print {{
             body {{ margin: 0; padding: 0; font-size: 11pt; }}
             h1 {{ font-size: 17pt; }}
-            .no-print {{ display: none !important; }}
         }}
     </style>
-    <base href="/">
-    <script src="/static/vendor/html2pdf/html2pdf.bundle.min.js"></script>
-    <script>
-        async function downloadPdf() {{
-            const btn = document.getElementById('btnPdf');
-            if (btn) btn.textContent = 'Generazione PDF...';
-            const noPrints = document.querySelectorAll('.no-print');
-            noPrints.forEach(el => {{ el.style.display = 'none'; }});
-            const opt = {{
-                margin: 10,
-                filename: 'Relazione_Audit_{eng["customer_name"].replace(" ", "_")}.pdf',
-                image: {{ type: 'jpeg', quality: 0.98 }},
-                html2canvas: {{ scale: 2.5, useCORS: true, logging: false, letterRendering: true, windowWidth: 850 }},
-                jsPDF: {{ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }},
-                pagebreak: {{ mode: 'css' }}
-            }};
-            try {{
-                let h2p = (typeof html2pdf !== 'undefined') ? html2pdf : (window.parent && window.parent.html2pdf);
-                if (!h2p && window.parent && typeof window.parent.ensureHtml2Pdf === 'function') {{
-                    try {{
-                        h2p = await window.parent.ensureHtml2Pdf();
-                    }} catch(err) {{}}
-                }}
-                if (h2p) {{
-                    await h2p().set(opt).from(document.body).save();
-                }} else {{
-                    alert('Libreria PDF non disponibile. Riprova tra qualche istante.');
-                }}
-            }} catch (e) {{
-                console.error('PDF error:', e);
-                alert('Errore durante la generazione del PDF: ' + (e.message || e));
-            }} finally {{
-                noPrints.forEach(el => {{ el.style.display = ''; }});
-                if (btn) btn.textContent = 'Scarica PDF';
-            }}
-        }}
-        function downloadHtml() {{
-            const clone = document.body.cloneNode(true);
-            const noPrints = clone.querySelectorAll('.no-print');
-            noPrints.forEach(el => el.remove());
-            const blob = new Blob(['<!DOCTYPE html><html>' + clone.outerHTML + '</html>'], {{ type: 'text/html;charset=utf-8' }});
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'Relazione_Audit_{eng["customer_name"].replace(" ", "_")}.html';
-            a.click();
-        }}
-    </script>
 </head>
 <body>
-    <div class="no-print" style="margin-bottom: 20px; padding: 12px 16px; background: #1e293b; color: white; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; font-family: system-ui, sans-serif;">
-        <span style="font-size: 14px; font-weight: bold;">SentinelNet — Anteprima Relazione Audit</span>
-        <div style="display: flex; gap: 10px;">
-            <button id="btnPdf" onclick="downloadPdf()" style="padding: 8px 16px; background: #10b981; color: white; border: none; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer;">Scarica PDF</button>
-            <button onclick="window.print()" style="padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer;">Stampa</button>
-            <button onclick="downloadHtml()" style="padding: 8px 16px; background: #64748b; color: white; border: none; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer;">Scarica HTML</button>
-        </div>
-    </div>
     <h1>Relazione Audit Manutenzione Firewall</h1>
     <div class="meta-box">
         <p><strong>Cliente:</strong> {eng['customer_name']} | <strong>Stato Audit:</strong> {eng['status'].upper()}</p>

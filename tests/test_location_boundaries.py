@@ -160,6 +160,77 @@ class TestLocationBoundaries(_Isolated):
         self.assertEqual(devs[0]["Location"], loc_lab["id"])
         self.assertEqual(devs[0]["Hostname"], "updated")
 
+    # --- an agent push reaches only the devices of its own probe ---
+
+    def _agent(self, name="Agent-Lab"):
+        probe, token = probe_manager.create_probe(name, "agent")
+        return probe["id"], {"X-Probe-Id": probe["id"], "X-Probe-Token": token}
+
+    def _push(self, headers, *devices):
+        r = TestClient(app_server.app).post("/api/agent/inventory", headers=headers,
+                                            json={"devices": list(devices)})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["updated"]
+
+    def _save(self, org, probe, loc_probe=None, profile="custom"):
+        loc = location_manager.create_location(org, f"L-{org}-{probe}", probe=loc_probe or probe)
+        inventory_manager.add_or_update_device(
+            "192.0.2.50", "cisco", profile, "netops", "s3cret", "en", org, probe=probe,
+            ssh_port=2222, location=loc["id"], hostname=f"sw-{org}")
+
+    @staticmethod
+    def _rows():
+        return {d["Group"]: d for d in inventory_manager.get_all_devices()}
+
+    def test_agent_push_keeps_identity_credentials_and_port(self):
+        pid, h = self._agent()
+        self._save("acme", pid, profile="identity:id-1")
+        before = self._rows()["acme"]
+        for dev in ({"ip": "192.0.2.50", "vendor": "cisco", "group": "acme", "hostname": "new"},
+                    {"ip": "192.0.2.50", "vendor": "cisco"}):
+            self.assertEqual(self._push(h, dev), 1)
+            self.assertEqual(self._rows()["acme"], dict(before, Hostname="new"))
+
+    def test_agent_push_cannot_claim_a_device_of_the_centre_or_of_another_probe(self):
+        # The heartbeat hands an agent the credentials of its probe's devices.
+        pid, h = self._agent()
+        other, _ = self._agent("Other")
+        self._save("acme", "central")
+        self._save("beta", other)
+        # With one location of its own per org, only ownership can refuse.
+        for org in ("acme", "beta"):
+            location_manager.create_location(org, f"Mine-{org}", probe=pid)
+        before = self._rows()
+        self.assertEqual(self._push(h, *(
+            {"ip": "192.0.2.50", "vendor": "hpe", "hostname": "x", "group": g}
+            for g in ("acme", "beta", ""))), 0)
+        self.assertEqual(self._rows(), before)
+
+    def test_agent_push_takes_a_device_of_a_location_assigned_to_its_probe(self):
+        pid, h = self._agent()
+        self._save("acme", "central", loc_probe=pid)
+        self.assertEqual(self._push(h, {"ip": "192.0.2.50", "vendor": "cisco", "group": "acme"}), 1)
+        self.assertEqual(self._rows()["acme"]["Probe"], pid)
+
+    def test_agent_pushes_go_to_their_own_device_when_two_orgs_share_the_ip(self):
+        from collectors import mac_history
+        for mine, theirs in (("acme", "beta"), ("beta", "acme")):   # neither order may win
+            with self.subTest(mine=mine):
+                pid, h = self._agent(f"Agent-{mine}")
+                self._save(mine, pid)
+                self._save(theirs, "central")
+                self.assertEqual(self._push(h, {"ip": "192.0.2.50", "vendor": "cisco", "hostname": "pushed"}), 1)
+                rows = self._rows()
+                self.assertEqual((rows[mine]["Hostname"], rows[theirs]["Hostname"]), ("pushed", f"sw-{theirs}"))
+                with patch.object(mac_history, "record_sightings", return_value={}) as mac, \
+                        patch.object(mac_history, "record_arp_entries", return_value={}) as arp, \
+                        patch.object(mac_history, "prune", return_value=0):
+                    c = TestClient(app_server.app)
+                    c.post("/api/agent/mac", headers=h, json={"collections": [{"switch_ip": "192.0.2.50"}]})
+                    c.post("/api/agent/arp", headers=h, json={"collections": [{"source_ip": "192.0.2.50"}]})
+                self.assertEqual((mac.call_args.kwargs["tenant"], arp.call_args.kwargs["tenant"]), (mine, mine))
+                inventory_manager.write_devices([])
+
     def test_delete_group_refused_while_locations_exist(self):
         adm = self._as("adm")
         # acme has location loc_acme

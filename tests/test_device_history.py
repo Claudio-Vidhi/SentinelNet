@@ -161,8 +161,8 @@ class DeviceHistoryRoutesTest(unittest.TestCase):
         seen = {}
         token = security_manager.create_access_token({"sub": "op1"})
         with patch.object(inventory_manager, "delete_device",
-                          lambda ip: seen.setdefault("actor", security_manager.current_actor())), \
-             patch("routers.inventory.assert_device_allowed", lambda u, ip: {}):
+                          lambda ip, group: seen.setdefault("actor", security_manager.current_actor())), \
+             patch("routers.inventory._resolve_row", lambda *a: {}):
             r = self.client.post("/api/delete-device", json={"ip": "192.0.2.1"},
                                  headers={"Authorization": f"Bearer {token}", CSRF_HEADER: "1"})
         self.assertEqual(r.status_code, 200)

@@ -926,13 +926,22 @@ class CentralDoesNotTouchAgentProbeDevices(unittest.TestCase):
     def test_an_agent_probe_has_no_direct_path(self):
         from unittest import mock
         from services import probe_manager
-        with mock.patch.object(probe_manager, "get_probe", return_value=self.AGENT):
+        with mock.patch.object(probe_manager, "_load", return_value={"milan": self.AGENT}):
             self.assertFalse(probe_manager.has_direct_path("milan"))
 
     def test_a_central_probe_still_has_one(self):
         from unittest import mock
         from services import probe_manager
-        with mock.patch.object(probe_manager, "get_probe", return_value=self.CENTRAL):
+        with mock.patch.object(probe_manager, "_load", return_value={"central": self.CENTRAL}):
+            self.assertTrue(probe_manager.has_direct_path("central"))
+
+    def test_the_direct_path_check_never_reads_the_locations(self):
+        # Asked once per device: a database open each made a 1000-device
+        # inventory take seconds.
+        from unittest import mock
+        from services import location_manager, probe_manager
+        with mock.patch.object(location_manager, "probe_subnets",
+                               side_effect=AssertionError("locations read")):
             self.assertTrue(probe_manager.has_direct_path("central"))
 
     def test_a_probe_the_central_does_not_know_keeps_its_direct_path(self):
@@ -942,7 +951,7 @@ class CentralDoesNotTouchAgentProbeDevices(unittest.TestCase):
         # reach the very devices it exists to manage.
         from unittest import mock
         from services import probe_manager
-        with mock.patch.object(probe_manager, "get_probe", return_value=None):
+        with mock.patch.object(probe_manager, "_load", return_value={}):
             self.assertTrue(probe_manager.has_direct_path("milan"))
             self.assertFalse(probe_manager.is_agent_probe("milan"))
 
@@ -955,7 +964,8 @@ class CentralDoesNotTouchAgentProbeDevices(unittest.TestCase):
         for probe, expected in ((self.AGENT, True), (self.JUMP, False),
                                (self.CENTRAL, False)):
             with self.subTest(mode=probe["mode"]):
-                with mock.patch.object(probe_manager, "get_probe", return_value=probe):
+                with mock.patch.object(probe_manager, "get_probe", return_value=probe), \
+                     mock.patch.object(probe_manager, "_load", return_value={probe["id"]: probe}):
                     self.assertEqual(probe_manager.is_agent_probe(probe["id"]), expected)
                     if not expected:
                         continue

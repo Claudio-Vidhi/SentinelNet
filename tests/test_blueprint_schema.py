@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from services import inventory_store
+from services import blueprint_store, inventory_store
 
 LOC = {"org": "acme", "name": "Milano", "role": "hq", "subnets": ["10.10.0.0/16"], "probe": "central"}
 LINK = {"org": "acme", "a": "milano", "b": "roma", "kind": "vpn", "note": ""}
@@ -51,6 +51,30 @@ class TestGateway(_Base):
 
 
 class TestLinks(_Base):
+    def test_check_ip_round_trips_and_is_absent_when_empty(self):
+        link = dict(LINK, check_ip="192.0.2.7")
+        inventory_store.write_links(self.conn, {"milano--roma--vpn": link})
+        self.assertEqual(inventory_store.read_links(self.conn), {"milano--roma--vpn": link})
+        inventory_store.write_links(self.conn, {"milano--roma--vpn": dict(LINK, check_ip="")})
+        self.assertEqual(inventory_store.read_links(self.conn), {"milano--roma--vpn": LINK})
+
+    def test_database_from_before_gets_the_column_and_no_new_revision(self):
+        path = os.path.join(tempfile.mkdtemp(prefix="bp_old_"), "inventory.db")
+        conn = inventory_store.connect(path)
+        inventory_store.write_orgs(conn, {"acme": {"description": ""}})
+        inventory_store.write_locations(conn, {"milano": dict(LOC), "roma": dict(LOC, name="Roma", role="branch")})
+        inventory_store.write_links(conn, {"milano--roma--vpn": dict(LINK, note="n")})
+        with conn:
+            blueprint_store.record_revisions(conn, "", "test")
+        conn.execute("ALTER TABLE links DROP COLUMN check_ip")
+        conn.close()
+        inventory_store._ready.discard(path)   # as after a restart
+        conn = inventory_store.connect(path)
+        self.addCleanup(conn.close)
+        self.assertEqual(inventory_store.read_links(conn), {"milano--roma--vpn": dict(LINK, note="n")})
+        with conn:
+            self.assertEqual(blueprint_store.record_revisions(conn, "", "test"), [])
+
     def test_round_trip(self):
         inventory_store.write_links(self.conn, {"milano--roma--vpn": dict(LINK)})
         self.assertEqual(inventory_store.read_links(self.conn), {"milano--roma--vpn": LINK})

@@ -55,6 +55,39 @@ A location row, shown as JSON by `GET /api/locations`:
   device's own `Probe` column is what is used. Editing a location offers
   "apply the probe to every device of the location".
 
+## Areas
+
+A location can be divided in areas, nested up to six levels. They are the
+pages of the 2D map; nothing else depends on them. Code:
+`services/area_manager.py`, `routers/areas.py`, `static/js/map-pages.js`.
+
+- Table `areas`: `id`, `location`, `parent` (empty at the top), `name`, `kind`,
+  one of `building`, `floor`, `department`, `office`, `rack`. The kind is a
+  label: any kind can contain any other.
+- A device's `Area` column holds the area id. It is valid only for an area of
+  the device's own location: moving the device to another location clears it.
+  A device with no area is shown as "Unassigned" on its location's page.
+- Deleting an area moves its devices and inner areas up one level.
+- CSV: column `Area`, by path (`Building A / Floor 1`) or by name when it is
+  unique in the location. An unknown area is a warning, not a row error. The
+  device export has `Location` and `Area` columns in the same form, so an
+  exported file imports back onto the same places.
+- "Copy the structure" creates the same areas in other locations of the same
+  organization and sorts their devices by the words in the hostname, learnt
+  from the source. An ambiguous device stays unassigned. Always previewed.
+
+A discovered device (CDP/LLDP only) is shown on the page of the inventoried
+device it is cabled to.
+
+Links between locations come from the Network Blueprint. A location is
+reachable, unreachable or not measured by the ping of its gateway, a line by
+the ping of its "IP to check" or, for a VPN, by the tunnels last read on the
+gateways: see [network-blueprint.md](network-blueprint.md#state-on-the-map).
+
+API (map tab permission): `GET /api/map/structure`; `POST /api/areas`,
+`/api/areas/update`, `/api/areas/delete`, `/api/areas/copy` need an admin in
+scope, `POST /api/areas/assign` an operator.
+
 ### Where subnets live
 
 Subnets are set on locations, not on probes. A probe's subnets are the union

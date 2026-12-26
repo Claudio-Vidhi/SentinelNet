@@ -253,6 +253,35 @@ def _vpn_checks(locs: dict, links: dict, tunnels: dict, devices: list) -> list:
     return out
 
 
+def _pinged(rec) -> str:
+    up = (rec or {}).get("up")
+    return "unknown" if up is None else "up" if up else "down"
+
+
+def link_states(view: dict, tunnels: dict, devices: list, lines=None) -> dict:
+    """link id -> "up", "down" or "unknown". A line is measured by its «IP to
+    check», when the ping monitor has an answer for it (``lines``: ip ->
+    record); a VPN also by the tunnels last read on its gateways."""
+    out = {k: "up" if v["kind"] == "vpn" else "unknown" for k, v in view["links"].items()}
+    for f in _vpn_checks(view["locations"], view["links"], tunnels, devices):
+        if f["code"] == "vpn_link_down":
+            lid = f["subject"]["link"]
+            if out[lid] != "down":
+                out[lid] = "down" if f["severity"] == "error" else "unknown"
+    # The ping is asked for by name and newer than the last tunnel reading.
+    for k, v in view["links"].items():
+        ping = _pinged((lines or {}).get(v.get("check_ip")))
+        if ping != "unknown":
+            out[k] = ping
+    return out
+
+
+def location_states(locations: dict, pinged: dict) -> dict:
+    """location id -> "up", "down" or "unknown", from the ping of its gateway
+    (``pinged``: ip -> record, only of devices reached from here)."""
+    return {lid: _pinged(pinged.get(l.get("gateway") or "")) for lid, l in locations.items()}
+
+
 def run(view: dict, observed: dict) -> list:
     from services import purdue_model
     locs, links = view["locations"], view["links"]

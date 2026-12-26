@@ -216,7 +216,8 @@ _MAC_TOK = (r'(?:[0-9a-fA-F]{4}[.:-][0-9a-fA-F]{4}[.:-][0-9a-fA-F]{4}'
 
 # IOS layout, e.g.:  "  10    aabb.ccdd.eeff    DYNAMIC     Gi1/0/5"
 _CLI_ROW = re.compile(
-    r'^\s*(?P<vlan>\d+|All)\s+(?P<mac>' + _MAC_TOK + r')'
+    # Leading flags: '*' primary (Catalyst 6500, NX-OS), '+' vPC peer, 'G' gateway...
+    r'^\s*(?:[*+~GCOERT()]+\s+)?(?P<vlan>\d+|All|-)\s+(?P<mac>' + _MAC_TOK + r')'
     r'\s+(?P<type>\w+)\s+(?:\S+\s+)*?(?P<port>\S+)\s*$', re.I)
 # CBS/SG layout: port BEFORE type and colon MACs, e.g.
 #   "     1         aa:bb:cc:dd:ee:ff    gi1/0/48   dynamic"
@@ -225,33 +226,68 @@ _CLI_ROW_CBS = re.compile(
     r'^\s*(?P<vlan>\d+)\s+(?P<mac>' + _MAC_TOK + r')\s+(?P<port>\S+)\s+(?P<type>[A-Za-z]+)\s*$')
 
 
+# One entry of the ports column: an interface or a system destination.
+_PORT_TOK = re.compile(r'^(?:[A-Za-z][A-Za-z-]*\d+(?:[/.:]\d+)*|cpu|router|drop|switch)$', re.I)
+
+
+def _join_wrapped_ports(text: str) -> list:
+    """Lines of the table, with a ports column that wrapped onto indented
+    lines brought back onto the row of its MAC."""
+    lines: list = []
+    open_row = False
+    for line in text.splitlines():
+        toks = re.split(r'[,\s]+', line.strip(' \t,'))
+        if open_row and line[:1].isspace() and all(_PORT_TOK.match(t) for t in toks):
+            lines[-1] = lines[-1].rstrip(' \t,') + ' ' + ' '.join(toks)
+            continue
+        open_row = bool(re.search(_MAC_TOK, line))
+        lines.append(line)
+    return lines
+
+
 def parse_cli_mac_table(text: str) -> list:
     out = []
     if not text:
         return out
-    for line in text.splitlines():
-        m = _CLI_ROW.match(line) or _CLI_ROW_CBS.match(line)
+    for line in _join_wrapped_ports(text):
+        # A gateway MAC of the switch itself, not an endpoint: 'sup-eth1(R)'.
+        if "(R)" in line:
+            continue
+        m = _CLI_ROW.match(line)
+        # A CBS row on a LAG ('Po1  dynamic') also fits the IOS layout, swapped.
+        if not m or m.group('port').lower() in ('dynamic', 'static'):
+            m = _CLI_ROW_CBS.match(line)
         if not m:
             continue
         port = m.group('port')
-        # Discards system/non-endpoint rows (CPU, Router, Drop, CBS 'self', etc.).
-        # The CBS 'self' row ("0  self") also fits the IOS regex with columns swapped.
-        if port.lower() in ('cpu', 'router', 'drop', 'switch', '-', 'self') or m.group('type').lower() == 'self':
-            continue
+        # The ports column is the run of port names closing the row.
+        for tok in reversed(line[m.end('type'):m.start('port')].split()):
+            if not all(_PORT_TOK.match(t) for t in tok.strip(',').split(',')):
+                break
+            port = tok.strip(',') + ',' + port
+        if port.lower() == "peer-link":
+            port = "vPC Peer-Link"
         from collectors.industrial_oui import lookup_industrial_oui
         vlan = m.group('vlan')
         mac_val = m.group('mac')
-        row = {
-            "mac": mac_val,
-            "vlan": '' if vlan.lower() == 'all' else vlan,
-            "interface": expand_iface(port),
-            "port_channel": expand_iface(port) if is_port_channel(port) else '',
-            "type": m.group('type').lower(),
-        }
-        vendor = lookup_industrial_oui(mac_val)
-        if vendor:
-            row["oui_vendor"] = vendor
-        out.append(row)
+        # Static and multicast rows may list several ports: 'Gi1/2,Gi1/4,Router'.
+        for p in port.split(','):
+            # Discards system/non-endpoint rows (CPU, Router, Drop, CBS 'self', etc.).
+            # The CBS 'self' row ("0  self") also fits the IOS regex with columns swapped.
+            if (p.lower() in ('', 'cpu', 'router', 'drop', 'switch', '-', 'self')
+                    or p.startswith('(') or m.group('type').lower() == 'self'):
+                continue
+            row = {
+                "mac": mac_val,
+                "vlan": '' if vlan.lower() in ('all', '-') else vlan,
+                "interface": expand_iface(p),
+                "port_channel": expand_iface(p) if is_port_channel(p) else '',
+                "type": m.group('type').lower(),
+            }
+            vendor = lookup_industrial_oui(mac_val)
+            if vendor:
+                row["oui_vendor"] = vendor
+            out.append(row)
     return out
 
 
@@ -437,7 +473,7 @@ def collect_via_restconf(host, username, password, port=443, timeout=15):
 
 
 def collect_via_cli(host, username, password, secret="", device_type="cisco_ios",
-                    timeout=20, command=None, fmt=None):
+                    timeout=20, command=None, fmt=None, tenant=None):
     """CLI via Netmiko. Defaults to 'show mac address-table'; for non-ordinary
     cases an ad-hoc command can be passed (e.g. 'show bridge-domain') with the
     related parsing format (fmt in CLI_FORMATS)."""
@@ -456,7 +492,7 @@ def collect_via_cli(host, username, password, secret="", device_type="cisco_ios"
               'password': password, 'secret': secret or '', 'timeout': timeout,
               'auth_timeout': 10, 'banner_timeout': 10}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=tenant, **params) as conn:
             try:
                 conn.enable()
             except Exception:
@@ -618,7 +654,7 @@ def collect_if_macs_via_restconf(host, username, password, port=443, timeout=15)
 
 
 def collect_if_macs_via_cli(host, username, password, secret="", device_type="cisco_ios",
-                            timeout=20):
+                            timeout=20, tenant=None):
     """Own-interface MACs via Netmiko CLI ('show interfaces')."""
     try:
         from core.net_ssh import ConnectHandler
@@ -628,7 +664,7 @@ def collect_if_macs_via_cli(host, username, password, secret="", device_type="ci
               'password': password, 'secret': secret or '', 'timeout': timeout,
               'auth_timeout': 10, 'banner_timeout': 10}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=tenant, **params) as conn:
             try:
                 conn.enable()
             except Exception:
@@ -662,7 +698,7 @@ def _resolve_transport_plan(transports, netconf_port, restconf_port, device_type
 
 def collect_interface_macs(host, username, password, secret="", device_type="cisco_ios",
                            netconf_port=830, restconf_port=443, transport=None,
-                           transports=None) -> dict:
+                           transports=None, tenant=None) -> dict:
     """High-level collection of the switch's own interface MACs, with fallback
     NETCONF -> RESTCONF -> CLI (same structure as collect_mac_table).
     Returns {rows, method, error}; 'rows' is list[{interface, mac}] (raw MACs)."""
@@ -681,7 +717,7 @@ def collect_interface_macs(host, username, password, secret="", device_type="cis
         if rows is not None:
             method = "restconf"
     if rows is None and cli_enabled and want in (None, "cli"):
-        rows = collect_if_macs_via_cli(host, username, password, secret, device_type)
+        rows = collect_if_macs_via_cli(host, username, password, secret, device_type, tenant=tenant)
         if rows is not None:
             method = "cli"
     if rows is None:
@@ -694,7 +730,7 @@ def collect_interface_macs(host, username, password, secret="", device_type="cis
 def collect_mac_table(host, username, password, secret="", device_type="cisco_ios",
                       uplink_ports=None, netconf_port=830, restconf_port=443,
                       transport=None, cli_command=None, cli_format=None,
-                      transports=None) -> dict:
+                      transports=None, tenant=None) -> dict:
     """High-level collection with fallback NETCONF -> RESTCONF -> CLI.
 
     NETCONF and RESTCONF use the standardized models (OpenConfig FDB) in
@@ -723,7 +759,7 @@ def collect_mac_table(host, username, password, secret="", device_type="cisco_io
     if rows is None and cli_enabled and want in (None, "cli"):
         try:
             rows = collect_via_cli(host, username, password, secret, device_type,
-                                   command=cli_command, fmt=cli_format)
+                                   command=cli_command, fmt=cli_format, tenant=tenant)
         except Exception as e:
             return {"rows": [], "method": None,
                     "error": "MAC-table non ottenibile (CLI): %s" % e}
@@ -759,7 +795,8 @@ def uplink_ports_from_backup(ip: str) -> dict:
         out = {}
         for n in core_engine.parse_cdp_lldp_neighbors(content):
             lp = n.get("local_port")
-            if lp and lp != "Unknown":
+            # A PLC or a PC is where its MAC lives, not a transit port.
+            if lp and lp != "Unknown" and not n.get("named_by_chassis"):
                 name = n.get("neighbor_id") or n.get("neighbor_ip") or "Unknown"
                 out[lp] = name
         return out
@@ -825,6 +862,15 @@ def collect_one(device: dict, transport=None) -> dict:
         # arp_collector.collect_from_device, l'errore si propaga.
         log.warning("MAC collection on %s: %s", ip, e)
         return {"device": device, "error": str(e), "if_macs": []}
+    # NETCONF and RESTCONF do not check who answers: on an IP that other tenants
+    # use too, make sure it is this device before sending its password.
+    try:
+        kind, cli_port = core_engine.get_cli_transport(device)
+        if kind == "ssh":
+            from core import net_ssh
+            net_ssh.host_key_scope(ip, cli_port, device.get("Group"))
+    except Exception as e:
+        return {"device": device, "error": str(e), "if_macs": []}
     # Ad-hoc command configured for this device (non-ordinary cases).
     ov = mac_history.get_override(ip) or {}
     dev_transports = inventory_manager.parse_transports(device)
@@ -832,7 +878,7 @@ def collect_one(device: dict, transport=None) -> dict:
         ip, username, password, secret, device_type=netmiko_type,
         uplink_ports=uplink_ports_from_backup(ip), transport=transport,
         cli_command=ov.get("command"), cli_format=ov.get("fmt"),
-        transports=dev_transports,
+        transports=dev_transports, tenant=device.get("Group"),
     )
     res["device"] = device
     # Also collect the MACs of the switch's own interfaces (infrastructure):
@@ -842,7 +888,7 @@ def collect_one(device: dict, transport=None) -> dict:
         try:
             ifres = collect_interface_macs(
                 ip, username, password, secret, device_type=netmiko_type,
-                transport=transport, transports=dev_transports,
+                transport=transport, transports=dev_transports, tenant=device.get("Group"),
             )
             res["if_macs"] = ifres.get("rows") or []
         except Exception:

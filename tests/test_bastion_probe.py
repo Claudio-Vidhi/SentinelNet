@@ -437,7 +437,7 @@ class ManualPingSkipsJumpProbes(unittest.TestCase):
                 triage_router.PingCheckRequest(group="all"), current_user=self.ADMIN)
         p.assert_called_once_with("192.0.2.6")
         self.assertTrue(result["results"]["192.0.2.6"])
-        uvi.assert_called_once_with("192.0.2.6", "cisco", "Non Rilevata", "online")
+        uvi.assert_called_once_with("192.0.2.6", "cisco", "Non Rilevata", "online", tenant="Generale")
 
     def test_ping_single_reports_unmeasurable_for_a_jump_device(self):
         from routers import triage as triage_router
@@ -467,7 +467,7 @@ class ManualPingSkipsJumpProbes(unittest.TestCase):
             result = triage_router.ping_single("192.0.2.6", current_user=self.ADMIN)
         p.assert_called_once_with("192.0.2.6")
         self.assertFalse(result["reachable"])
-        uvi.assert_called_once_with("192.0.2.6", "cisco", "Non Rilevata", "offline")
+        uvi.assert_called_once_with("192.0.2.6", "cisco", "Non Rilevata", "offline", tenant="Generale")
 
 
 class NetworkMapReportsUnknownForJumpDevices(unittest.TestCase):
@@ -565,8 +565,7 @@ class FrontendJumpStatusIsNotCollapsedToOffline(unittest.TestCase):
         self.assertIn("d.up ? 'online' : 'offline'", block)
         self.assertNotIn("d.up ? 'online' : 'offline' ; }", block)
         # A monitor 'unknown' is only ever written when nothing is known yet.
-        self.assertIn("if (!globalVersions[d.ip].status) "
-                      "globalVersions[d.ip].status = 'unknown';", block)
+        self.assertIn("else if (!scan.status) scan.status = 'unknown';", block)
 
     def test_topology_js_no_longer_collapses_null_to_offline(self):
         self.assertIn(
@@ -1075,7 +1074,7 @@ class WsTerminalThroughBastion(unittest.TestCase):
 
     DEVICE = {"IP": "192.0.2.20", "Group": "Generale", "Probe": "customer-a"}
 
-    def _run(self, send_exc=None, probe=object()):
+    def _run(self, send_exc=None, probe={"jump_host": "198.51.100.10"}):
         import asyncio
         from routers import commands
         from core import core_engine

@@ -432,7 +432,7 @@ def read_twice(device: dict, interval_s: int) -> dict:
               "password": password, "secret": secret or "", "timeout": 20,
               "auth_timeout": 10, "banner_timeout": 10}
     try:
-        with ConnectHandler(**params) as conn:
+        with ConnectHandler(tenant=device.get("Group"), **params) as conn:
             try:
                 conn.enable()
             except Exception:

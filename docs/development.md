@@ -14,7 +14,7 @@ uv pip install -r requirements.txt
 uv run app_server.py
 ```
 
-`pyproject.toml` declares `requires-python = ">=3.11"` — treat it as
+`pyproject.toml` declares `requires-python = ">=3.11.5"` — treat it as
 authoritative. The floor is real: the Docker image builds on
 `python:3.11-slim`, and the header of `requirements.txt` records the suite
 running green on 3.11.15 with exactly those pins.

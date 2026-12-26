@@ -35,7 +35,7 @@ class TestDeviceFormSheet(unittest.TestCase):
 
     def test_edit_and_full_form_open_the_sheet(self):
         dev = JS["devices.js"]
-        edit = dev[dev.index("async function editDevice(ip)"):dev.index("function resetDeviceForm()")]
+        edit = dev[dev.index("async function editDevice(ip, tenant)"):dev.index("function resetDeviceForm()")]
         self.assertNotIn("switchTab(", edit)
         self.assertIn("openModal('deviceFormSheet')", edit)
         self.assertIn("window.openDeviceForm = openDeviceForm", dev)

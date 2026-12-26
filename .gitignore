@@ -102,6 +102,7 @@ CLAUDE.md
 HANDOFF.md
 .claude/
 .agents/
+.codex/
 .qwen/
 .impeccable/
 .superpowers/

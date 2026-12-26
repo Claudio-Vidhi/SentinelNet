@@ -9,7 +9,9 @@ import re
 
 STATUS_TAG = "--- SHOW INTERFACES STATUS ---"
 _STATUSES = {"connected", "notconnect", "disabled", "err-disabled", "inactive",
-             "sfpabsent", "monitoring", "suspended", "xcvrabsen", "noxcvr"}
+             "sfpabsent", "monitoring", "suspended", "xcvrabsen", "noxcvr",
+             # NX-OS cuts the column at nine characters.
+             "notconnec", "linkflape"}
 # Speed column: a-1000, 1000, 10G, a-10G, 25000...
 _SPEED_COL = {"100": "100M", "1000": "1G", "10g": "10G", "10000": "10G", "25g": "25G",
               "25000": "25G", "40g": "40G", "40000": "40G", "100g": "100G", "100000": "100G"}
@@ -58,7 +60,7 @@ def parse_interfaces_status(content):
         toks = s.split()
         i = next((k for k, tok in enumerate(toks[1:], 1) if tok.lower() in _STATUSES), None)
         # Status, Vlan, Duplex, Speed, then Type (may have spaces: "Not Present").
-        if i is None or len(toks) < i + 5:
+        if i is None or len(toks) < i + 4:
             continue
         out[_normalize_iface(toks[0])] = {"speed": toks[i + 3], "type": " ".join(toks[i + 4:])}
     return out

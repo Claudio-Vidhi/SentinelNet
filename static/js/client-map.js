@@ -291,6 +291,7 @@ document.getElementById('locCollectGo')?.addEventListener('click', runCollect);
             body: JSON.stringify({ ip })
         });
         if (res && res.ok) loadMacOverrides();
+        else await toastApiError(res);
     }
 
     // Dispositivi filtrati per il tenant selezionato (globalDevices è già scoped

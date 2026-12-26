@@ -175,9 +175,11 @@ def _apply_change(
                     if change.get("proto"):
                         pn = proto_from_name(change.get("proto"))
                         r.fields.protos = {pn} if pn is not None else None
+                        r.fields.services = None
                     if change.get("dport") is not None and str(change.get("dport")).strip() != "":
                         dp = int(change["dport"])
                         r.fields.dst_ports = PortSet.from_list([(dp, dp)])
+                        r.fields.services = None
                     return orig, None, f"tighten_rule {rule_id}"
             raise ValueError(f"Rule '{rule_id}' not found")
         if hasattr(env, "acls"):
@@ -193,6 +195,7 @@ def _apply_change(
                         if change.get("dport") is not None and str(change.get("dport")).strip() != "":
                             dp = int(change["dport"])
                             r.fields.dst_ports = PortSet.from_list([(dp, dp)])
+                            r.fields.services = None
                         return orig, None, f"tighten_rule {aname} seq {r.id}"
             raise ValueError(f"Rule '{rule_id}' not found in ACLs")
         raise ValueError("Unsupported environment for tighten_rule")

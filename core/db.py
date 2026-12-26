@@ -229,7 +229,8 @@ def _writer_loop():
 def _writer_supervisor():
     """Supervises the writer: restart on crash, with limited attempts."""
     restarts = 0
-    while not _stop_event.is_set():
+    # The loop runs once even if the stop comes first: it drains the queue.
+    while True:
         try:
             _writer_loop()
             return  # clean exit (stop requested)
@@ -247,6 +248,8 @@ def _writer_supervisor():
             logger.warning("Writer observability crashato (%s), riavvio %d/%d.",
                            e, restarts, MAX_WRITER_RESTARTS)
             time.sleep(min(2 ** restarts, 30))
+            if _stop_event.is_set():
+                return
 
 
 def start_writer() -> None:

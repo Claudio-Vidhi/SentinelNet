@@ -15,7 +15,7 @@ import threading
 HOST_FIELDS = ['IP', 'Vendor', 'Profile', 'Username', 'Password', 'Enable Secret', 'Group',
                'Hostname', 'Probe', 'Location', 'SSH Port', 'Transports', 'SNMP Community',
                'SNMP Disabled', 'Purdue Level', 'Process Criticality', 'Maintenance Window',
-               'Service Ports']
+               'Service Ports', 'Area']
 DECOM_FIELDS = ['Decommissioned', 'Decommissioned By']
 _FIELDS = {"hosts": HOST_FIELDS, "decommissioned_hosts": HOST_FIELDS + DECOM_FIELDS}
 
@@ -40,6 +40,12 @@ _SCHEMA = "\n".join([
     "org TEXT NOT NULL REFERENCES organizations(key), name TEXT NOT NULL, "
     "role TEXT NOT NULL, subnets TEXT NOT NULL DEFAULT '[]', "
     "probe TEXT NOT NULL DEFAULT 'central', gateway TEXT);",
+    # Areas of a location (services/area_manager): the pages of the map. A
+    # host names its area in a plain column, like the other optional ones.
+    "CREATE TABLE IF NOT EXISTS areas (id TEXT PRIMARY KEY, "
+    "location TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, "
+    "parent TEXT REFERENCES areas(id) ON DELETE CASCADE, "
+    "name TEXT NOT NULL, kind TEXT NOT NULL);",
     # Links between two locations of one organization (spec 2026-10-11
     # network-blueprint). Stored ordered, so A-B and B-A are one row; a deleted
     # location takes its links with it.
@@ -48,7 +54,8 @@ _SCHEMA = "\n".join([
     "a TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, "
     "b TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE, "
     "kind TEXT NOT NULL CHECK (kind IN ('vpn', 'wan', 'mpls', 'lan')), "
-    "note TEXT NOT NULL DEFAULT '', CHECK (a < b), UNIQUE (a, b, kind));",
+    "note TEXT NOT NULL DEFAULT '', check_ip TEXT NOT NULL DEFAULT '', "
+    "CHECK (a < b), UNIQUE (a, b, kind));",
     "CREATE TABLE IF NOT EXISTS blueprint_drafts (org TEXT PRIMARY KEY "
     "REFERENCES organizations(key) ON DELETE CASCADE, base_rev INTEGER NOT NULL, "
     "source TEXT NOT NULL, ops TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT '', "
@@ -92,6 +99,8 @@ def connect(path: str) -> sqlite3.Connection:
             # CREATE TABLE IF NOT EXISTS does not add it.
             if "gateway" not in {r["name"] for r in conn.execute("PRAGMA table_info(locations)")}:
                 conn.execute("ALTER TABLE locations ADD COLUMN gateway TEXT")
+            if "check_ip" not in {r["name"] for r in conn.execute("PRAGMA table_info(links)")}:
+                conn.execute("ALTER TABLE links ADD COLUMN check_ip TEXT NOT NULL DEFAULT ''")
             # Same for the Blueprint assistant's per-organization instructions
             # (spec 2026-10-11 blueprint-assistant).
             if "assistant_instructions" not in {r["name"] for r in conn.execute("PRAGMA table_info(organizations)")}:
@@ -107,7 +116,7 @@ def connect(path: str) -> sqlite3.Connection:
             for tbl in ("hosts", "decommissioned_hosts"):
                 tbl_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})")}
                 for col in ("Purdue Level", "Process Criticality", "Maintenance Window",
-                            "Service Ports"):
+                            "Service Ports", "Area"):
                     if col not in tbl_cols:
                         conn.execute(f'ALTER TABLE {tbl} ADD COLUMN "{col}" TEXT NOT NULL DEFAULT \'\'')
             _ready.add(path)
@@ -216,7 +225,10 @@ def write_locations(conn, data: dict) -> None:
 
 
 def read_links(conn) -> dict:
-    return {r["id"]: {"org": r["org"], "a": r["a"], "b": r["b"], "kind": r["kind"], "note": r["note"]}
+    # check_ip only when set: a link without it stays equal to its copy in the
+    # revisions written before the column existed.
+    return {r["id"]: dict({"org": r["org"], "a": r["a"], "b": r["b"], "kind": r["kind"], "note": r["note"]},
+                          **({"check_ip": r["check_ip"]} if r["check_ip"] else {}))
             for r in conn.execute("SELECT * FROM links ORDER BY id")}
 
 
@@ -225,10 +237,11 @@ def put_links(conn, links: dict) -> None:
     keep = list(links)
     conn.execute(f"DELETE FROM links WHERE id NOT IN ({', '.join('?' * len(keep))})", keep)
     conn.executemany(
-        "INSERT INTO links (id, org, a, b, kind, note) VALUES (?, ?, ?, ?, ?, ?) "
+        "INSERT INTO links (id, org, a, b, kind, note, check_ip) VALUES (?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT (id) DO UPDATE SET org = excluded.org, a = excluded.a, b = excluded.b, "
-        "kind = excluded.kind, note = excluded.note",
-        [(k, v["org"], v["a"], v["b"], v["kind"], v.get("note") or "") for k, v in links.items()])
+        "kind = excluded.kind, note = excluded.note, check_ip = excluded.check_ip",
+        [(k, v["org"], v["a"], v["b"], v["kind"], v.get("note") or "", v.get("check_ip") or "")
+         for k, v in links.items()])
 
 
 def write_links(conn, links: dict) -> None:

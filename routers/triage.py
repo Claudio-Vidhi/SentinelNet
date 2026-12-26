@@ -15,10 +15,11 @@ from routers.deps import require_tab
 from pydantic import BaseModel, Field
 
 from services import inventory_manager, probe_manager, triage_scheduler
-from core import core_engine
+from core import core_engine, net_ssh
 from core.ssh_pool import run_ssh
 from security.security_manager import log_audit
 from security.user_manager import is_admin
+from routers.inventory import DevicePair
 from routers.deps import get_current_user, require_operator, user_group_scope, assert_device_allowed, assert_group_allowed
 
 router = APIRouter(tags=["Triage"])
@@ -34,12 +35,19 @@ triage_job = {
 
 class TriageRunRequest(BaseModel):
     group: str = "all"
-    # The inventory's bulk selection: None = the whole group.
+    # The inventory's bulk selection: None = the whole group. `devices` names
+    # each one by (tenant, IP); `ips` alone takes every tenant's match.
     ips: Optional[List[str]] = None
+    devices: Optional[List[DevicePair]] = None
 
 class PingCheckRequest(BaseModel):
     group: str = "all"
     ips: Optional[List[str]] = None
+    devices: Optional[List[DevicePair]] = None
+
+class HostKeyConfirmRequest(BaseModel):
+    tenant: str
+    fingerprint: str = Field(..., max_length=100)
 
 class ScheduledTriageRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
@@ -48,6 +56,33 @@ class ScheduledTriageRequest(BaseModel):
     interval_minutes: int = Field(360, ge=5, le=10080)
     enabled: bool = True
     run_immediately: bool = False
+
+
+def _selected(devices: list, payload) -> list:
+    """The bulk selection of a request, out of the devices in scope."""
+    if payload.devices is not None:
+        pairs = {(p.tenant, p.ip) for p in payload.devices}
+        return [d for d in devices if inventory_manager.device_pair(d) in pairs]
+    if payload.ips is not None:
+        return [d for d in devices if d['IP'] in set(payload.ips)]
+    return devices
+
+
+def _ping_device(d: dict) -> Optional[bool]:
+    """Ping of an inventory device. None = answered, but not known to be this
+    device: with an IP that other tenants use too, only the SSH key can tell."""
+    from collectors.network_scanner import _ping as icmp_ping
+    alive = icmp_ping(d['IP'])
+    if alive and net_ssh.other_tenants(d['IP'], d.get('Group')):
+        try:
+            kind, port = core_engine.get_cli_transport(d)
+            if kind != 'ssh':
+                return None
+            net_ssh.host_key_scope(d['IP'], port, d.get('Group'))
+        except Exception as e:
+            logging.info("Ping di %s (%s) non attribuibile: %s", d['IP'], d.get('Group'), e)
+            return None
+    return alive
 
 
 # --- ROTTE ---
@@ -78,7 +113,7 @@ def run_triage_background(devices, on_complete=None):
             if ip in active_ips:
                 active_ips.remove(ip)
             triage_job["current_device"] = ", ".join(sorted(active_ips))
-            triage_job["results"].append({"ip": ip, "result": res})
+            triage_job["results"].append({"ip": ip, "tenant": d.get("Group"), "result": res})
             triage_job["progress"] += 1
 
     # Up to 10 workers queue here, but only core_engine.TRIAGE_MAX_CONCURRENT
@@ -89,7 +124,7 @@ def run_triage_background(devices, on_complete=None):
 
     # An auth failure in a burst is often the AAA throttle, not the credential:
     # retry each one once, alone, after the batch. A real wrong password fails again.
-    by_ip = {d['IP']: d for d in devices}
+    by_pair = {inventory_manager.device_pair(d): d for d in devices}
     with triage_lock:
         retry = [r for r in triage_job["results"]
                  if (r["result"] or {}).get("inventory_status") == "auth_failed"]
@@ -98,7 +133,7 @@ def run_triage_background(devices, on_complete=None):
             triage_job["current_device"] = entry["ip"]
         time.sleep(5)
         try:
-            res = core_engine.run_backup_and_triage(by_ip[entry["ip"]])
+            res = core_engine.run_backup_and_triage(by_pair[(entry["tenant"], entry["ip"])])
         except Exception as e:
             res = {"status": "error", "message": str(e)}
         with triage_lock:
@@ -153,9 +188,7 @@ def run_triage(payload: TriageRunRequest = TriageRunRequest(),
     devices = inventory_manager.get_all_devices()
     if target_groups is not None:
         devices = [d for d in devices if d.get('Group') in target_groups]
-    if payload.ips is not None:
-        wanted = set(payload.ips)
-        devices = [d for d in devices if d['IP'] in wanted]
+    devices = _selected(devices, payload)
     direct_devices = []
     queued = 0
     for d in devices:
@@ -256,21 +289,50 @@ def get_triage_schedule_history(schedule_id: int, current_user = Depends(require
     return triage_scheduler.get_schedule_history(schedule_id)
 
 
+@router.get("/api/active-network", dependencies=[Depends(require_tab("tab-devices"))])
+def active_network(current_user = Depends(require_operator)):
+    """Which organization's network this server reaches now, by SSH host key."""
+    targets = []
+    for d in inventory_manager.get_all_devices():
+        if inventory_manager.is_manual(d) or not d.get('Group') \
+                or not probe_manager.has_direct_path(d.get('Probe')):
+            continue
+        kind, port = core_engine.get_cli_transport(d)
+        if kind == 'ssh':
+            targets.append((d['Group'], d['IP'], port))
+    return net_ssh.answering_tenants(targets, user_group_scope(current_user))
+
+
 @router.post("/api/triage/{ip}", dependencies=[Depends(require_tab("tab-devices", "tab-config"))])
-async def triage_single_device(ip: str, current_user = Depends(require_operator)):
+async def triage_single_device(ip: str, tenant: str = "", accept_serial: str = "", current_user = Depends(require_operator)):
     import re
     if not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", ip):
         raise HTTPException(status_code=400, detail="IP non valido.")
-    devices = inventory_manager.get_all_devices()
-    device = next((d for d in devices if d["IP"] == ip), None)
+    device = assert_device_allowed(current_user, ip, tenant or None)
     if not device:
         raise HTTPException(status_code=404, detail=f"Dispositivo {ip} non trovato in inventario.")
-    assert_group_allowed(current_user, device.get('Group', ''))
     # WP11: la sessione SSH (15-90s) gira sul pool dedicato, non sul threadpool
     # condiviso delle rotte sync.
-    result = await run_ssh(core_engine.run_backup_and_triage, device)
+    if accept_serial:
+        log_audit(f"Nuovo seriale '{accept_serial}' confermato per '{ip}' ({device.get('Group')}) "
+                  f"dall'utente '{current_user.get('sub')}'.")
+        result = await run_ssh(core_engine.run_backup_and_triage, device, accept_serial)
+    else:
+        result = await run_ssh(core_engine.run_backup_and_triage, device)
     log_audit(f"Triage singolo eseguito su '{ip}' dall'utente '{current_user.get('sub')}': {result.get('status')}.")
     return result
+
+@router.post("/api/triage/{ip}/confirm-host-key", dependencies=[Depends(require_tab("tab-devices", "tab-config"))])
+def confirm_host_key(ip: str, payload: HostKeyConfirmRequest, current_user = Depends(require_operator)):
+    """The operator says the SSH key just refused is this tenant's device."""
+    device = assert_device_allowed(current_user, ip, payload.tenant)
+    if not device:
+        raise HTTPException(status_code=404, detail=f"Dispositivo {ip} non trovato in inventario.")
+    if not net_ssh.confirm_device_key(ip, payload.tenant, payload.fingerprint):
+        raise HTTPException(status_code=409, detail="Conferma scaduta: riavvia il triage.")
+    log_audit(f"Chiave SSH {payload.fingerprint} confermata per '{ip}' ({payload.tenant}) "
+              f"dall'utente '{current_user.get('sub')}'.")
+    return {"status": "success"}
 
 @router.get("/api/triage-status")
 def get_triage_status(current_user = Depends(get_current_user)):
@@ -290,13 +352,13 @@ def ping_check(payload: PingCheckRequest, current_user = Depends(require_operato
         assert_group_allowed(current_user, payload.group)
 
     devices = inventory_manager.get_all_devices()
+    keys = inventory_manager.scan_keys(
+        [d for d in devices if scope is None or d.get('Group') in scope])
     if payload.group != "all":
         devices = [d for d in devices if d.get('Group') == payload.group]
     elif scope is not None:
         devices = [d for d in devices if d.get('Group') in scope]
-    if payload.ips is not None:
-        wanted = set(payload.ips)
-        devices = [d for d in devices if d['IP'] in wanted]
+    devices = _selected(devices, payload)
     # A manual device has nothing to ping and its status is "manual", never offline.
     devices = [d for d in devices if not inventory_manager.is_manual(d)]
 
@@ -305,11 +367,11 @@ def ping_check(payload: PingCheckRequest, current_user = Depends(require_operato
     results: Dict[str, Optional[bool]] = {}
 
     def _ping(d):
+        key = keys[inventory_manager.device_pair(d)]
         if not probe_manager.has_direct_path(d.get('Probe')):
-            results[d['IP']] = None
+            results[key] = None
             return
-        from collectors.network_scanner import _ping as icmp_ping
-        results[d['IP']] = icmp_ping(d['IP'])
+        results[key] = _ping_device(d)
 
     max_workers = min(20, len(devices)) if devices else 1
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -320,20 +382,18 @@ def ping_check(payload: PingCheckRequest, current_user = Depends(require_operato
         data = inventory_manager.get_detected_versions()
         for d in devices:
             ip = d['IP']
-            alive = results.get(ip, False)
+            alive = results.get(keys[inventory_manager.device_pair(d)], False)
             # None = non misurabile da qui (sede agent/jump): un apparato con
             # agent ha gia' spinto il proprio stato reale via /api/agent/status
             # pochi istanti prima, scriverci sopra "unknown" lo cancellerebbe
             # fino al prossimo ciclo dell'agente.
-            if alive is None:
+            if alive is None and not probe_manager.has_direct_path(d.get('Probe')):
                 continue
-            vendor = d.get('Vendor', 'cisco')
-            version = 'Non Rilevata'
-            if ip in data:
-                vendor = data[ip].get('vendor', vendor)
-                version = data[ip].get('version', version)
-            status = "online" if alive else "offline"
-            inventory_manager.update_version_inventory(ip, vendor, version, status)
+            prev = inventory_manager.detected_for(data, ip, d.get('Group'))
+            inventory_manager.update_version_inventory(
+                ip, prev.get('vendor', d.get('Vendor', 'cisco')), prev.get('version', 'Non Rilevata'),
+                "unknown" if alive is None else "online" if alive else "offline",
+                tenant=d.get('Group'))
     except Exception as e:
         logging.warning(f"Stato ping non persistito in detected_versions.json: {e}")
 
@@ -344,21 +404,25 @@ def ping_check(payload: PingCheckRequest, current_user = Depends(require_operato
     return {"results": results, "group": payload.group, "total": len(devices)}
 
 @router.get("/api/ping/{ip}", dependencies=[Depends(require_tab("tab-devices"))])
-def ping_single(ip: str, current_user = Depends(require_operator)):
+def ping_single(ip: str, tenant: str = "", current_user = Depends(require_operator)):
     import re
     if not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", ip):
         raise HTTPException(status_code=400, detail="IP non valido.")
     # Scoping: se il dispositivo è in inventario, deve essere in una sede consentita
-    _dev = next((d for d in inventory_manager.get_all_devices() if d['IP'] == ip), None)
-    if _dev is not None:
-        assert_group_allowed(current_user, _dev.get('Group', ''))
+    _dev = assert_device_allowed(current_user, ip, tenant or None)
+    if _dev is None and tenant:
+        raise HTTPException(status_code=404, detail=f"Dispositivo {ip} non trovato in inventario.")
     # None = not measurable (jump site: ICMP cannot cross the bastion tunnel),
     # same tri-state as ping_check above / services.ping_monitor.
     alive: Optional[bool]
+    measurable = True
     # A manual device is never probed either: its status stays "manual".
     if _dev is not None and (inventory_manager.is_manual(_dev)
                              or not probe_manager.has_direct_path(_dev.get('Probe'))):
         alive = None
+        measurable = False
+    elif _dev is not None:
+        alive = _ping_device(_dev)
     else:
         from collectors.network_scanner import _ping as icmp_ping
         alive = icmp_ping(ip)
@@ -366,25 +430,18 @@ def ping_single(ip: str, current_user = Depends(require_operator)):
     # Aggiorna lo stato nel file detected_versions.json. None = non misurabile
     # (sede agent/jump): scrivere "unknown" cancellerebbe lo stato reale che
     # una sede agent ha appena spinto via /api/agent/status.
-    if alive is not None:
+    if measurable:
         try:
-            data = inventory_manager.get_detected_versions()
-            vendor = "cisco"
-            version = "Non Rilevata"
-            if ip in data:
-                vendor = data[ip].get("vendor", vendor)
-                version = data[ip].get("version", version)
-            else:
-                devices = inventory_manager.get_all_devices()
-                dev = next((d for d in devices if d["IP"] == ip), None)
-                if dev:
-                    vendor = dev.get("Vendor", vendor)
-            status = "online" if alive else "offline"
-            inventory_manager.update_version_inventory(ip, vendor, version, status)
+            group = (_dev or {}).get("Group")
+            prev = inventory_manager.detected_for(inventory_manager.get_detected_versions(), ip, group)
+            vendor = prev.get("vendor") or (_dev or {}).get("Vendor", "cisco")
+            inventory_manager.update_version_inventory(
+                ip, vendor, prev.get("version", "Non Rilevata"),
+                "unknown" if alive is None else "online" if alive else "offline", tenant=group)
         except Exception as e:
             logging.warning(f"Stato ping non persistito per '{ip}': {e}")
 
-    alive_txt = "non misurabile (sito jump o manuale)" if alive is None else ("raggiungibile" if alive else "non raggiungibile")
+    alive_txt = "non misurabile (sito jump, manuale o IP condiviso)" if alive is None else ("raggiungibile" if alive else "non raggiungibile")
     log_audit(f"Ping singolo verso '{ip}' eseguito dall'utente '{current_user.get('sub')}': {alive_txt}.")
     return {"ip": ip, "reachable": alive}
 

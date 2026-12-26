@@ -96,6 +96,13 @@ class IlBackupDelTriageAspettaAbbastanza(unittest.TestCase):
         self.assertEqual("success", result["status"], result.get("message"))
         self.assertEqual(VERSION, result["version"])
 
+    def test_the_result_says_whether_the_config_changed(self):
+        with mock.patch("services.config_drift.history.record_version",
+                        side_effect=[True, False, OSError("disk full")]):
+            seen = [self._run()[1] for _ in range(3)]
+        self.assertEqual(["success"] * 3, [r["status"] for r in seen])
+        self.assertEqual([True, False, None], [r["config_changed"] for r in seen])
+
     def test_il_comando_di_backup_porta_un_timeout_generoso(self):
         conn, _result = self._run()
         # 'show run-config commands' su un WLC con qualche decina di AP e'

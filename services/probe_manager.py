@@ -178,7 +178,10 @@ def has_direct_path(probe_id: Optional[str]) -> bool:
     the agent itself working: the agent runs this same code over its local
     inventory, and its own probes.json has no entry for the probe it serves.
     """
-    probe = get_probe(probe_id or "")
+    # The stored mode only, not get_probe(): its _public() also reads the
+    # locations from the database, and callers ask once per device.
+    with _lock:
+        probe = _load().get(probe_id or "")
     return not (probe and probe.get("mode") in ("jump", "agent"))
 
 

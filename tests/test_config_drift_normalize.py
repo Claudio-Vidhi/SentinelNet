@@ -65,6 +65,21 @@ class VolatileLinesAreStripped(unittest.TestCase):
                          normalize.normalize("cisco", backup(179)))
         self.assertEqual("hostname switch-01\n", normalize.normalize("cisco", backup(142)))
 
+    def test_rogue_clients_heard_by_a_wlc_are_ignored(self):
+        # AireOS writes the clients it hears on the air into its own config.
+        base = "config sysname wlc-01\n"
+        heard = (base + " rogue client alert AA:BB:CC:DD:EE:FF\n"
+                 " rogue client Unknown AA:BB:CC:DD:EE:01\n")
+        self.assertEqual(normalize.normalize("cisco_wlc", base),
+                         normalize.normalize("cisco_wlc", heard))
+
+    def test_rogue_settings_of_a_wlc_survive(self):
+        for line in (" rogue client aaa disable", " rogue ap ssid alarm",
+                     " rogue rule enable Known_AP", " rogue detection min-rssi -90",
+                     " rogue client contain AA:BB:CC:DD:EE:FF"):
+            with self.subTest(line=line):
+                self.assertIn(line, normalize.normalize("cisco_wlc", line + "\n"))
+
     def test_normalisation_is_idempotent(self):
         text = "Current configuration : 10 bytes\nhostname switch-01\n"
         once = normalize.normalize("cisco", text)

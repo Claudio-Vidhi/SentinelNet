@@ -13,13 +13,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import ipaddress
 import re
-from typing import Any, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from fw_analyzers.fortios import _forti_get, _forti_set1, _forti_tokens, _forti_tree
 from services.policy_test.builtins import lookup_builtin_address, lookup_builtin_service
 from services.policy_test.model import (
     Cube, FieldSet, Flow, PortSet, Route, RouteTable, Rule, RuleSet,
-    int_to_ip, ip_to_int, mask_to_prefix_len, proto_from_name,
+    int_to_ip, ip_to_int, mask_to_prefix_len, proto_from_name, ServiceTerm,
+    service_fields,
 )
 
 
@@ -52,6 +53,8 @@ class FortiOSPolicyEnvironment:
     route_table: RouteTable = field(default_factory=RouteTable)
     interfaces: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     addresses: Dict[str, List[Cube]] = field(default_factory=dict)
+    # Address group -> members whose coverage the backup does not tell.
+    partial_groups: Dict[str, List[str]] = field(default_factory=dict)
     services: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     vips: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     ippools: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -108,6 +111,44 @@ def parse_port_ranges(spec: str) -> List[Tuple[int, int]]:
     return intervals
 
 
+def _port_terms(proto: int, spec: str) -> List[ServiceTerm]:
+    """One term per 'dst[:src]' chunk: each source range binds its own destination."""
+    out: List[ServiceTerm] = []
+    for chunk in spec.split():
+        dst = parse_port_ranges(chunk)
+        if not dst:
+            continue
+        src = parse_port_ranges(chunk.split(":", 1)[1]) if ":" in chunk else []
+        out.append(ServiceTerm(
+            protos=frozenset({proto}), dst_ports=PortSet.from_list(dst),
+            src_ports=PortSet.from_list(src) if src else None))
+    return out
+
+
+def _service_def(terms: List[ServiceTerm], unresolved: Sequence[str] = ()) -> Dict[str, Any]:
+    """Service entry: the terms used for matching plus the per-field summary."""
+    f = service_fields(terms)
+    return {
+        "protos": f["protos"], "icmp_types": f["icmp_types"],
+        "dst_ports": list(f["dst_ports"].intervals) if f["dst_ports"] else None,
+        "terms": terms, "unresolved": list(unresolved),
+    }
+
+
+def _lookup_service(name: str, services: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Service by name. The configuration wins over the factory definition:
+    HTTPS edited to another port is still called HTTPS."""
+    if name in services:
+        return services[name]
+    b = lookup_builtin_service(name)
+    if b is None:
+        return None
+    return _service_def([ServiceTerm(
+        protos=None if b["protos"] is None else frozenset(b["protos"]),
+        dst_ports=None if b["dst_ports"] is None else PortSet.from_list(b["dst_ports"]),
+        icmp_types=frozenset(b["icmp_types"]) if b.get("icmp_types") else None)])
+
+
 def _collect_policy_address(name: str, pid: Any, env: FortiOSPolicyEnvironment,
                             out: List[Cube], unresolved: List[str]) -> None:
     """Append the cubes of address object ``name`` to ``out``.
@@ -127,7 +168,11 @@ def _collect_policy_address(name: str, pid: Any, env: FortiOSPolicyEnvironment,
         return
     if name in env.addresses:
         cubes = env.addresses[name]
-        if cubes:
+        if name in env.partial_groups:
+            unresolved.append(
+                f"address group '{name}' referenced by policy {pid} has members that "
+                "cannot be resolved offline: " + ", ".join(env.partial_groups[name]))
+        elif cubes:
             out.extend(cubes)
         else:
             unresolved.append(
@@ -193,10 +238,13 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
     # 2. Parse firewall address groups (recursive resolution)
     addrgrp_node = _forti_get(root, "firewall addrgrp")
     addr_groups_raw: Dict[str, List[str]] = {}
+    excluding: Set[str] = set()  # groups with 'set exclude enable'
     if addrgrp_node:
         for name, entry in addrgrp_node.get("children", {}).items():
             members = entry.get("sets", {}).get("member", [])
             addr_groups_raw[name] = list(members)
+            if _forti_set1(entry, "exclude", "disable").lower() == "enable":
+                excluding.add(name)
 
     resolved_addresses: Dict[str, List[Cube]] = dict(raw_addresses)
     for gname, members in addr_groups_raw.items():
@@ -214,8 +262,16 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                 all_cubes.extend(b_cubes)
             elif m in raw_addresses:
                 all_cubes.extend(raw_addresses[m])
+                if not raw_addresses[m]:
+                    env.partial_groups.setdefault(gname, []).append(m)
             elif m in addr_groups_raw:
                 queue.extend(addr_groups_raw[m])
+                if m in excluding:
+                    env.partial_groups.setdefault(gname, []).append(m)
+            else:
+                env.partial_groups.setdefault(gname, []).append(m)
+        if gname in excluding:
+            env.partial_groups.setdefault(gname, []).append("exclude-member")
         resolved_addresses[gname] = all_cubes
 
     env.addresses = resolved_addresses
@@ -227,45 +283,29 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
         for name, entry in svc_node.get("children", {}).items():
             sets = entry.get("sets", {})
             protocol = _forti_set1(entry, "protocol", "TCP/UDP/SCTP").upper()
-            tcp_range = _forti_set1(entry, "tcp-portrange")
-            udp_range = _forti_set1(entry, "udp-portrange")
             proto_num = _forti_set1(entry, "protocol-number")
 
-            if protocol == "IP" and proto_num:
-                try:
-                    p_num = int(proto_num)
-                    raw_services[name] = {"protos": {p_num}, "dst_ports": None,
-                                          "icmp_types": None}
-                except Exception:
-                    pass
-            elif protocol == "ICMP":
+            if protocol == "IP":
+                # No number, or 0, is every protocol: the factory ALL service.
+                num = int(proto_num) if proto_num.isdigit() else 0
+                terms = [ServiceTerm(protos=frozenset({num}) if num else None)]
+            elif protocol in ("ICMP", "ICMP6"):
                 # 'set icmptype 8' is the FortiOS spelling of the Cisco 'echo'
                 # keyword, and it matters for the same reason: a service that
                 # names one message does not cover another. Left unread, two
                 # ICMP services collapse into one and the shadow detector
                 # reports a redundancy that does not exist.
                 icmptype = _forti_set1(entry, "icmptype")
-                svc_icmp: Optional[Set[int]] = None
-                if icmptype.isdigit():
-                    svc_icmp = {int(icmptype)}
-                raw_services[name] = {"protos": {1}, "dst_ports": None,
-                                      "icmp_types": svc_icmp}
+                terms = [ServiceTerm(
+                    protos=frozenset({1 if protocol == "ICMP" else 58}),
+                    icmp_types=frozenset({int(icmptype)}) if icmptype.isdigit() else None)]
             else:
-                protos: Set[int] = set()
-                ports: List[Tuple[int, int]] = []
-                if tcp_range:
-                    protos.add(6)
-                    ports.extend(parse_port_ranges(tcp_range))
-                if udp_range:
-                    protos.add(17)
-                    ports.extend(parse_port_ranges(udp_range))
-                if not protos:
-                    protos = {6, 17}
-                raw_services[name] = {
-                    "protos": protos if protos else None,
-                    "dst_ports": ports if ports else None,
-                    "icmp_types": None,
-                }
+                terms = []
+                for num, key in ((6, "tcp-portrange"), (17, "udp-portrange"), (132, "sctp-portrange")):
+                    terms += _port_terms(num, " ".join(sets.get(key, [])))
+                if not terms:
+                    terms = [ServiceTerm(protos=frozenset({6, 17}))]
+            raw_services[name] = _service_def(terms)
 
     # 4. Parse service groups
     svcgrp_node = _forti_get(root, "firewall service group")
@@ -277,13 +317,8 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
 
     resolved_services: Dict[str, Dict[str, Any]] = dict(raw_services)
     for gname, members in svc_groups_raw.items():
-        all_protos: Set[int] = set()
-        all_ports: List[Tuple[int, int]] = []
-        all_icmp: Set[int] = set()
-        any_proto = False
-        any_ports = False
-        any_icmp = False
-
+        group_terms: List[ServiceTerm] = []
+        missing: List[str] = []
         seen = {gname}
         queue = list(members)
         while queue:
@@ -291,29 +326,15 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             if m in seen:
                 continue
             seen.add(m)
-            b_svc = lookup_builtin_service(m)
-            svc_def = b_svc if b_svc is not None else raw_services.get(m)
-            if svc_def is not None:
-                if svc_def["protos"] is None:
-                    any_proto = True
-                else:
-                    all_protos.update(svc_def["protos"])
-                if svc_def["dst_ports"] is None:
-                    any_ports = True
-                else:
-                    all_ports.extend(svc_def["dst_ports"])
-                if svc_def.get("icmp_types") is None:
-                    any_icmp = True
-                else:
-                    all_icmp.update(svc_def["icmp_types"])
-            elif m in svc_groups_raw:
+            if m in svc_groups_raw:
                 queue.extend(svc_groups_raw[m])
-
-        resolved_services[gname] = {
-            "protos": None if any_proto else (all_protos if all_protos else None),
-            "dst_ports": None if any_ports else (all_ports if all_ports else None),
-            "icmp_types": None if any_icmp else (all_icmp if all_icmp else None),
-        }
+                continue
+            svc_def = _lookup_service(m, raw_services)
+            if svc_def is not None:
+                group_terms.extend(svc_def["terms"])
+            else:
+                missing.append(m)
+        resolved_services[gname] = _service_def(group_terms, missing)
 
     env.services = resolved_services
 
@@ -420,8 +441,9 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
         for rid, entry in static_node.get("children", {}).items():
             sets = entry.get("sets", {})
             status = _forti_set1(entry, "status", "enable").lower()
-            if status == "disable" or _forti_set1(entry, "blackhole", "disable").lower() == "enable":
+            if status == "disable":
                 continue
+            blackhole = _forti_set1(entry, "blackhole", "disable").lower() == "enable"
 
             gw = _forti_set1(entry, "gateway")
             device = _forti_set1(entry, "device") or _forti_set1(entry, "sdwan-zone")
@@ -466,8 +488,8 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
                     prefix=pfx_str,
                     prefix_cube=p_cube,
                     next_hop=gw or None,
-                    interface=egress_intf,
-                    source="static",
+                    interface="blackhole" if blackhole else egress_intf,
+                    source="discard" if blackhole else "static",
                     distance=distance,
                     vrf=vrf,
                 ))
@@ -608,51 +630,34 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             egress_intfs = None if "any" in dstintf_list else set(dstintf_list)
 
             # Source addresses
+            # One unresolved object makes the whole side unknown: the policy
+            # may cover any address, not just the ones that were resolved.
             src_cubes: List[Cube] = []
+            known_issues = len(policy_unresolved)
             for a in srcaddr_list:
                 _collect_policy_address(a, pid, env, src_cubes, policy_unresolved)
+            if len(policy_unresolved) > known_issues:
+                src_cubes = []
 
             # Destination addresses
             dst_cubes: List[Cube] = []
+            known_issues = len(policy_unresolved)
             for a in dstaddr_list:
                 _collect_policy_address(a, pid, env, dst_cubes, policy_unresolved)
+            if len(policy_unresolved) > known_issues:
+                dst_cubes = []
 
             # Services
-            pol_protos: Optional[Set[int]] = None
-            pol_ports: Optional[List[Tuple[int, int]]] = None
-            has_service = False
-            service_protos: Set[int] = set()
-            service_ports: List[Tuple[int, int]] = []
-            service_icmp: Set[int] = set()
-            any_proto = False
-            any_port = False
-            any_icmp_type = False
-
+            pol_terms: List[ServiceTerm] = []
             for s in service_list:
-                b_svc = lookup_builtin_service(s)
-                s_def = b_svc if b_svc is not None else env.services.get(s)
+                s_def = _lookup_service(s, env.services)
+                missing = [s] if s_def is None else s_def["unresolved"]
+                for m in missing:
+                    policy_unresolved.append(f"service '{m}' referenced by policy {pid} is not defined")
                 if s_def is not None:
-                    has_service = True
-                    if s_def["protos"] is None:
-                        any_proto = True
-                    else:
-                        service_protos.update(s_def["protos"])
-                    if s_def["dst_ports"] is None:
-                        any_port = True
-                    else:
-                        service_ports.extend(s_def["dst_ports"])
-                    if s_def.get("icmp_types") is None:
-                        any_icmp_type = True
-                    else:
-                        service_icmp.update(s_def["icmp_types"])
-                else:
-                    policy_unresolved.append(f"service '{s}' referenced by policy {pid} is not defined")
-
-            pol_icmp: Optional[Set[int]] = None
-            if has_service:
-                pol_protos = None if any_proto else (service_protos if service_protos else None)
-                pol_ports = None if any_port else (service_ports if service_ports else None)
-                pol_icmp = None if any_icmp_type else (service_icmp if service_icmp else None)
+                    pol_terms.extend(s_def["terms"])
+                if missing:
+                    pol_terms.append(ServiceTerm())  # unknown coverage: widen
 
             # Check internet-service, both directions
             if (_forti_set1(entry, "internet-service") == "enable"
@@ -685,10 +690,7 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
             field_set = FieldSet(
                 src_ips=src_cubes if src_cubes else [Cube.any()],
                 dst_ips=dst_cubes if dst_cubes else [Cube.any()],
-                src_ports=None,
-                dst_ports=PortSet.from_list(pol_ports) if pol_ports is not None else None,
-                protos=pol_protos,
-                icmp_types=pol_icmp,
+                **service_fields(pol_terms),
                 ingress_intfs=ingress_intfs,
                 egress_intfs=egress_intfs,
                 opaque=len(policy_unresolved) > 0,

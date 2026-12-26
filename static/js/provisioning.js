@@ -304,12 +304,28 @@ function provInitToggles() {
             `<option value="${escapeHtml(st.id)}">${escapeHtml(st.name)}</option>`).join(''));
         sel.dataset.loaded = '1';
     }
+    // An HTTP refusal has {detail}, not {status, message}: it was shown as
+    // "[undefined]", on a page where a push may have reached a switch.
+    async function provShowResult(res) {
+        const out = document.getElementById('provOutput');
+        const data = res ? await res.json().catch(() => ({})) : {};
+        if (!res || !res.ok) {
+            const detail = typeof data.detail === 'string' ? data.detail
+                : Array.isArray(data.detail) ? data.detail.map(d => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('\n')
+                    : (res ? `HTTP ${res.status}` : tr('errServerUnreachable'));
+            out.value = tr('uiError') + detail;
+            return;
+        }
+        const rejected = (data.rejected || []).length
+            ? `\n\n${tr('provRejectedCommands')}\n${data.rejected.join('\n')}` : '';
+        out.value = `[${data.status}]\n${data.message || data.output || ''}${rejected}`;
+    }
     async function provGenerate() {
         const res = await apiFetch('/api/provisioner/generate', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(provCollectPayload())
         });
-        if (!res || !res.ok) return null;
+        if (!res || !res.ok) { await provShowResult(res); return null; }
         const config = (await res.json()).config;
         document.getElementById('provOutput').value = config;
         return config;
@@ -337,18 +353,12 @@ function provInitToggles() {
         });
         payload.ssh_secret = document.getElementById('provSshSecret').value;
         payload.save_after = true;
-        document.getElementById('provOutput').value = 'Invio in corso via SSH...';
+        document.getElementById('provOutput').value = tr('provSendingSsh');
         const res = await apiFetch('/api/provisioner/push-ssh', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (res) {
-            const data = await res.json();
-            const rejected = (data.rejected || []).length
-                ? `\n\nComandi rifiutati dall'apparato:\n${data.rejected.join('\n')}` : '';
-            document.getElementById('provOutput').value =
-                `[${data.status}]\n${data.message || data.output || ''}${rejected}`;
-        }
+        await provShowResult(res);
     });
     document.getElementById('btnProvPushSerial').addEventListener('click', async () => {
         const payload = provCollectPayload();
@@ -356,16 +366,12 @@ function provInitToggles() {
             com_port: document.getElementById('provComPort').value.trim(),
             baudrate: parseInt(document.getElementById('provBaudrate').value, 10) || 9600,
         });
-        document.getElementById('provOutput').value = 'Invio in corso via console/seriale...';
+        document.getElementById('provOutput').value = tr('provSendingSerial');
         const res = await apiFetch('/api/provisioner/push-serial', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (res) {
-            const data = await res.json();
-            document.getElementById('provOutput').value =
-                `[${data.status}]\n${data.message || data.output || ''}`;
-        }
+        await provShowResult(res);
     });
     document.getElementById('btnProvRefreshPorts').addEventListener('click', async () => {
         const res = await apiFetch('/api/provisioner/serial-ports');
@@ -576,7 +582,8 @@ function assignIdentityToDevices(identityId) {
             const data = await res.json();
             closeAssignIdentityModal();
             await renderIdentitiesPanel();
-            alert((L.assignSuccess || 'Identità assegnata a {n} dispositivi.').replace('{n}', data.assigned.length));
+            alert((L.assignSuccess || 'Identità assegnata a {n} dispositivi.').replace('{n}', data.assigned.length)
+                + ((data.skipped || []).length ? '\n' + tr('assignSkipped', { list: data.skipped.map(s => s.ip).join(', ') }) : ''));
         } else if (res) {
             const err = await res.json();
             alert(err.detail || 'Errore');

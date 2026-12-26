@@ -10,6 +10,229 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.76.6] - 2026-12-24
+
+### Fixed
+
+- The 2D map did not take the whole width while the locations panel was closed:
+  a strip before a tenant was chosen, with the legend over the zoom bar, and an
+  empty band on the right with a tenant open.
+- After choosing a tenant, the map kept asking to choose one, or kept showing
+  the previous tenant's drawing, until the new one arrived. It now says it is
+  loading, and says so if the map cannot be loaded.
+
+## [0.76.5] - 2026-12-24
+
+### Removed
+
+- The three buttons inside the firewall audit report (Scarica PDF, Stampa,
+  Scarica HTML): the browser blocked them and they did nothing. The preview
+  window keeps its own, which work.
+- html2pdf.js, used only by the first of them.
+
+### Fixed
+
+- The preview of the firewall audit report no longer offers the Word export: it
+  failed, or exported the last compliance report instead.
+
+## [0.76.4] - 2026-12-24
+
+### Fixed
+
+- The topology map changed zoom by itself. Opening a side panel or resizing the
+  window scaled the drawing, in every view; a filter or a refresh in Schema
+  fitted the whole site again, and so did opening or closing a group. Zoom and
+  position now stay where they are. Same for the Blueprint and Routing maps.
+- Events queued just before a stop could stay unwritten, if the stop came before
+  the database writer had started.
+- A backup of a single device now says how it ended: done with the configuration
+  unchanged, done with a new version archived, or refused. Before, a success
+  showed nothing. A triage of several devices ends with the counts.
+- Config Drift no longer archives a new version of a Cisco AireOS WLC each time
+  the controller hears a different rogue client.
+
+### Security
+
+- Dependencies updated, among them the ones with recent advisories: FastAPI
+  0.168.4 with Starlette 1.11.2, websockets 17.4, pysnmp 7.1.38 and pydantic
+  2.14.4. Also cryptography 51, bcrypt 5.1, uvicorn 0.58 and paramiko 5.1,
+  which offers a post-quantum key exchange to devices that support it.
+- html2pdf.js 0.14.0, with jsPDF 4 in place of 2.3.1.
+
+### Changed
+
+- The minimum Python version is 3.11.5.
+
+## [0.76.3] - 2026-12-22
+
+### Fixed
+
+- Six elements stayed on screen when they had to be hidden: the "no AI profile"
+  label in Categories, the "cached" label of the path trace, the firewall
+  notice, ICMP type field and findings bar of Policy Test, and the reason line
+  of IP Investigation.
+
+## [0.76.2] - 2026-12-22
+
+### Security
+
+- An agent probe could take over a device of the central site or of another
+  probe by sending its IP and tenant and, where the central manages the probe's
+  devices, receive its credentials. It now updates only its own devices and
+  those in a location assigned to it; the others are skipped and audited. A
+  central device no longer moves to a probe by itself: assign it to the probe,
+  or to one of its locations.
+
+### Fixed
+
+- Every inventory sync of an agent probe removed the identity assigned to its
+  devices. Assign it again to the devices that lost it.
+- With the same IP in two tenants, the inventory, MAC, ARP and syslog data sent
+  by a probe go to the device of that probe.
+
+## [0.76.1] - 2026-12-22
+
+### Fixed
+
+- Network Blueprint: the draft bar no longer stays on screen when there is no
+  draft.
+
+## [0.76.0] - 2026-12-22
+
+### Added
+
+- Map: every location shows whether it is reachable, unreachable or not
+  measured, from the ping monitor on its gateway.
+- Network Blueprint: a link has an optional "IP to check", the address at the
+  other end of the line. The ping monitor checks it and the map shows the
+  state of MPLS, WAN and LAN lines too. Without it, with the monitor off,
+  behind a bastion or with an address two tenants use, the line stays "not
+  measured". Existing databases get the new column at the first start.
+- Network Blueprint: an existing link can be changed (operation
+  `update_link`, also for the assistant and MCP) without removing it.
+
+## [0.75.0] - 2026-12-22
+
+### Added
+
+- The device export has `Location` and `Area` columns: an exported CSV imports
+  back onto the same places.
+- Map: the overviews (locations, areas) can be exported too. PNG and PDF look
+  like the screen; in draw.io and Visio blocks and links stay editable objects.
+
+### Changed
+
+- Map, Hierarchy: a device with more than six devices below it and nothing
+  under them lays them out in rows of six, each row with its own line, instead
+  of one very long row. The rows are one level; positions moved by hand stay.
+
+## [0.74.0] - 2026-12-22
+
+### Added
+
+- The 2D map is split in pages. An organization opens on its locations, with
+  headquarters on top and the VPN, MPLS, WAN and LAN links declared in the
+  Network Blueprint; a location opens on its areas (buildings, floors,
+  departments, offices, racks, nested as needed); an area opens on its devices.
+  Cables that leave a page end on a connector that leads to the other page.
+- Map: navigator on the left with search by area, device or IP, path of the
+  page on top, address of the page in the URL, "Unreachable only" filter, and
+  "All devices" for the whole drawing as before.
+- Map, Edit panel: create, rename, nest and delete areas, move devices, and
+  copy the areas of one location to others, with a preview; devices are sorted
+  by the words in their hostname. The CSV import accepts an `Area` column.
+
+### Changed
+
+- Map toolbar: the menus became two side panels, Filters (what is shown) and
+  Edit (structure, core, segments, layout). The legend starts closed.
+- On the pages of the map, long Schema rows wrap by default, and a page too
+  wide to be read opens on its top row at a readable zoom.
+
+### Fixed
+
+- Map: switching tenant could reuse the positions of the previous one instead
+  of the saved ones.
+
+## [0.73.6] - 2026-12-22
+
+### Fixed
+
+- With about a thousand devices the page froze: the device table was rebuilt
+  from scratch at every row, and the Schema and Hierarchy maps were redrawn
+  once per device while being laid out. Both are now written once.
+- Several users opening the map together each computed it again and slowed one
+  another down. One request computes it and the others wait for the result.
+
+## [0.73.5] - 2026-12-22
+
+### Fixed
+
+- The device list took about a second with 1000 devices, and half a minute with
+  many users at once: it opened the database once per device to read its probe.
+  It now looks each probe up once, without the database.
+
+## [0.73.4] - 2026-12-22
+
+### Added
+
+- Inventory, tenant actions: "Which customer am I connected to?" reads the SSH
+  host key of known devices, without logging in, names the customer whose
+  network is reached and offers to run the triage of that one only.
+
+### Changed
+
+- The vendor registry moved from Organizations to Settings, as "Vendors and
+  drivers". A new vendor now picks the supported vendor it behaves like, and
+  editing the registry takes an administrator who sees every organization.
+
+### Fixed
+
+- Two organizations with a device on the same IP: deleting, renaming or moving
+  one could change or delete the other's, even for a user limited to one
+  organization. Assigning credentials in bulk had the same defect. A limited
+  user can also add an IP that another organization already has.
+- The same two devices also shared status, version, model and serial number, and
+  an action from an inventory row could reach the wrong one: bulk commands and
+  the CLI terminal could open the other organization's device, with its
+  credentials, a device behind a bastion was contacted directly, and the backup
+  download could return the other's file. Ping, triage, terminal, bulk commands, backups, project vault and configuration
+  analysis now act on the device of that row. Results saved before this version
+  cannot be told apart, so those devices show as not scanned until the next ping
+  or triage.
+- The same IP can lead to a different customer depending on the VPN that is up,
+  and with credentials valid on both a triage saved one customer's configuration
+  as the other's. Each organization's device now has its own SSH host key,
+  checked before any login: another organization's device is refused, a new or
+  changed key needs a confirmation from the inventory row. A serial number that
+  differs from the recorded one stops the backup until confirmed. A replaced
+  device no longer needs its line removed from `ssh_known_hosts` by hand: the
+  triage from its row asks to confirm the new key. For such an IP
+  a ping counts only if the key matches, and the ping monitor reports "not
+  measurable".
+- Creating an organization with the name of an existing one reset that
+  organization's display name and description. It is now refused.
+- Vendor registry: it accepted drivers that do not exist, its own example
+  included, and "Delete" on a predefined vendor did nothing.
+- Site agent: one device without usable credentials stopped the MAC collection
+  of the whole site, and a device without a driver was read as a Cisco.
+- ARP collection uses the right command for a vendor written as an alias, such
+  as `nexus`.
+- Switch provisioning showed "[undefined]" when the server refused the request;
+  it now shows the reason. Other actions that failed in silence report it too:
+  device delete, triage start, schedule on/off, organization SNMP, MAC
+  overrides, interface suppression, active AI profile, active FortiGate, sign
+  out everywhere.
+- Map: Nexus neighbors are shown and each end of a cable names its own port.
+  Industrial endpoints without a system name are shown, and different devices
+  with the same factory name or behind the same port stay separate.
+- Flow and rule analysis: each service of a rule keeps its own ports (HTTPS +
+  DNS also permitted UDP 443). Discard routes, VRF lookup, recursive routes,
+  traffic to the device itself, undefined ACLs, nested groups and the PAN-OS and
+  Junos default rules are evaluated correctly.
+- `show` outputs with layouts that were skipped are now read, such as MAC tables
+  with several or wrapped ports.
+
 ## [0.73.3] - 2026-12-11
 
 ### Changed

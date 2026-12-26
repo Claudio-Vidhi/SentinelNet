@@ -81,7 +81,9 @@ populated demo.
   hierarchy); the hierarchy one derives each device's tier from the topology
   and lets an operator name the core switch when the deduction does not match
   the rack, re-layering the map from that node. Its free-move mode places
-  devices anywhere and keeps those positions per site.
+  devices anywhere and keeps those positions per page. A large network is split
+  in pages: locations with the VPN, MPLS and WAN links between them, then the
+  buildings, departments, offices and racks of each.
 - **Interactive SSH terminal** — WebSocket/Xterm.js console for live SSH
   sessions from the browser, authenticated with a single-use OTP token.
 - **Groups and sites** — organize devices into logical groups (sites, customers)
@@ -166,7 +168,7 @@ Detailed map with responsibilities: [docs/architecture.md](docs/architecture.md)
 
 ## Requirements and installation
 
-Python **3.11+** (`requires-python` in `pyproject.toml` is authoritative). The
+Python **3.11.5+** (`requires-python` in `pyproject.toml` is authoritative). The
 Docker image ships 3.11; development happens on 3.14.
 
 **Operating systems.** The central server runs on Linux, Windows or Docker.
