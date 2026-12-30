@@ -1427,13 +1427,13 @@ class TestSettingsTabRestyle(unittest.TestCase):
         html = _html()
         tab = self._tab(html)
         self.assertIn('class="page-head"', tab)
-        # Twelve one-concern sections: ui variant, network exposure, command
+        # One-concern sections: network exposure, command
         # safety, self-signed certificate, application restart, fleet versions,
         # ping monitor, observability, tenant telemetry, application (general), cloud backup,
         # SMTP, single sign-on, session lifetime, demo mode, factory reset, AI
         # profiles, vendor registry -- each with an entry in the settings index.
-        self.assertEqual(tab.count('class="panel '), 18)
-        self.assertEqual(tab.count('data-settings-jump='), 18)
+        self.assertEqual(tab.count('class="panel '), 17)
+        self.assertEqual(tab.count('data-settings-jump='), 17)
         for sec in re.findall(r'data-settings-jump="([^"]+)"', tab):
             self.assertIn(f'id="{sec}"', tab)
 

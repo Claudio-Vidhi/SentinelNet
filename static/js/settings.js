@@ -2197,18 +2197,6 @@
         }
     });
 
-    // Delegated and static event listeners
-    document.getElementById('uiVariantSelect')?.addEventListener('change', (e) => {
-        if (typeof applyUiVariant === 'function') applyUiVariant(e.target.value, true);
-    });
-
-    document.getElementById('uiVariantCardsGrid')?.addEventListener('click', (e) => {
-        const card = e.target.closest('[data-action="apply-ui-variant"]');
-        if (card && card.dataset.variant && typeof applyUiVariant === 'function') {
-            applyUiVariant(card.dataset.variant, true);
-        }
-    });
-
     // Settings index: a click scrolls to the section and marks it. While
     // scrolling, the marked entry is the last section whose top has passed the
     // top of the viewport. The last few sections are too short to ever reach

@@ -178,7 +178,6 @@ document.getElementById('navFavItems')?.addEventListener('click', (e) => {
 // preferenza salvata si segue il sistema operativo, quindi il primo click
 // deve partire dalla polarità effettivamente a schermo, non da un default.
 const THEME_KEY = 'sentinelnet_theme';
-const UI_VARIANT_KEY = 'sentinelnet_ui_variant';
 
 function toggleTheme() {
     const explicit = document.documentElement.getAttribute('data-theme');
@@ -187,66 +186,6 @@ function toggleTheme() {
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem(THEME_KEY, next); } catch (e) { }
-}
-
-function applyUiVariant(variant, saveServer = false) {
-    const valid = ['default', 'design-1', 'design-2', 'design-3'];
-    const selected = valid.includes(variant) ? variant : 'default';
-
-    document.documentElement.setAttribute('data-ui-variant', selected);
-    try { localStorage.setItem(UI_VARIANT_KEY, selected); } catch (e) { }
-
-    let linkEl = document.getElementById('theme-variant-stylesheet');
-    if (selected === 'default') {
-        if (linkEl) linkEl.remove();
-    } else {
-        if (!linkEl) {
-            linkEl = document.createElement('link');
-            linkEl.id = 'theme-variant-stylesheet';
-            linkEl.rel = 'stylesheet';
-            document.head.appendChild(linkEl);
-        }
-        linkEl.href = `/static/css/themes/${selected}.css`;
-    }
-
-    const selectEl = document.getElementById('uiVariantSelect');
-    if (selectEl && selectEl.value !== selected) {
-        selectEl.value = selected;
-    }
-
-    if (saveServer) {
-        const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'SentinelNet' };
-        fetch('/api/settings/ui-variant', {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify({ ui_variant: selected })
-        }).catch(err => console.warn('Save UI variant failed:', err));
-    }
-}
-
-function initUiVariant() {
-    let saved = null;
-    try { saved = localStorage.getItem(UI_VARIANT_KEY); } catch (e) { }
-    if (saved) {
-        applyUiVariant(saved);
-        return;
-    }
-    fetch('/api/settings/ui-variant', {
-        headers: { 'X-Requested-With': 'SentinelNet' }
-    })
-        .then(r => r.ok ? r.json() : null)
-        .then(data => {
-            if (data && data.ui_variant) {
-                applyUiVariant(data.ui_variant);
-            }
-        })
-        .catch(() => {});
-}
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initUiVariant);
-} else {
-    initUiVariant();
 }
 
 // vis.js scales a drawing with its container: opening a side panel or resizing

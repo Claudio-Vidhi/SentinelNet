@@ -23,7 +23,6 @@
   <link href="/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
 
   <link rel="stylesheet" href="/static/css/dashboard.css">
-  <script src="/static/js/boot-ui-variant.js"></script>
 </head>
 <body>
 <!--
@@ -45,7 +44,6 @@
   finish review, the verdict, and DESIGN.md.
 -->
   <script src="/static/js/boot-theme.js"></script>
-  <script src="/static/js/boot-ui-variant-late.js"></script>
   <script src="/static/js/boot-sidebar.js"></script>
 
   <!-- Demo mode (docs/demo.md): shown on the login screen and in the app. -->
@@ -3250,8 +3248,6 @@
            index only scrolls; every section stays on the page. -->
       <div class="settings-layout">
         <nav class="settings-nav" id="settingsNav" aria-label="Sezioni delle impostazioni" data-i18n-aria-label="ariaSettingsNav">
-          <span class="settings-nav-group" data-i18n="setNavInterface">Interfaccia</span>
-          <button type="button" data-settings-jump="setSecUi"><span data-i18n="setNavUi">Aspetto</span></button>
           <span class="settings-nav-group" data-i18n="setNavAccess">Rete e accesso</span>
           <button type="button" data-settings-jump="setSecNet"><span data-i18n="setNavNet">Esposizione in rete</span></button>
           <button type="button" data-settings-jump="setSecTls"><span data-i18n="setNavTls">Certificato TLS</span></button>
@@ -3275,45 +3271,6 @@
         </nav>
 
         <div class="settings-sections">
-
-      <!-- Ambito: Variante UI / Design Interfaccia -->
-      <section class="panel set-section" id="setSecUi">
-        <div class="panel-head"><h3><span data-i18n="titleUiVariant">Design Interfaccia (UI Variant)</span></h3></div>
-        <p class="set-desc" data-i18n="descUiVariant">
-          Scegli la variante grafica dell'interfaccia utente. Le modifiche vengono applicate all'istante e salvate per il tuo profilo.
-        </p>
-        <div class="form-group" style="max-width:340px;">
-          <label for="uiVariantSelect" data-i18n="lblUiVariantSelect">Seleziona Layout / Design</label><select id="uiVariantSelect">
-            <option value="default" data-i18n="optUiVariantDefault">Standard (SentinelNet SCADA Mimic)</option>
-            <option value="design-1" data-i18n="optUiVariantDesign1">Design 1 (Impeccable Modern Blue)</option>
-            <option value="design-2" data-i18n="optUiVariantDesign2">Design 2 (Impeccable Cyber Violet)</option>
-            <option value="design-3" data-i18n="optUiVariantDesign3">Design 3 (Impeccable Titanium Frost)</option>
-          </select>
-        </div>
-
-        <!-- Interactive Visual Cards Grid. I colori letterali qui sotto sono
-             i campioni delle palette delle varianti: ogni card PUBBLICIZZA la
-             palette che applica, come per themes/*.css (waiver in
-             .impeccable/config.json). -->
-        <div id="uiVariantCardsGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
-          <div data-action="apply-ui-variant" data-variant="default" style="cursor:pointer; padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-radius -- preview card rounded on purpose, it is not panel chrome -->
-            <div style="font-weight:600; font-size:13px; margin-bottom:4px;"><i class="fa-solid fa-layer-group" style="color:var(--primary); margin-right:6px;"></i>Standard</div>
-            <div style="font-size:11px; color:var(--text-muted);">SCADA Mimic board</div>
-          </div>
-          <div data-action="apply-ui-variant" data-variant="design-1" style="cursor:pointer; padding:14px; border:1px solid rgba(56,189,248,0.3); border-radius:8px; background:rgb(19,31,55); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-1 palette it advertises -->
-            <div style="font-weight:600; font-size:13px; color:#38bdf8; margin-bottom:4px;"><i class="fa-solid fa-gem" style="margin-right:6px;"></i>Design 1</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-1 palette it advertises -->
-            <div style="font-size:11px; color:#94a3b8;">Modern Blue Glass</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-1 palette it advertises -->
-          </div>
-          <div data-action="apply-ui-variant" data-variant="design-2" style="cursor:pointer; padding:14px; border:1px solid rgba(139,92,246,0.3); border-radius:8px; background:rgb(18,25,41); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-2 palette it advertises -->
-            <div style="font-weight:600; font-size:13px; color:#c084fc; margin-bottom:4px;"><i class="fa-solid fa-bolt" style="margin-right:6px;"></i>Design 2</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-2 palette it advertises -->
-            <div style="font-size:11px; color:#a78bfa;">Cyber Violet Synthwave</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-2 palette it advertises -->
-          </div>
-          <div data-action="apply-ui-variant" data-variant="design-3" style="cursor:pointer; padding:14px; border:1px solid rgba(148,163,184,0.3); border-radius:8px; background:rgb(31,41,55); transition:all 0.2s ease;"> <!-- impeccable-disable-line design-system-color, design-system-radius -- swatch of the design-3 palette it advertises -->
-            <div style="font-weight:600; font-size:13px; color:#38bdf8; margin-bottom:4px;"><i class="fa-solid fa-snowflake" style="margin-right:6px;"></i>Design 3</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-3 palette it advertises -->
-            <div style="font-size:11px; color:#cbd5e1;">Titanium Frost Slate</div> <!-- impeccable-disable-line design-system-color -- swatch of the design-3 palette it advertises -->
-          </div>
-        </div>
-      </section>
 
       <!-- Ambito: esposizione in rete -->
       <section class="panel set-section" id="setSecNet">

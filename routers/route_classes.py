@@ -32,8 +32,6 @@ BASE_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/local-devices"),
     ("GET", "/api/vendors"),
     ("GET", "/api/settings/snmp-defaults"),
-    ("GET", "/api/settings/ui-variant"),
-    ("POST", "/api/settings/ui-variant"),
     ("GET", "/api/triage-status"),
     ("POST", "/api/send-command"),
     ("POST", "/api/ws-token"),

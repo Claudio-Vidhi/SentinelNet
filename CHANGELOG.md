@@ -10,6 +10,17 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Changed
+
+- Routing tables read from a backup also show the networks connected to its
+  interfaces (SVIs, routed ports), and each static route shows its exit
+  interface.
+
+### Removed
+
+- The alternative interface designs (Design 1, 2 and 3) and their picker in
+  Settings. The light and dark themes stay.
+
 ## [0.78.1] - 2026-12-26
 
 ### Fixed

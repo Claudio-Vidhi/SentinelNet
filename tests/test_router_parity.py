@@ -115,7 +115,7 @@ class TestRouterParity(unittest.TestCase):
         self.assertEqual(missing, [], f"endpoint spariti dal refactor: {missing}")
 
     # Percorsi NUOVI legittimi (funzionalità aggiunte dopo lo snapshot golden).
-    ALLOWED_NEW_PREFIXES = ("/api/active-network", "/api/triage/{ip}/confirm-host-key", "/api/observability", "/api/settings/app", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/flow-siem", "/api/arp", "/api/ai", "/api/provisioner", "/api/mcp", "/api/probes", "/api/mac/settings/sequential", "/api/command-jobs", "/api/agent", "/api/fortigate/{ip}/firewall", "/api/fortigate/targets", "/api/identities", "/api/config-analyzer/convert", "/api/config-analyzer/summary/pdf", "/api/redundancy", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/diagnose", "/api/fortigate/{ip}/system", "/api/fortigate/{ip}/vpn", "/api/fortigate/{ip}/sdwan", "/api/endpoints", "/api/settings/snmp-defaults", "/api/settings/ping-monitor", "/api/ping-monitor", "/api/settings/ui-variant", "/api/mac/port-control", "/api/wlc", "/api/scan-verify", "/api/verify-device", "/api/version", "/api/reassign-device-probe", "/api/policy-test", "/api/export/devices/columns", "/api/export/devices/preview", "/api/import-csv/preview", "/api/drift", "/api/locations", "/api/areas", "/api/map/structure", "/api/blueprint",
+    ALLOWED_NEW_PREFIXES = ("/api/active-network", "/api/triage/{ip}/confirm-host-key", "/api/observability", "/api/settings/app", "/api/settings/netsec-audit", "/api/settings/flow-siem-preview", "/api/settings/audit-checklist", "/api/flow-siem", "/api/arp", "/api/ai", "/api/provisioner", "/api/mcp", "/api/probes", "/api/mac/settings/sequential", "/api/command-jobs", "/api/agent", "/api/fortigate/{ip}/firewall", "/api/fortigate/targets", "/api/identities", "/api/config-analyzer/convert", "/api/config-analyzer/summary/pdf", "/api/redundancy", "/api/netsec-audit", "/api/audit-checklist", "/api/incidents", "/api/settings/incidents", "/api/diagnose", "/api/fortigate/{ip}/system", "/api/fortigate/{ip}/vpn", "/api/fortigate/{ip}/sdwan", "/api/endpoints", "/api/settings/snmp-defaults", "/api/settings/ping-monitor", "/api/ping-monitor", "/api/mac/port-control", "/api/wlc", "/api/scan-verify", "/api/verify-device", "/api/version", "/api/reassign-device-probe", "/api/policy-test", "/api/export/devices/columns", "/api/export/devices/preview", "/api/import-csv/preview", "/api/drift", "/api/locations", "/api/areas", "/api/map/structure", "/api/blueprint",
                           # Network status report for auditors (spec 2026-11-13).
                           "/api/reports",
                           # Classification export (serial + neighbour columns), shipped in 0.12.0.
@@ -311,7 +311,7 @@ class TestFullParity(unittest.TestCase):
                     "/api/settings/snmp-defaults",
                     # Monitor ping continuo: configurazione (sotto /api/settings)
                     # e stato letto dal tab Impostazioni.
-                    "/api/settings/ping-monitor", "/api/ping-monitor", "/api/settings/ui-variant",
+                    "/api/settings/ping-monitor", "/api/ping-monitor",
                     "/api/observability/prune-logs",
                     # Interfaces tab routes, moved from /api/incidents in 0.65.0.
                     "/api/observability/interfaces",
@@ -430,7 +430,7 @@ class TestFullParity(unittest.TestCase):
                     # Monitor ping continuo: schema della configurazione
                     # (enabled + interval_seconds) per POST
                     # /api/settings/ping-monitor (già in NEW_PREFIXES).
-                    "PingMonitorSchema", "SessionSettingsSchema", "UiVariantSchema", "PortControlSchema", "ShunIpSchema", "PruneLogsSchema",
+                    "PingMonitorSchema", "SessionSettingsSchema", "PortControlSchema", "ShunIpSchema", "PruneLogsSchema",
                     # Rilevamento del gateway via traceroute: schema del corpo
                     # di POST /api/diagnose/traceroute-gateway (rotta sotto
                     # /api/diagnose, gia' in NEW_PREFIXES).
