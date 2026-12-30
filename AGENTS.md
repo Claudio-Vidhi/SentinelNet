@@ -99,7 +99,7 @@ Non-negotiable, verify by running them and reading the output:
 ```sh
 uv run pyrefly check                          # 0 errors
 uv run python scripts/check_frontend.py       # if static/js or templates/ changed
-uv run pytest tests -n 4                      # all green
+uv run pytest tests -n 8                      # all green
 uv run python scripts/check_no_private_data.py  # nessun dato di cliente
 graphify update .                             # after code changes
 ```

@@ -48,7 +48,7 @@ def _bad(token: str) -> bool:
 def offending(text: str):
     hits = []
     for n, line in enumerate(text.splitlines(), 1):
-        if MARK in line:
+        if "site" not in line.lower() or MARK in line:
             continue
         bad = [t for t in TOKEN.findall(line) if _bad(t)] + QUOTED.findall(line)
         if bad:

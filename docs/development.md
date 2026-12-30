@@ -63,7 +63,7 @@ importing project modules — that ordering is load-bearing, since
 `data_config.DATA_DIR` is resolved at import time.
 
 ```sh
-uv run pytest tests -n 4                           # everything
+uv run pytest tests -n 8                           # everything
 uv run pytest tests/test_db.py                     # one file
 ```
 
@@ -72,10 +72,15 @@ pytest executes unchanged. Use it rather than `unittest discover`, which
 collects only `TestCase` methods and therefore silently skips the module-level
 `def test_*()` functions some files use — twelve of them in
 `test_switch_provisioner.py` and the since-retired FortiGate provisioner went unrun for
-exactly that reason. `-n 4` splits the suite across four processes; each worker
+exactly that reason. `-n 8` splits the suite across eight processes; each worker
 is its own process, so the per-worker `SENTINELNET_DATA_DIR` stays isolated.
-Prefer `-n 4` over `-n auto`: oversubscribing every core is slower here, and it
-starves the latency assertion in `test_load_5kpps_loop_latency`.
+On 12 logical CPUs `-n 8` takes less than half the time of `-n 4`; use fewer on a
+smaller machine. Not `-n auto`: taking every core starves the latency assertion
+in `test_load_5kpps_loop_latency`. So does a second suite running at the same time.
+
+`tests/conftest.py` keeps two slow things out of the run: `icacls` (Windows) is a
+no-op, and TCP connections to the RFC 5737 example addresses are refused at once.
+A test about real file permissions puts `real_restrict_permissions` back.
 
 Run from the repository root. `uv run python tests/test_db.py` fails with
 `ModuleNotFoundError: core`, because that puts `tests/` on `sys.path` instead

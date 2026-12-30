@@ -185,7 +185,7 @@ def _names_regex(names):
 def scan():
     """Ritorna [(percorso, riga, spiegazione)]; lista vuota = albero pulito."""
     problems = []
-    names_rx = _names_regex(real_names())
+    names = real_names()
     for rel in tracked_files():
         if FORBIDDEN_TRACKED.search(rel):
             problems.append((rel, 0, "file di stato tracciato"))
@@ -197,10 +197,15 @@ def scan():
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        # Hundreds of names in one case-insensitive regex are slow on every line:
+        # a plain substring search first leaves only the few this file may hold.
+        low = text.lower()
+        names_rx = _names_regex([name for name in names if name in low])
+        secrets = [(rx, what) for rx, what in SECRET_PATTERNS if rx.search(text)]
         for n, line in enumerate(text.splitlines(), 1):
             if "check-private-data: ok" in line:
                 continue
-            for pattern, what in SECRET_PATTERNS:
+            for pattern, what in secrets:
                 if pattern.search(line):
                     problems.append((rel, n, what))
             if names_rx and not rel.startswith("static/vendor/"):

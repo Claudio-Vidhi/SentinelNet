@@ -144,7 +144,7 @@ documentation, not from `data/`.
 root:
 
 ```sh
-uv run pytest tests -n 4                         # everything
+uv run pytest tests -n 8                         # everything
 uv run pytest tests/test_db.py                   # one file
 ```
 

@@ -34,6 +34,7 @@ its own `tempfile.mkdtemp()` plus `patch.object(mod, "CONST", path)`.
 """
 
 import os
+import socket
 import tempfile
 
 # Chosen before anything else imports: pytest loads conftest ahead of the test
@@ -44,6 +45,27 @@ os.environ["SENTINELNET_DATA_DIR"] = SUITE_DATA_DIR
 from core import data_config  # noqa: E402
 
 data_config.DATA_DIR = SUITE_DATA_DIR
+
+# On Windows every write of a sensitive file runs icacls twice: thousands of
+# processes per run. test_secret_file_permissions puts the real one back.
+real_restrict_permissions = data_config.restrict_permissions
+if os.name == "nt":
+    data_config.restrict_permissions = lambda path: None
+
+# Example addresses (RFC 5737) never answer: a getter somebody forgot to mock
+# waited 4 s per connection. Refuse at once. UDP connect() sends nothing.
+_EXAMPLE_NETS = ("192.0.2.", "198.51.100.", "203.0.113.")
+_real_connect = socket.socket.connect
+
+
+def _connect(self, address):
+    if (self.type == socket.SOCK_STREAM and isinstance(address, tuple)
+            and str(address[0]).startswith(_EXAMPLE_NETS)):
+        raise ConnectionRefusedError(f"tests never connect to {address[0]}")
+    return _real_connect(self, address)
+
+
+socket.socket.connect = _connect
 
 # Importing each owner binds its constants NOW, under the directory above.
 # Adding a new `X = data_config.get_path(...)` at module level means adding its

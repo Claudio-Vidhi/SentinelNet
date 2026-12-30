@@ -10,6 +10,11 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Changed
+
+- On Windows, saving users, probes and other protected files is faster: the
+  account's SID is looked up once per run instead of twice per save.
+
 ## [0.79.1] - 2026-12-30
 
 ### Fixed

@@ -14,7 +14,7 @@ and on POSIX ``os.replace`` carries the source's mode onto the destination.
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 _TMP_DATA_DIR = tempfile.mkdtemp(prefix="sentinelnet_test_secperm_")
 os.environ["SENTINELNET_DATA_DIR"] = _TMP_DATA_DIR
@@ -89,6 +89,13 @@ class AclsAreGrantedBySid(unittest.TestCase):
         returncode = 0
         stderr = b""
 
+    def setUp(self):
+        from tests.conftest import real_restrict_permissions
+        p = patch.object(data_config, "restrict_permissions",
+                         real_restrict_permissions)
+        p.start()
+        self.addCleanup(p.stop)
+
     def _argv_for(self, sid):
         calls = []
 
@@ -134,6 +141,20 @@ class AclsAreGrantedBySid(unittest.TestCase):
             out = subprocess.run(["icacls", target], capture_output=True,
                                  timeout=15).stdout.decode(errors="ignore")
         self.assertNotIn("(I)", out, f"permessi ancora ereditati:\n{out}")
+
+
+class OwnSidIsAskedOnce(unittest.TestCase):
+
+    def test_success_is_remembered_and_failure_is_not(self):
+        ok = Mock(returncode=0, stdout=b'"HOST\\user","S-1-5-21-1-2-3-1001"\r\n')
+        with patch.object(data_config, "_own_sid", None), \
+             patch.object(data_config.subprocess, "run",
+                          side_effect=[OSError("busy"), ok]) as run:
+            self.assertIsNone(data_config._current_user_sid())
+            for _ in range(3):
+                self.assertEqual(data_config._current_user_sid(),
+                                 "S-1-5-21-1-2-3-1001")
+            self.assertEqual(run.call_count, 2)
 
 
 class ExistingFilesAreRepaired(unittest.TestCase):

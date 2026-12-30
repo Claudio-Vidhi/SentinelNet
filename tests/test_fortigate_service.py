@@ -570,6 +570,7 @@ class PoliciesWithStatsTest(unittest.TestCase):
     def _run(self, stats_side_effect=None):
         with mock.patch.object(fgs, "get_firewall_policy_objects",
                                return_value={"source": "api", "data": self.CONFIG}), \
+             mock.patch.object(fgs, "_address_map", return_value={}), \
              mock.patch.object(fgs, "get_policy_stats",
                                side_effect=stats_side_effect,
                                return_value={"source": "api", "data": self.STATS}):

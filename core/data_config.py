@@ -60,13 +60,22 @@ _SID_SYSTEM = "*S-1-5-18"
 _SID_ADMINISTRATORS = "*S-1-5-32-544"
 
 
+_own_sid = None
+
+
 def _current_user_sid():
     """SID of the account running this process, or None.
 
     ``whoami /user`` answers for ANY account, the machine account of a service
     included -- precisely the one %USERNAME% could name but icacls could not
     resolve.
+
+    Asked once: the account of a running process does not change. A failure is
+    not remembered, or one timeout would drop the own grant until restart.
     """
+    global _own_sid
+    if _own_sid:
+        return _own_sid
     try:
         res = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"],
                              capture_output=True, timeout=15)
@@ -75,7 +84,8 @@ def _current_user_sid():
         # '"DOMAIN\\user","S-1-5-21-..."' -- the SID is the second CSV field.
         fields = res.stdout.decode(errors="ignore").strip().split('","')
         if len(fields) == 2:
-            return fields[1].strip('"\r\n ') or None
+            _own_sid = fields[1].strip('"\r\n ') or None
+            return _own_sid
     except (OSError, subprocess.SubprocessError):
         pass
     return None
