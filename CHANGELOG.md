@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.79.1] - 2026-12-30
+
 ### Fixed
 
 - Static routes read from a backup show their exit interface on Juniper, Palo
