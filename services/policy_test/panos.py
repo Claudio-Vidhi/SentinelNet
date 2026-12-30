@@ -246,7 +246,9 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
 
         # set network interface ethernet <if> layer3 [units <unit>] ip <ip/cidr>
         if toks[1] == "network" and toks[2] == "interface":
-            if "ip" in toks:
+            if toks[-2:] == ["link-state", "down"] and len(toks) >= 7:
+                interfaces.setdefault(toks[4], {})["shutdown"] = True
+            elif "ip" in toks:
                 ip_idx = toks.index("ip")
                 if ip_idx + 1 < len(toks):
                     ip_cidr = toks[ip_idx + 1]
@@ -259,6 +261,12 @@ def _parse_set_cli(content: str) -> Dict[str, Any]:
                         ifname = ""
                     if ifname:
                         interfaces.setdefault(ifname, {})["ip_cidr"] = ip_cidr
+            continue
+
+        # set network virtual-router <vr> interface [ if1 if2 ]
+        if toks[1:3] == ["network", "virtual-router"] and toks[4:5] == ["interface"]:
+            for ifn in toks[5:]:
+                interfaces.setdefault(ifn, {})["vrf"] = "" if toks[3] == "default" else toks[3]
             continue
 
         # set network virtual-router <vr> routing-table ip static-route <name> destination|nexthop|interface|metric ...
@@ -424,13 +432,17 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
             net = ipaddress.ip_network(ip_cidr, strict=False)
             info["ip"] = str(ipaddress.ip_interface(ip_cidr).ip)
             info["network"] = str(net)
-            if isinstance(net, ipaddress.IPv4Network):
+            # A subinterface is down with its port.
+            if (env.interfaces.get(ifname.split(".")[0]) or {}).get("shutdown"):
+                info["shutdown"] = True
+            if isinstance(net, ipaddress.IPv4Network) and not info.get("shutdown"):
                 routes.append(Route(
                     prefix=str(net),
                     prefix_cube=Cube.from_cidr(str(net.network_address), net.prefixlen),
                     interface=ifname,
                     source="connected",
                     distance=0,
+                    vrf=info.get("vrf") or "",
                 ))
         except ValueError:
             pass
@@ -452,6 +464,8 @@ def parse_panos_config(content: str) -> PanOSPolicyEnvironment:
             except ValueError:
                 pass
     env.route_table = RouteTable(routes=routes)
+    for r in routes:
+        r.interface = env.route_table.static_egress(r)
 
     # NAT rules -> VIP dictionary (for DNAT in path_trace)
     for nr in env.nat_rules:

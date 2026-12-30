@@ -225,10 +225,12 @@ def _parse_static_route(line):
     if rest[:1] == ['vrf'] and len(rest) >= 2:
         vrf = rest[1]
         rest = rest[2:]
+    if rest and '/' in rest[0]:  # NX-OS: ip route 10.0.0.0/8 <next hop>
+        rest = rest[0].split('/', 1) + rest[1:]
     if len(rest) < 3:
         return None
     net, mask, nexthop = rest[0], rest[1], rest[2]
-    pfx = _mask_to_prefix(mask)
+    pfx = int(mask) if mask.isdigit() else _mask_to_prefix(mask)
     prefix = f"{net}/{pfx}" if pfx is not None else f"{net} {mask}"
     tail = rest[3:]
     name = ""
@@ -237,8 +239,8 @@ def _parse_static_route(line):
         idx = tail.index('name')
         name = ' '.join(tail[idx + 1:]).strip()
         tail = tail[:idx]
-    for t in tail:
-        if t.isdigit():
+    for prev, t in zip([''] + tail, tail):
+        if t.isdigit() and prev not in ('tag', 'track'):
             ad = t
             break
     return {"prefix": prefix, "next_hop": nexthop, "ad": ad, "name": name, "vrf": vrf,
@@ -355,7 +357,7 @@ def analyze_config(content):
             # VRF forwarding on interface
             for b in body:
                 s = b.strip().lower()
-                m = re.match(r'(?:ip\s+)?vrf forwarding (\S+)', s)
+                m = re.match(r'(?:ip\s+)?vrf (?:forwarding|member) (\S+)', s)
                 if m:
                     vname = b.strip().split()[-1]
                     vrfs.setdefault(vname, {"name": vname, "rd": "", "interfaces": []})
@@ -398,7 +400,7 @@ def analyze_config(content):
             continue
 
         # --- VRF ---
-        m = re.match(r'(?:ip vrf|vrf definition) (\S+)', low)
+        m = re.match(r'(?:ip vrf|vrf definition|vrf context) (\S+)', low)
         if m:
             vname = header.strip().split()[-1]
             v = vrfs.setdefault(vname, {"name": vname, "rd": "", "interfaces": []})
@@ -406,6 +408,10 @@ def analyze_config(content):
                 bs = b.strip()
                 if bs.lower().startswith('rd '):
                     v["rd"] = bs[3:].strip()
+                elif bs.lower().startswith('ip route '):  # NX-OS nests them here
+                    r = _parse_static_route(bs)
+                    if r:
+                        static_routes.append({**r, "vrf": vname})
             continue
 
         # --- Numbered ACLs ---

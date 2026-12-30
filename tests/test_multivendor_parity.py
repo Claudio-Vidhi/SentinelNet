@@ -11,6 +11,8 @@ from services import route_table
 from services.netsec_audit.benchmarks import cis_junos, cis_nxos, cis_panos, iec62443_ot
 from services.path_trace import trace
 from services.policy_test.engine import evaluate
+from services.policy_test.findings import find_routing_defects
+from services.policy_test.ios import parse_ios_config
 from services.policy_test.junos import parse_junos_config
 from services.policy_test.model import Flow
 from services.policy_test.panos import parse_panos_config
@@ -180,6 +182,72 @@ class TestMultiVendorParity(unittest.TestCase):
         self.assertGreater(len(cis_junos.RULES), 0)
         self.assertGreater(len(cis_nxos.RULES), 0)
         self.assertGreater(len(iec62443_ot.RULES), 0)
+
+    def _exits(self, env):
+        return {(r.prefix, r.next_hop): r.interface for r in env.route_table.routes if r.source == "static"}
+
+    def test_junos_interface_next_hop_is_not_a_route_to_nowhere(self):
+        env = parse_junos_config("set routing-options static route 10.30.0.0/16 next-hop st0.0\n"
+                                 "set routing-options static route 10.50.0.0/16 next-hop 192.0.2.9\n")
+        self.assertEqual(self._exits(env), {("10.30.0.0/16", None): "st0.0", ("10.50.0.0/16", "192.0.2.9"): ""})
+        self.assertEqual([f.params["prefix"] for f in find_routing_defects(env.route_table)], ["10.50.0.0/16"])
+
+    def test_junos_resolve_only_through_installed_routes(self):
+        env = parse_junos_config(
+            "set interfaces ge-0/0/1 unit 0 family inet address 192.0.2.1/24\n"
+            "set routing-options static defaults resolve\n"
+            "set routing-options static route 10.1.0.0/16 next-hop 192.0.2.2\n"
+            "set routing-options static route 10.2.0.0/16 next-hop 10.1.0.1\n"
+            "set routing-options static route 10.2.0.0/16 no-resolve\n"
+            "set routing-options static route 10.3.0.0/16 next-hop 10.2.0.1\n"
+            "set routing-options static route 10.4.0.0/16 next-hop 10.1.0.1\n")
+        self.assertEqual(self._exits(env), {
+            ("10.1.0.0/16", "192.0.2.2"): "ge-0/0/1.0", ("10.2.0.0/16", "10.1.0.1"): "",
+            ("10.3.0.0/16", "10.2.0.1"): "", ("10.4.0.0/16", "10.1.0.1"): "ge-0/0/1.0"})
+
+    def test_junos_disabled_interface_has_no_connected_route(self):
+        env = parse_junos_config("set interfaces ge-0/0/1 disable\n"
+                                 "set interfaces ge-0/0/1 unit 7 family inet address 192.0.2.1/24\n")
+        self.assertEqual(env.route_table.routes, [])
+        self.assertTrue(env.interfaces["ge-0/0/1.7"]["shutdown"])
+
+    def test_panos_subinterface_of_a_down_port_has_no_connected_route(self):
+        env = parse_panos_config(
+            "set network interface ethernet ethernet1/4 link-state down\n"
+            "set network interface ethernet ethernet1/4 layer3 units ethernet1/4.10 ip 192.0.2.1/24\n")
+        self.assertEqual(env.route_table.routes, [])
+        self.assertTrue(env.interfaces["ethernet1/4.10"]["shutdown"])
+
+    def test_panos_xml_reads_aggregate_loopback_and_tunnel_addresses(self):
+        unit = '<{0}><units><entry name="{0}.1"><ip><entry name="{1}"/></ip></entry></units></{0}>'
+        env = parse_panos_config(
+            '<config><network><interface><aggregate-ethernet><entry name="ae1"><layer3><ip>'
+            '<entry name="192.0.2.1/24"/></ip></layer3></entry></aggregate-ethernet>'
+            + unit.format("loopback", "10.0.0.1/32") + unit.format("tunnel", "10.0.1.1/30")
+            + '</interface><virtual-router><entry name="default"><routing-table><ip><static-route>'
+            '<entry name="r"><destination>10.9.0.0/16</destination><nexthop><ip-address>192.0.2.2'
+            '</ip-address></nexthop></entry></static-route></ip></routing-table></entry></virtual-router>'
+            '</network></config>')
+        self.assertEqual({r.interface for r in env.route_table.connected_subnets()},
+                         {"ae1", "loopback.1", "tunnel.1"})
+        self.assertEqual(self._exits(env), {("10.9.0.0/16", "192.0.2.2"): "ae1"})
+
+    def test_panos_policy_still_evaluates_in_a_named_virtual_router(self):
+        env = parse_panos_config(
+            PANOS_SET.replace("virtual-router default", "virtual-router OT-VR")
+            + "set network virtual-router OT-VR interface [ ethernet1/1 ethernet1/2 ]\n")
+        self.assertEqual({r.vrf for r in env.route_table.routes}, {"OT-VR"})
+        for port, verdict in ((502, "PERMIT"), (22, "DENY")):
+            self.assertEqual(evaluate(env, Flow("10.20.0.5", "192.0.2.10", "tcp", dport=port,
+                                                ingress_intf="ethernet1/1")).verdict, verdict)
+
+    def test_nxos_next_hop_in_another_vrf(self):
+        env = parse_ios_config(
+            "interface Vlan10\n  vrf member RED\n  ip address 192.0.2.1/24\n"
+            "interface Vlan20\n  ip address 192.0.2.1/24\n"
+            "ip route 10.1.0.0/16 192.0.2.2 vrf RED\nip route 10.2.0.0/16 192.0.2.3\n")
+        self.assertEqual(self._exits(env), {("10.1.0.0/16", "192.0.2.2"): "Vlan10",
+                                            ("10.2.0.0/16", "192.0.2.3"): "Vlan20"})
 
     def test_path_trace_multivendor_panos_to_junos(self):
         rows_by_device = {

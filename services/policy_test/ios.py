@@ -535,7 +535,7 @@ def _static_route_distance(tail: List[str]) -> int:
     a longest-prefix tie. So keyword/value pairs are consumed as pairs, and
     only a number that stands on its own counts.
     """
-    keywords_with_value = {"name", "tag", "track", "metric"}
+    keywords_with_value = {"name", "tag", "track", "metric", "vrf"}
     idx = 0
     while idx < len(tail):
         tok = tail[idx].lower()
@@ -822,6 +822,8 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
                 else:
                     egress_iface = nexthop
                 ad = _static_route_distance(rest_toks[2:])
+                # '... 192.0.2.1 vrf X': the next hop is in another VRF.
+                hop_vrf = next((b for a, b in zip(rest_toks[2:], rest_toks[3:]) if a == "vrf"), None)
                 static_routes.append(Route(
                     prefix=str(net_obj),
                     prefix_cube=p_cube,
@@ -830,6 +832,7 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
                     source="static",
                     distance=ad,
                     vrf=vrf,
+                    next_hop_vrf="" if hop_vrf == "default" else hop_vrf,
                 ))
             except Exception:
                 pass
@@ -1033,24 +1036,8 @@ def parse_ios_config(config_text: str) -> IOSPolicyEnvironment:
         if re.fullmatch(r"null\s*0", sr.interface, re.IGNORECASE):
             sr.source = "discard"
 
-    def _egress_for(hop: str, vrf: str) -> str:
-        for _ in range(8):  # ponytail: recursion depth cap, also stops loops
-            hop_int = ip_to_int(hop)
-            conn = next((cr for cr in connected_routes
-                         if cr.vrf == vrf and cr.prefix_cube.contains_ip(hop_int)), None)
-            if conn:
-                return conn.interface
-            via = RouteTable([r for r in static_routes
-                              if r.vrf == vrf and not r.prefix_cube.is_any()]).lookup(hop)
-            if via is None or via.source == "discard":
-                return ""
-            if via.interface:
-                return via.interface
-            hop = via.next_hop or ""
-        return ""
-
-    egress_of = [sr.interface or _egress_for(sr.next_hop, sr.vrf) if sr.next_hop
-                 else sr.interface for sr in static_routes]
+    configured = RouteTable(connected_routes + static_routes)
+    egress_of = [configured.static_egress(sr) for sr in static_routes]
     resolved_static: List[Route] = []
     for sr, egress in zip(static_routes, egress_of):
         sr.interface = egress

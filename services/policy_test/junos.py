@@ -94,6 +94,9 @@ def parse_junos_config(content: str) -> JunosPolicyEnvironment:
     srx_policies: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     srx_order: List[Tuple[str, str, str]] = []
     static_entries: Dict[str, Dict[str, Any]] = {}
+    static_defaults: Dict[str, Any] = {}
+    disabled: Set[str] = set()
+    instance_of: Dict[str, str] = {}
     addr_raw: Dict[str, str] = {}
     addr_sets: Dict[str, List[str]] = {}
     app_sets: Dict[str, List[str]] = {}
@@ -112,6 +115,18 @@ def parse_junos_config(content: str) -> JunosPolicyEnvironment:
         # set system host-name SRX-01
         if toks[1] == "system" and toks[2] == "host-name" and len(toks) >= 4:
             env.hostname = toks[3]
+            continue
+
+        # set interfaces <if> [unit <u>] disable
+        if toks[1] == "interfaces" and (toks[3:] == ["disable"]
+                                        or toks[3:4] == ["unit"] and toks[5:] == ["disable"]):
+            disabled.add(".".join([toks[2]] + toks[4:5]))
+            continue
+
+        # set routing-instances <name> interface <if>
+        # shortcut: the statics of an instance are not read, only its interfaces; add them on request.
+        if toks[1] == "routing-instances" and len(toks) >= 5 and toks[3] == "interface":
+            instance_of[toks[4]] = toks[2]
             continue
 
         # set interfaces <if> unit <u> family inet address <ip/cidr>
@@ -138,16 +153,29 @@ def parse_junos_config(content: str) -> JunosPolicyEnvironment:
                     pass
             continue
 
-        # set routing-options static route <prefix> next-hop <ip>
-        if toks[1] == "routing-options" and len(toks) >= 6 and toks[2] == "static" and toks[3] == "route":
-            prefix = toks[4]
-            sr = static_entries.setdefault(prefix, {"prefix": prefix, "ad": 5})
-            if toks[5] == "next-hop" and len(toks) >= 7:
-                sr["next_hop"] = toks[6]
-            elif toks[5] in ("discard", "reject"):
+        # set routing-options static route <prefix> next-hop <ip|interface>
+        # set routing-options static route <prefix> qualified-next-hop <ip|interface> [preference <n>]
+        # set routing-options static defaults preference <n> | resolve
+        if toks[1:3] == ["routing-options", "static"] and len(toks) >= 5:
+            if toks[3] == "defaults":
+                sr, attrs = static_defaults, toks[4:]
+            elif toks[3] == "route" and len(toks) >= 6:
+                sr, attrs = static_entries.setdefault(toks[4], {"hops": {}}), toks[5:]
+            else:
+                continue
+            if attrs[0] == "next-hop" and len(attrs) >= 2:
+                for hop in attrs[1:] if "[" in s else attrs[1:2]:
+                    sr["hops"].setdefault(hop, None)
+            elif attrs[0] == "qualified-next-hop" and len(attrs) >= 2:
+                sr["hops"].setdefault(attrs[1], None)
+                if attrs[2:3] == ["preference"] and attrs[-1].isdigit():
+                    sr["hops"][attrs[1]] = int(attrs[-1])
+            elif attrs[0] in ("discard", "reject"):
                 sr["discard"] = True
-            elif toks[5] == "preference" and len(toks) >= 7 and toks[6].isdigit():
-                sr["ad"] = int(toks[6])
+            elif attrs[0] in ("resolve", "no-resolve"):
+                sr["resolve"] = attrs[0] == "resolve"
+            elif attrs[0] == "preference" and len(attrs) >= 2 and attrs[1].isdigit():
+                sr["ad"] = int(attrs[1])
             continue
 
         # set applications application <name> protocol tcp|udp destination-port <port>
@@ -245,17 +273,41 @@ def parse_junos_config(content: str) -> JunosPolicyEnvironment:
         if c is not None:
             env.addresses[aname] = [c]
 
-    for sr in static_entries.values():
-        c = _net_cube(sr["prefix"])
-        if c is not None:
-            routes.append(Route(
-                prefix=sr["prefix"],
+    for ifname, info in env.interfaces.items():
+        if ifname in instance_of:
+            info["vrf"] = instance_of[ifname]
+        if ifname in disabled or ifname.rsplit(".", 1)[0] in disabled:
+            info["shutdown"] = True
+    routes = [r for r in routes if not env.interfaces[r.interface].get("shutdown")]
+    for r in routes:
+        r.vrf = instance_of.get(r.interface, "")
+
+    connected = list(routes)
+    indirect: List[Route] = []
+    for prefix, sr in static_entries.items():
+        c = _net_cube(prefix)
+        if c is None:
+            continue
+        sr = {**static_defaults, **sr}
+        discard = sr.get("discard")
+        for hop, preference in ({None: None} if discard else sr["hops"] or {None: None}).items():
+            is_ip = bool(hop) and hop[0].isdigit()  # interface names start with a letter
+            r = Route(
+                prefix=prefix,
                 prefix_cube=c,
-                next_hop=sr.get("next_hop"),
-                interface="discard" if sr.get("discard") else "",
-                source="discard" if sr.get("discard") else "static",
-                distance=sr.get("ad", 5),
-            ))
+                next_hop=hop if is_ip else None,
+                interface="discard" if discard else "" if is_ip else hop or "",
+                source="discard" if discard else "static",
+                distance=sr.get("ad", 5) if preference is None else preference,
+            )
+            r.interface = RouteTable(connected).static_egress(r, recursive=False)
+            if sr.get("resolve") and r.next_hop and not r.interface:
+                indirect.append(r)
+            routes.append(r)
+    # Only a route with 'resolve' may go through another one, if that one is installed.
+    installed = RouteTable([r for r in routes if r.interface or r in indirect])
+    for r in indirect:
+        r.interface = installed.static_egress(r)
     env.route_table = RouteTable(routes=routes)
 
     # Members first, sets last: a set may name another set.

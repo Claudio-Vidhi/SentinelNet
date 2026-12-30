@@ -969,8 +969,16 @@ def trace(dst, start_ip, rows_by_device, addresses, devices_by_ip,
             in_cfg = ifaces_cfg.get(ingress_iface) or next(
                 (v for k, v in ifaces_cfg.items() if k.lower() == ingress_iface.lower()), None
             )
-            if in_cfg and in_cfg.get("vrf") and (len(hops) > 0 or not cur_vrf):
-                cur_vrf = in_cfg["vrf"]
+            # A VRF is local to its device: past the first hop the name of the
+            # previous one means nothing here, global table included.
+            if in_cfg and (len(hops) > 0 or not cur_vrf):
+                cur_vrf = in_cfg.get("vrf") or ""
+        elif not cur_vrf:
+            # Ingress unknown, but a single table (a PAN-OS virtual router
+            # with its own name): there is no other one to look in.
+            tables = {r.get("vrf") or "" for r in rows_by_device[current]}
+            if len(tables) == 1:
+                cur_vrf = tables.pop()
 
         loop_key = (current, cur_vrf)
         if loop_key in seen:

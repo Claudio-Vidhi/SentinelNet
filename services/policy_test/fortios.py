@@ -473,13 +473,9 @@ def parse_fortios_config(config_text: str) -> FortiOSPolicyEnvironment:
 
             egress_intf = device
             if gw and not egress_intf:
-                try:
-                    gw_int = ip_to_int(gw)
-                    matched = next((cr for cr in connected_routes if cr.prefix_cube.contains_ip(gw_int)), None)
-                    if matched:
-                        egress_intf = matched.interface
-                except Exception:
-                    pass
+                matched = RouteTable(connected_routes).lookup(gw, vrf)
+                if matched:
+                    egress_intf = matched.interface
 
             for p_cube in dst_cubes:
                 pfx_len = mask_to_prefix_len(p_cube.mask) or 0

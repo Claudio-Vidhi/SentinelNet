@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import app_server  # noqa: E402
 from security import user_manager  # noqa: E402
 from services import fortigate_service, route_table  # noqa: E402
+from tests import route_exit_samples as samples  # noqa: E402
 
 PASS = "PasswordSicura1!"
 
@@ -708,6 +709,96 @@ interface Vlan30
         self.assertIn("SSH fallito", message)
         self.assertIn("backup", message)
         self.assertIn("statiche", message)
+
+
+class ExitInterfacesFromBackup(unittest.TestCase):
+    """Every static whose exit the configuration gives shows it; the others
+    stay empty. End to end: detection, analysis and policy parser."""
+
+    FORTIOS = """config system interface
+    edit "port1"
+        set vrf 5
+        set ip 10.1.10.1 255.255.255.0
+    next
+    edit "port2"
+        set ip 10.1.10.1 255.255.255.0
+    next
+end
+config router static
+    edit 1
+        set dst 10.2.0.0 255.255.0.0
+        set gateway 10.1.10.2
+    next
+    edit 2
+        set dst 10.3.0.0 255.255.0.0
+        set gateway 192.0.2.254
+    next
+end
+"""
+
+    def _rows(self, vendor, config):
+        from ai import config_analyzer
+        device = {"IP": "192.0.2.9", "Hostname": "dev-01", "Vendor": vendor, "Group": "sede-a"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "backup.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(config)
+            with mock.patch("services.inventory_manager.get_all_devices", return_value=[device]), \
+                 mock.patch("ai.config_analyzer.analyze_device_cached",
+                            side_effect=config_analyzer.analyze_device), \
+                 mock.patch("ai.config_analyzer._find_freshest_backup",
+                            return_value=(path, "sede-a")):
+                out = route_table.routes_from_backup(device, connected=True)
+        assert out is not None
+        return out["rows"]
+
+    def _check(self, vendor, config, statics, connected):
+        rows = self._rows(vendor, config)
+        found = [(r["vrf"], r["network"], r["gateway"], r["interface"])
+                 for r in rows if r["type"] == "static"]
+        self.assertEqual(set(found), statics)
+        self.assertEqual(len(found), len(statics), "no static twice")
+        self.assertEqual({(r["vrf"], r["network"], r["interface"])
+                          for r in rows if r["type"] == "connected"}, connected)
+        return rows
+
+    def test_ios(self):
+        self._check("cisco", samples.IOS_ROUTES, samples.IOS_STATICS, {
+            ("", "192.0.2.0/24", "GigabitEthernet0/1"),
+            ("", "198.51.100.0/24", "GigabitEthernet0/2"),
+            ("RED", "203.0.113.0/24", "GigabitEthernet0/3")})
+
+    def test_nxos(self):
+        rows = self._check("cisco_nxos", samples.NXOS_ROUTES, samples.NXOS_STATICS, {
+            ("", "192.0.2.0/24", "Ethernet1/1"),
+            ("", "198.51.100.0/24", "Ethernet1/2"),
+            ("RED", "203.0.113.0/24", "Ethernet1/3")})
+        self.assertEqual([r["distance"] for r in rows if r["network"] == "10.20.0.0/16"], [20],
+                         "the tag is not the distance")
+
+    def test_junos(self):
+        rows = self._check("juniper", samples.JUNOS_ROUTES, samples.JUNOS_STATICS, {
+            ("", "192.0.2.0/24", "ge-0/0/1.0"),
+            ("", "198.51.100.0/24", "ge-0/0/2.0"),
+            ("", "203.0.113.0/24", "ge-0/0/3.0"),
+            ("", "10.98.0.0/30", "st0.0"),
+            ("RED", "10.99.0.0/24", "ge-0/0/5.0")})
+        self.assertEqual({r["gateway"]: r["distance"] for r in rows if r["network"] == "10.32.0.0/16"},
+                         {"198.51.100.2": 200, "203.0.113.2": 7})
+
+    def test_panos_set_and_xml(self):
+        for config in (samples.PANOS_ROUTES, samples.PANOS_ROUTES_XML):
+            with self.subTest(xml=config.startswith("<")):
+                self._check("paloalto", config, samples.PANOS_STATICS, {
+                    ("", "192.0.2.0/24", "ethernet1/1"),
+                    ("", "198.51.100.0/24", "ethernet1/2"),
+                    ("RED", "203.0.113.0/24", "ethernet1/3")})
+
+    def test_fortios(self):
+        self._check("fortinet", self.FORTIOS, {
+            ("", "10.2.0.0/16", "10.1.10.2", "port2"),
+            ("", "10.3.0.0/16", "192.0.2.254", "")},
+            {("5", "10.1.10.0/24", "port1"), ("", "10.1.10.0/24", "port2")})
 
 
 class RouteApi(unittest.TestCase):

@@ -638,6 +638,37 @@ end
         self.assertEqual(out["effective_flow"]["dst_ip"], "192.0.2.10")
         self.assertEqual(out["hops"][1]["security"]["verdict"], "PERMIT")
 
+    def test_a_named_virtual_router_does_not_follow_the_packet_to_the_next_device(self):
+        # A VRF is local to its device: the switch after the firewall answers
+        # with its own global table.
+        from services.policy_test.ios import parse_ios_config
+        from services.policy_test.panos import parse_panos_config
+        fw = dict(FW_EDGE, IP="192.0.2.40", Hostname="fw-pa", Vendor="paloalto")
+        sw = dict(SWITCH, IP="192.0.2.254", Hostname="sw-core")
+        envs = {
+            fw["IP"]: parse_panos_config(
+                "set network interface ethernet ethernet1/1 layer3 ip 10.20.0.1/24\n"
+                "set network interface ethernet ethernet1/2 layer3 ip 192.0.2.40/24\n"
+                "set network virtual-router VR-1 interface [ ethernet1/1 ethernet1/2 ]\n"
+                "set network virtual-router VR-1 routing-table ip static-route r destination 10.30.0.0/16\n"
+                "set network virtual-router VR-1 routing-table ip static-route r nexthop ip-address 192.0.2.254\n"
+                "set rulebase security rules all action allow\n"),
+            sw["IP"]: parse_ios_config(
+                "interface Vlan10\n ip address 192.0.2.254 255.255.255.0\n"
+                "interface Vlan30\n ip address 10.30.0.1 255.255.0.0\n")}
+        rows, addrs = {}, {}
+        for dev in (fw, sw):
+            rows[dev["IP"]], addrs[dev["IP"]] = path_trace.supplement_from_backup_env(
+                dev, [], [], {"policy_env": envs[dev["IP"]]})
+        contexts = {ip: {"policy_env": env} for ip, env in envs.items()}
+        # Without a source the ingress is unknown: the only table is the answer.
+        for src in ("10.20.0.99", ""):
+            out = path_trace.trace("10.30.0.50", fw["IP"], rows, addrs, {fw["IP"]: fw, sw["IP"]: sw},
+                                   src_ip=src, hop_contexts=contexts)
+            self.assertEqual([(h["vrf"], h["egress_iface"]) for h in out["hops"]],
+                             [("VR-1", "ethernet1/2"), ("", "Vlan30")], out)
+            self.assertEqual(out["outcome"], "consegna")
+
     def test_fortigate_policy_deny_stops_trace(self):
         fw, sw, rows, addrs, devs, contexts = self._build_env()
         out = path_trace.trace(

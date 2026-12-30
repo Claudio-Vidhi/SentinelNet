@@ -10,6 +10,14 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- Static routes read from a backup show their exit interface on Juniper, Palo
+  Alto and NX-OS too, per VRF or virtual router. Juniper routes with several
+  next hops show all of them, a disabled interface no longer counts as
+  connected, and NX-OS routes inside a VRF are listed. A route whose exit the
+  configuration does not give stays empty.
+
 ## [0.79.0] - 2026-12-30
 
 ### Changed

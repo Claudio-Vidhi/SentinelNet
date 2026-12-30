@@ -148,7 +148,7 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
     services: Dict[str, Dict[str, str]] = {}
     service_groups: Dict[str, List[str]] = {}
     zones: Dict[str, List[str]] = {}
-    interfaces: Dict[str, Dict[str, str]] = {}
+    interfaces: Dict[str, Dict[str, Any]] = {}
     security_rules: List[Dict[str, Any]] = []
     nat_rules: List[Dict[str, Any]] = []
     static_routes: List[Dict[str, Any]] = []
@@ -201,8 +201,11 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
         for ifname in ifaces:
             interfaces.setdefault(ifname, {})["zone"] = zname
 
-    for eth in cfg.findall(".//network/interface/ethernet/entry") + cfg.findall(".//network/interface/vlan/units/entry"):
+    for eth in [e for kind in ("ethernet", "aggregate-ethernet", "vlan/units", "loopback/units", "tunnel/units")
+                for e in cfg.findall(f".//network/interface/{kind}/entry")]:
         iname = (eth.attrib.get("name") or "").strip()
+        if iname and (eth.findtext("link-state") or "").strip() == "down":
+            interfaces.setdefault(iname, {})["shutdown"] = True
         ip_el = eth.find("./layer3/ip/entry")
         if ip_el is None:
             ip_el = eth.find("./ip/entry")
@@ -276,6 +279,8 @@ def parse_panos_xml_config(xml_text: str) -> Dict[str, Any]:
     for vr in cfg.findall(".//network/virtual-router/entry"):
         vname = (vr.attrib.get("name") or "").strip()
         vrf = "" if vname in ("", "default") else vname
+        for ifname in _members(vr, "interface"):
+            interfaces.setdefault(ifname, {})["vrf"] = vrf
         for sr in vr.findall("./routing-table/ip/static-route/entry"):
             dest = (sr.findtext("destination") or "").strip()
             nh = (sr.findtext("./nexthop/ip-address") or "").strip()

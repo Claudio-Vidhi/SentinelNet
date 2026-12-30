@@ -593,6 +593,7 @@ class Route:
     distance: int = 1
     metric: int = 0
     vrf: str = ""
+    next_hop_vrf: Optional[str] = None  # None = the next hop is in ``vrf``
 
 
 @dataclass
@@ -635,6 +636,31 @@ class RouteTable:
 
     def connected_subnets(self) -> List[Route]:
         return [r for r in self.routes if r.source == "connected"]
+
+    def static_egress(self, route: Route, recursive: bool = True) -> str:
+        """Exit interface of a static route, "" when these routes do not give it.
+
+        The next hop must be in a connected subnet of its VRF. ``recursive``
+        also walks through other statics, never through a default route: IOS,
+        NX-OS and PAN-OS do it always, Junos only when asked.
+        """
+        if route.interface or not route.next_hop:
+            return route.interface
+        hop = route.next_hop
+        vrf = route.vrf if route.next_hop_vrf is None else route.next_hop_vrf
+        connected = RouteTable(self.connected_subnets())
+        for _ in range(8):  # ponytail: recursion depth cap, also stops loops
+            conn = connected.lookup(hop, vrf)
+            if conn:
+                return conn.interface
+            via = RouteTable([r for r in self.routes if not r.prefix_cube.is_any()]
+                             ).lookup(hop, vrf) if recursive else None
+            if via is None or via.source == "discard":
+                return ""
+            if via.interface:
+                return via.interface
+            hop = via.next_hop or ""
+        return ""
 
 
 @dataclass
