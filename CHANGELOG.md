@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-30
+
 ### Changed
 
 - Routing tables read from a backup also show the networks connected to its
