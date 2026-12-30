@@ -124,7 +124,7 @@ are not remembered: they come back while their cause persists.
 Caveats:
 
 - **Routes** come from the latest **backup** of each gateway until you press
-  «Aggiorna dai gateway», and a backup holds static routes only. Dynamic routes
+  «Aggiorna dai gateway», and only its static routes are used. Dynamic routes
   (BGP, OSPF) appear only after a live refresh, so without one `link_no_route`
   is only a warning: the route may exist in the running table.
 - **Tunnels** are read from FortiGate gateways only. A `vpn` link whose gateway

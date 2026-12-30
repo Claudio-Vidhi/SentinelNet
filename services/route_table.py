@@ -16,6 +16,7 @@ they are reported as such instead of being parsed, because a routing-table
 parser is a collector and this is not one.
 """
 import logging
+import os
 import re
 
 from services import fortigate_service, inventory_manager
@@ -490,15 +491,15 @@ def _is_agent_probe(probe_id: str) -> bool:
 
 # --- Ripiego sul backup ------------------------------------------------------
 #
-# Un apparato che non risponde lascia la vista senza le sue rotte, ed e' quasi
-# sempre il momento in cui servono. Il backup di configurazione che il prodotto
-# gia' conserva ne contiene una parte: le rotte STATICHE configurate.
+# A device that does not answer leaves the view without its routes, usually when
+# they matter most. The configuration backup the product already keeps holds
+# part of them: the configured STATIC routes and the networks CONNECTED to the
+# interfaces that are not shut down.
 #
-# Una parte, non la tabella. Dal backup non escono le rotte apprese (OSPF, BGP,
-# RIP), non escono le connesse, e nulla dice se una statica fosse attiva: la
-# next-hop poteva essere gia' irraggiungibile. Per questo ogni riga porta
-# from_backup e la risposta dichiara la data: "rotte statiche del 3 settembre"
-# e' un'informazione utile, "la tabella di routing" sarebbe una bugia.
+# Part, not the table. A backup has no learned routes (OSPF, BGP, RIP), and
+# nothing says whether an interface was up or a static active. That is why every
+# row carries from_backup and the answer states the date: "routes configured on
+# 3 September" is useful, "the routing table" would be a lie.
 
 def _hop(value: str) -> tuple:
     """(gateway, interfaccia) da una next-hop che puo' essere l'uno o l'altra.
@@ -511,8 +512,29 @@ def _hop(value: str) -> tuple:
     return "", text
 
 
-def routes_from_backup(device) -> "dict | None":
-    """Le rotte statiche dell'ultimo backup, o None se backup non ce n'e'.
+def _backup_env_routes(device) -> list:
+    """Routes the policy parser reads in the last backup: connected networks,
+    and statics with their exit interface. [] when there is no usable backup."""
+    from ai import config_analyzer
+    from services import path_trace
+    try:
+        path, _ten = config_analyzer._find_freshest_backup(device.get("IP"),
+                                                           device.get("Group") or "")
+        if not path:
+            return []
+        _kind, env = path_trace._parse_hop_backup(path, os.path.getmtime(path),
+                                                  device.get("Vendor") or "")
+        return env.route_table.routes if env else []
+    except Exception as e:
+        # The statics of the analysis are still a good answer.
+        logger.debug("backup routes not parsed for %s: %s", device.get("IP"), e)
+        return []
+
+
+def routes_from_backup(device, connected: bool = False) -> "dict | None":
+    """Le rotte statiche dell'ultimo backup, o None se non ce ne sono.
+
+    ``connected=True`` adds the networks of the interfaces not shut down.
 
     Nessuna sessione verso l'apparato: si rilegge un file che il prodotto ha
     gia'. L'analisi (IOS o FortiOS a seconda del contenuto) e' la stessa che
@@ -541,41 +563,27 @@ def routes_from_backup(device) -> "dict | None":
             "disabled": r.get("status") == "disable",
             "blackhole": bool(r.get("blackhole")),
         })
+    env_routes = []
+    if connected or not entries or any(e["gateway"] and not e["interface"] for e in entries):
+        env_routes = _backup_env_routes(device)
     if not entries:
         # Multi-vendor static-route extraction fallback (PAN-OS, Junos, NX-OS, OT switch)
-        try:
-            path, _ten = config_analyzer._find_freshest_backup(
-                device.get("IP"), device.get("Group") or ""
-            )
-            if path:
-                with open(path, encoding="utf-8", errors="ignore") as fh:
-                    raw_cfg = fh.read()
-                content = "\n".join(config_analyzer.running_config(raw_cfg))
-                cfg_kind = config_analyzer.detect_config_type(content, device)
-                if cfg_kind == "panos":
-                    from services.policy_test.panos import parse_panos_config
-                    penv = parse_panos_config(content)
-                elif cfg_kind == "junos":
-                    from services.policy_test.junos import parse_junos_config
-                    penv = parse_junos_config(content)
-                elif cfg_kind in ("ios", "nxos", "ot_switch"):
-                    from services.policy_test.ios import parse_ios_config
-                    penv = parse_ios_config(content)
-                else:
-                    penv = None
-                for rt in getattr(getattr(penv, "route_table", None), "routes", []) or []:
-                    if rt.source == "static":
-                        entries.append({
-                            "network": rt.prefix,
-                            "gateway": rt.next_hop or "",
-                            "interface": rt.interface or "",
-                            "type": "static",
-                            "vrf": getattr(rt, "vrf", "") or "",
-                            "distance": rt.distance,
-                            "from_backup": True,
-                        })
-        except Exception:
-            pass
+        entries = [{"network": rt.prefix, "gateway": rt.next_hop or "",
+                    "interface": rt.interface, "type": "static", "vrf": rt.vrf,
+                    "distance": rt.distance, "from_backup": True}
+                   for rt in env_routes if rt.source == "static"]
+    egress = {(rt.vrf, rt.prefix, rt.next_hop): rt.interface
+              for rt in env_routes if rt.source == "static"}
+    for e in entries:
+        if e["gateway"] and not e["interface"]:
+            e["interface"] = egress.get((e["vrf"], e["network"], e["gateway"]), "")
+    if connected:
+        # dict.fromkeys: two addresses of one subnet on an interface are one row.
+        nets = dict.fromkeys((rt.vrf, rt.prefix, rt.interface)
+                             for rt in env_routes if rt.source == "connected")
+        entries += [{"network": network, "gateway": "", "interface": interface,
+                     "type": "connected", "vrf": vrf, "distance": 0, "from_backup": True}
+                    for vrf, network, interface in nets]
     if not entries:
         return None
     return {"device_ip": device.get("IP"), "source": "backup",
@@ -588,20 +596,22 @@ def collect_for(device, backup_only: bool = False) -> dict:
 
     Non solleva: un apparato irraggiungibile e' una riga di errore accanto
     agli altri, non una tabella vuota per tutti. Se pero' un backup c'e', le
-    sue statiche arrivano lo stesso, marcate, con l'errore che resta accanto:
+    sue rotte arrivano lo stesso, marcate, con l'errore che resta accanto:
     dire perche' l'apparato non ha risposto conta quanto mostrare le righe."""
     if backup_only:
-        # No session at all: only the static routes of the last backup.
-        found = routes_from_backup(device)
+        # No session at all: only the last backup.
+        found = routes_from_backup(device, connected=True)
         if found:
             return found
         from ai import config_analyzer
         path, _ten = config_analyzer._find_freshest_backup(device.get("IP"),
                                                            device.get("Group") or "")
         return {"device_ip": device.get("IP"),
-                "error": "nessuna rotta statica nel backup" if path else "nessun backup"}
+                "error": "nessuna rotta nel backup" if path else "nessun backup"}
     answer = _collect_live(device)
-    fallback = routes_from_backup(device)
+    # With live rows only statics are added: an SVI that is down live must not
+    # come back as connected because the backup configures it.
+    fallback = routes_from_backup(device, connected=not answer.get("rows"))
     if not fallback:
         return answer
     if not answer.get("rows"):
@@ -628,7 +638,7 @@ def _collect_live(device) -> dict:
     """L'apparato, interrogato davvero."""
     ip = device.get("IP")
     if inventory_manager.is_manual(device):
-        # Nothing to ask: collect_for shows the static routes of the uploaded
+        # Nothing to ask: collect_for shows the routes of the uploaded
         # config, with this line as the reason there is no live table.
         return {"device_ip": ip,
                 "error": "dispositivo manuale: rotte dalla config caricata"}

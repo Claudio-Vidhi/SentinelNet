@@ -478,6 +478,8 @@
             const nets = own.filter(r => RT_ATTACHED.includes(r.type)).map(r => parseNet(r.network)).filter(Boolean);
             for (const r of own) {
                 if (!nets.length || r.type !== 'static' || r.disabled || r.blackhole || !rtIsHop(r.gateway)) continue;
+                // The backup parser already followed this hop to its interface.
+                if (r.from_backup && r.interface) continue;
                 const hop = /** @type {number} */ (ip4(r.gateway));
                 if (!nets.some(n => netContains(n, hop))) {
                     out.push({ ip: s.ip, kind: 'hop-unreachable', network: r.network, gateway: r.gateway });
@@ -637,7 +639,7 @@
         }
         _rtLoaded = chosen;
         // Only a live answer lets absence mean "no route": a device that went
-        // silent, or of which only the backup statics are known, is unknown.
+        // silent, or known only from its backup, is unknown.
         const live = new Set(_rtRows.filter(r => !r.from_backup).map(r => r.device_ip));
         const unknown = new Set(chosen.map(d => d.value).filter(ip => !live.has(ip)));
         _rtUnknown = unknown;

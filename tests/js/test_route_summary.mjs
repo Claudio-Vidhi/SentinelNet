@@ -128,4 +128,11 @@ assert.equal(rtSummaryByDevice([row(B, '10.0.0.0/8', '0.0.0.0', 'static', { inte
 assert.deepEqual(rtAnomalies([row(C, '10.0.0.0/8', '192.0.2.1', 'static', { from_backup: true })],
                              new Set()), []);
 
+// --- Backup rows with connected nets: a hop already resolved to an interface
+// (recursively, on no connected net itself) is fine; an unresolved one is not.
+const bkNet = row(C, '192.0.2.0/24', '', 'connected', { from_backup: true });
+const bkHop = extra => row(C, '10.0.0.0/8', '203.0.113.9', 'static', { from_backup: true, ...extra });
+assert.deepEqual(rtAnomalies([bkNet, bkHop()], new Set()), []);
+assert.deepEqual(kinds(rtAnomalies([bkNet, bkHop({ interface: '' })], new Set()), C), ['hop-unreachable']);
+
 console.log('route summary: ok');

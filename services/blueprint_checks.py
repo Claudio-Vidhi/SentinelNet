@@ -161,7 +161,7 @@ def _routing_checks(locs: dict, links: dict, routes: dict, tunnels: dict) -> lis
                 if any(n.version == s.version and n.prefixlen == 0 for n, _ in nets):
                     sev, via = "warning", "default"
                 else:
-                    # The backup only has static routes: a dynamic route may
+                    # The backup has no dynamic routes: one may
                     # well exist, so a gap there is a warning, not an error.
                     sev, via = ("warning" if entry.get("from_backup") else "error"), ""
                 out.append(_f("link_no_route", sev, {"link": lkid}, subnet=str(s), via=via,

@@ -161,7 +161,7 @@ async def list_routes(
             stamp = (datetime.fromtimestamp(when).strftime("%d/%m/%Y %H:%M")
                      if when else "data sconosciuta")
             note = f"{note} — " if note else ""
-            note += f"mostrate le sole rotte statiche dal backup del {stamp}"
+            note += f"mostrate rotte statiche e reti connesse dal backup del {stamp}"
         if note:
             errors.append({"device_ip": a["device_ip"], "error": note})
         rows.extend(a.get("rows") or [])

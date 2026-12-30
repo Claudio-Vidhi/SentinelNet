@@ -831,7 +831,8 @@ def supplement_from_backup_env(device: dict, rows: list, addrs: list, ctx: dict)
         (r.get("vrf") or "", r.get("network") or "", r.get("gateway") or "", r.get("type") or "")
         for r in out_rows
     }
-    if not any(r.get("type") == "connected" for r in out_rows):
+    # Connected rows read from the backup do not make the table complete.
+    if not any(r.get("type") == "connected" and not r.get("from_backup") for r in out_rows):
         dev_name = device.get("Hostname") or device.get("IP") or ""
         dev_ip = device.get("IP") or ""
         for rt in getattr(env.route_table, "routes", []) or []:

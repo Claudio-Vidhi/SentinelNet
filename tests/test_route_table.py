@@ -12,6 +12,7 @@ un tipo di rotta sconosciuto non venga ribattezzato.
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -432,12 +433,12 @@ class Breakdown(unittest.TestCase):
 
 
 class BackupFallback(unittest.TestCase):
-    """Quando l'apparato non risponde, le statiche del backup.
+    """When the device does not answer: the statics and connected networks of
+    its backup.
 
-    Il backup non e' la tabella di routing: non contiene le apprese, non
-    contiene le connesse, e non sa dire se una statica fosse attiva. Percio'
-    si sorveglia che arrivi marcata (from_backup) e con la data, e che
-    l'errore dell'apparato non sparisca dietro alle righe."""
+    A backup is not the routing table: it has no learned routes and cannot say
+    whether a static was active. So the rows must arrive marked (from_backup)
+    and dated, and the device error must not disappear behind them."""
 
     IOS_CONFIG = """hostname sw-core
 !
@@ -584,7 +585,66 @@ end
                         return_value=(os.devnull, "")):
             out = route_table.collect_for(SWITCH, backup_only=True)
         self.assertEqual(out, {"device_ip": SWITCH["IP"],
-                               "error": "nessuna rotta statica nel backup"})
+                               "error": "nessuna rotta nel backup"})
+
+    SVI_CONFIG = """hostname sw-core
+!
+interface Vlan10
+ ip address 10.1.10.1 255.255.255.0
+!
+interface Vlan20
+ ip address 10.1.20.1 255.255.255.0
+ shutdown
+!
+interface Vlan30
+ vrf forwarding CLIENTI
+ ip address 10.1.30.1 255.255.255.0
+!
+"""
+
+    def _collect_from_file(self, config, live=None):
+        """collect_for with a real backup file; backup only unless ``live``."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "backup.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(config)
+            with mock.patch.object(route_table, "_collect_live", return_value=live), \
+                 mock.patch("ai.config_analyzer.analyze_device_cached",
+                            return_value=self._analysis(config)), \
+                 mock.patch("ai.config_analyzer._find_freshest_backup",
+                            return_value=(path, "sede-a")):
+                return route_table.collect_for(SWITCH, backup_only=live is None)
+
+    def test_backup_only_shows_connected_networks_and_exit_interfaces(self):
+        out = self._collect_from_file(self.SVI_CONFIG + "ip route 10.2.0.0 255.255.0.0 10.1.10.2\n")
+        self.assertEqual(
+            {(r["type"], r["vrf"], r["network"], r["gateway"], r["interface"], r["distance"])
+             for r in out["rows"]},
+            {("static", "", "10.2.0.0/16", "10.1.10.2", "Vlan10", None),
+             ("connected", "", "10.1.10.0/24", "", "Vlan10", 0),
+             # Vlan20 is shut down: absent.
+             ("connected", "CLIENTI", "10.1.30.0/24", "", "Vlan30", 0)})
+        self.assertTrue(all(r["from_backup"] for r in out["rows"]))
+
+    def test_a_backup_with_only_svis_still_gives_rows(self):
+        out = self._collect_from_file(self.SVI_CONFIG)
+        self.assertEqual({r["type"] for r in out["rows"]}, {"connected"})
+
+    def test_a_silent_device_gets_the_connected_networks_too(self):
+        out = self._collect_from_file(self.SVI_CONFIG, live={"error": "SSH fallito"})
+        self.assertIn("10.1.10.0/24", {r["network"] for r in out["rows"]})
+        self.assertEqual(out["error"], "SSH fallito")
+
+    def test_a_live_answer_gains_no_connected_network_from_the_backup(self):
+        # Vlan10 is configured but the live table lacks it: it is down.
+        live = {"rows": [{"network": "10.0.0.0/8", "vrf": "", "gateway": "", "type": "ospf"}]}
+        out = self._collect_from_file(self.SVI_CONFIG + "ip route 10.2.0.0 255.255.0.0 10.1.10.2\n", live)
+        self.assertEqual({r["network"] for r in out["rows"]}, {"10.0.0.0/8", "10.2.0.0/16"})
+
+    def test_a_failing_parse_keeps_the_statics(self):
+        with mock.patch("services.path_trace._parse_hop_backup", side_effect=ValueError("bad")):
+            out = self._collect_from_file("ip route 10.2.0.0 255.255.0.0 10.1.10.2\n")
+        self.assertEqual([r["network"] for r in out["rows"]], ["10.2.0.0/16"])
 
     def test_the_api_backup_only_reads_no_device_and_caches_nothing(self):
         client = TestClient(app_server.app)

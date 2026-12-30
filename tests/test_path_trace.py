@@ -256,6 +256,28 @@ class Trace(unittest.TestCase):
         self.assertFalse(out["hops"][0]["from_backup"])
 
 
+class SupplementFromBackup(unittest.TestCase):
+    """Connected rows that came from the backup do not stop the supplement."""
+
+    CONFIG = ("interface Vlan10\n ip address 10.1.10.1 255.255.255.0\n!\n"
+              "ip route 10.9.0.0 255.255.0.0 Null0\n")
+
+    def _supplement(self, from_backup):
+        from services.policy_test.ios import parse_ios_config
+        row = {"vrf": "", "network": "10.1.10.0/24", "gateway": "", "type": "connected",
+               "interface": "Vlan10", "from_backup": from_backup}
+        rows, _addrs = path_trace.supplement_from_backup_env(
+            SWITCH, [row], [], {"policy_env": parse_ios_config(self.CONFIG)})
+        return [(r["type"], r["network"]) for r in rows]
+
+    def test_backup_rows_gain_the_discard_route_once(self):
+        self.assertEqual(self._supplement(True),
+                         [("connected", "10.1.10.0/24"), ("discard", "10.9.0.0/16")])
+
+    def test_live_connected_rows_stay_as_they_are(self):
+        self.assertEqual(self._supplement(False), [("connected", "10.1.10.0/24")])
+
+
 class TenantSeparation(unittest.TestCase):
     """Il backup si cerca dentro il tenant, non per solo IP.
 
