@@ -137,6 +137,41 @@ samples with generated flows gave 193 mismatches; after the fixes:
   `services/route_table.py` hid every PAN-OS, Junos and NX-OS static route
   behind a swallowed `AttributeError`.
 
+## Exit interfaces of static routes
+
+Run on 2026-12-30, same versions. The script now also asks, for each static
+route, which interface the device sends the packet out of, and compares it
+with the one the routing tables show for a backup. Routing samples:
+`tests/route_exit_samples.py`, used by the test suite too.
+
+| Sample | Exit match | Exit mismatch | Not compared |
+|---|---|---|---|
+| `ios-routes` | 6 | 0 | 0 |
+| `nxos-routes` | 6 | 0 | 0 |
+| `junos-routes` | 8 | 0 | 0 |
+| `panos-routes` | 6 | 0 | 0 |
+| the seven flow samples | 10 | 0 | 1 |
+
+- Flow verdicts are unchanged from the wide run.
+- **One error of ours found:** PAN-OS follows a next hop through another static
+  route; we stopped at the connected networks. The vendor's knowledge base
+  agrees with Batfish. Junos does it only with `resolve`.
+- Control: with one Junos exit falsified, the script reports it and exits 1.
+- A next hop reachable only through the default route is left empty on purpose.
+- Not read: statics inside Junos `routing-instances`, PAN-OS next hops given as
+  address objects, and all but one address of a PAN-OS interface.
+
+## Running Batfish on Windows without Docker
+
+`allinone-bundle.jar` and `questions/` taken from the image run on a JDK 21
+with `org.batfish.allinone.Main`. Two things to know:
+
+- It listens on every interface unless `-coordinatorargs` has
+  `-workbindhost 127.0.0.1`.
+- Snapshot keys are built with `\` and looked up with `/`, so no configuration
+  is found. `FileBasedStorage` (`listSnapshotInputObjectKeys` and
+  `getSnapshotInputObjectsMetadata`) needs the separator replaced.
+
 ## pyATS / Genie
 
 `scripts/dev/pyats_cross_check.py` compares our `show` parsers with Genie
@@ -204,8 +239,7 @@ Known limits, not started:
    by port only. They should say the application was not checked.
 2. FortiOS traffic to the firewall's own address is judged by the policies,
    not by local-in.
-3. PAN-OS membership of interfaces in virtual routers is not parsed.
-4. Never compared: NAT/VIP and VDOMs.
+3. Never compared: NAT/VIP and VDOMs.
 
 Batfish and pyATS stay out of the product: they would require Docker on every
 customer installation.

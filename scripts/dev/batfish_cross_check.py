@@ -13,7 +13,8 @@ point it at a real backup.
     uv run --with pybatfish python scripts/dev/batfish_cross_check.py [sample ...]
     docker stop sentinelnet-batfish
 
-Prints every flow that is not a plain match. Exit code 1 on a mismatch.
+Prints every flow that is not a plain match, and every static route whose exit
+interface differs. Exit code 1 on a mismatch.
 """
 
 import importlib.metadata
@@ -24,13 +25,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from itertools import product
-from typing import Any, Callable, Tuple
+import ipaddress
+from typing import Any, Callable, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
 
 from pybatfish.client.session import Session              # noqa: E402  # pyrefly: ignore
-from pybatfish.datamodel.flow import HeaderConstraints, MatchTcpFlags  # noqa: E402  # pyrefly: ignore
+from pybatfish.datamodel.flow import HeaderConstraints, MatchTcpFlags, RoutingStepDetail  # noqa: E402  # pyrefly: ignore
 
 from services.policy_test.engine import evaluate          # noqa: E402
 from services.policy_test.examples import generate_ruleset_examples  # noqa: E402
@@ -39,6 +41,7 @@ from services.policy_test.ios import parse_ios_config     # noqa: E402
 from services.policy_test.junos import parse_junos_config  # noqa: E402
 from services.policy_test.model import Flow               # noqa: E402
 from services.policy_test.panos import parse_panos_config  # noqa: E402
+from tests import route_exit_samples as routes            # noqa: E402
 from tests.test_policy_engine import TestPolicyEngineIOS  # noqa: E402
 from tests.test_policy_fortios import TestPolicyFortiOS   # noqa: E402
 
@@ -414,6 +417,11 @@ SAMPLES = {
         "198.51.100.10", "198.51.100.11", "198.51.100.15", "198.51.100.30", "10.30.0.9", "10.50.0.9", "203.0.113.5")),
     "junos-wide": Sample(parse_junos_config, JUNOS_WIDE, "fw-01", "ge-0/0/1.0", (
         "198.51.100.10", "198.51.100.20", "198.51.100.30", "10.50.0.9", "203.0.113.5")),
+    # Routing only: no flows, just the exit interface of every static route.
+    "ios-routes": Sample(parse_ios_config, routes.IOS_ROUTES, "switch-01", "GigabitEthernet0/1", ()),
+    "nxos-routes": Sample(parse_ios_config, routes.NXOS_ROUTES, "switch-01", "Ethernet1/1", ()),
+    "junos-routes": Sample(parse_junos_config, routes.JUNOS_ROUTES, "fw-01", "ge-0/0/1.0", ()),
+    "panos-routes": Sample(parse_panos_config, routes.PANOS_ROUTES, "fw-01", "ethernet1/1", ()),
 }
 
 
@@ -432,6 +440,65 @@ def batfish_disposition(bf: Session, snapshot: str, node: str, flow: Flow) -> st
         headers=HeaderConstraints(**headers),
     ).answer(snapshot=snapshot).frame()
     return "/".join(sorted({t.disposition for t in frame.iloc[0].Traces}))
+
+
+def batfish_exit(bf: Session, snapshot: str, node: str, ingress: str, src: str,
+                 dst: str, prefix: str) -> Optional[set]:
+    """Interfaces the first hop forwards ``dst`` out of because of ``prefix``.
+
+    Empty when Batfish did not install that route; None when the packet was
+    dropped before the routing step. The routing step comes before the
+    policies, so a denied flow still answers."""
+    frame = bf.q.traceroute(
+        startLocation=f"@enter({node}[{ingress}])",
+        headers=HeaderConstraints(srcIps=src, dstIps=dst, ipProtocols=["tcp"], dstPorts="443", srcPorts="52100"),
+    ).answer(snapshot=snapshot).frame()
+    found = [s for t in frame.iloc[0].Traces for s in t.hops[0].steps if isinstance(s.detail, RoutingStepDetail)]
+    if not found:
+        return None
+    return {getattr(s.detail.forwardingDetail, "outputInterface", None) or s.detail.outputInterface
+            for s in found if any(str(r.network) == prefix for r in s.detail.routes)} - {None}
+
+
+def check_exits(bf: Session, name: str, sample: Sample, env: Any) -> Counter:
+    """Exit interface of every static route: ours against the routing step of Batfish."""
+    table = env.route_table
+    own = {str(i.get("ip") or "") for i in env.interfaces.values()}
+    ingress_vrf = str((env.interfaces.get(sample.ingress) or {}).get("vrf") or "")
+    jobs = []
+    totals: Counter = Counter()
+    for vrf, prefix in dict.fromkeys((r.vrf, r.prefix) for r in table.routes
+                                     if r.source == "static" and (r.interface or r.next_hop)):
+        ingress = sample.ingress if vrf == ingress_vrf else next(
+            (r.interface for r in table.connected_subnets() if r.vrf == vrf), None)
+        net = ipaddress.ip_network(prefix)
+        # An address this route decides: no longer prefix, no better distance.
+        for offset in (net.num_addresses // 2 + 1, 1, net.num_addresses - 2, 0):
+            dst = str(net[offset % net.num_addresses])
+            best = table.lookup(dst, vrf)
+            if best and best.source == "static" and best.prefix == prefix and dst not in own:
+                break
+        else:
+            best = None
+        if best is None or ingress is None:
+            totals["exit not compared"] += 1
+            print(f"exit not compared {vrf or 'global'} {prefix}: no probe address or no ingress")
+            continue
+        # Equal-cost next hops all forward.
+        ours = {r.interface for r in table.routes if r.source == "static" and r.vrf == vrf
+                and r.prefix == prefix and r.distance == best.distance} - {""}
+        jobs.append((vrf, prefix, ingress, dst, ours))
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda j: batfish_exit(
+            bf, name, sample.node, j[2], sample.srcs[0], j[3], j[1]), jobs))
+    for (vrf, prefix, _ingress, dst, ours), theirs in zip(jobs, answers):
+        result = ("exit not compared" if theirs is None
+                  else "exit match" if theirs == ours else "EXIT MISMATCH")
+        totals[result] += 1
+        if result != "exit match":
+            print(f"{result} {vrf or 'global'} {prefix} (probe {dst})  ours={sorted(ours)} "
+                  f"batfish={theirs if theirs is None else sorted(theirs)}")
+    return totals
 
 
 def flows_of(sample: Sample, env: Any) -> list:
@@ -470,7 +537,7 @@ def check_sample(bf: Session, name: str, sample: Sample) -> Counter:
     with ThreadPoolExecutor(8) as pool:
         answers = list(pool.map(lambda f: batfish_disposition(bf, name, sample.node, f), flows))
 
-    totals: Counter = Counter()
+    totals = check_exits(bf, name, sample, env)
     for flow, theirs in zip(flows, answers):
         trace = evaluate(env, flow)
         expected = EXPECTED.get(theirs)
@@ -499,7 +566,7 @@ def main() -> int:
     for name in sys.argv[1:] or SAMPLES:
         totals += check_sample(bf, name, SAMPLES[name])
     print("\ntotal", dict(totals))
-    return 1 if totals["MISMATCH"] else 0
+    return 1 if totals["MISMATCH"] or totals["EXIT MISMATCH"] else 0
 
 
 if __name__ == "__main__":
