@@ -95,6 +95,7 @@ class TestAuditChecklist(unittest.TestCase):
 
     def test_03_api_endpoints_smoke(self):
         """Smoke test degli endpoint FastAPI dell'audit checklist."""
+        audit_checklist.seed_default_template()
         try:
             user_manager.create_user("op_audit_checklist", PW, role="operator")
         except Exception:

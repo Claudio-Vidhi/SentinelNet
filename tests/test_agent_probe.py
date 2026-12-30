@@ -287,7 +287,7 @@ class RemoteProbeE2E(unittest.TestCase):
         """Una sede si inventa con modalita' e token: crearla al volo qui
         produrrebbe un apparato che nessun agente raccogliera' mai."""
         from services import location_manager
-        loc = location_manager.list_locations("Generale")[-1]
+        loc = location_manager.create_location("Generale", "Loc-CSV", probe="central")
         csv = ("IP,Hostname,Group,Probe,Vendor,Location\n"
                f"192.0.2.78,sw-fantasma,Generale,sede-inesistente,cisco,{loc['id']}\n")
         r = self.client.post("/api/import-csv", headers=self.admin_h,
