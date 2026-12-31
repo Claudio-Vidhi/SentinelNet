@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.79.2] - 2026-12-31
+
 ### Changed
 
 - On Windows, saving users, probes and other protected files is faster: the
