@@ -400,8 +400,10 @@ function sortTableByColumn(table, colIdx, th) {
     const asc = th.getAttribute('data-sort-asc') !== 'true';
     Array.from(table.tHead.rows[0].cells).forEach(c => {
         c.removeAttribute('data-sort-asc');
+        c.removeAttribute('aria-sort');
     });
     th.setAttribute('data-sort-asc', asc ? 'true' : 'false');
+    th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
     _applySort(table, colIdx, asc);
 }
 
@@ -437,6 +439,13 @@ function makeTableSortable(table) {
         th.addEventListener('click', () => {
             const liveIdx = Array.from(th.parentNode.cells).indexOf(th);
             sortTableByColumn(table, liveIdx, th);
+        });
+        th.tabIndex = 0;
+        th.addEventListener('keydown', e => {
+            // Only on the header itself: a checkbox inside it keeps its own Space.
+            if (e.target !== th || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            th.click();
         });
     });
 }

@@ -53,7 +53,8 @@ function build(rows) {
         removeAttribute(n) { delete this.attrs[n]; },
         querySelector: () => null,
         appendChild(n) { this.children.push(n); },
-        addEventListener(_, fn) { this.onclick = fn; },
+        addEventListener(type, fn) { this['on' + type] = fn; },
+        click() { this.onclick(); },
     };
     const table = {
         dataset: {}, tBodies: [tbody], tHead: { rows: [{ cells: [th] }] },
@@ -165,6 +166,22 @@ function order(tbody) {
     makeTableSortable(table);
     reapplySort(table);
     assert.deepEqual(order(tbody), ['B', 'A']);
+}
+
+// 9. The header sorts from the keyboard too, and says which way.
+{
+    const { table, tbody, th } = build([rule('B', 'b'), rule('A', 'a')]);
+    makeTableSortable(table);
+    th.parentNode = table.tHead.rows[0];
+    assert.equal(th.tabIndex, 0);
+    const press = (key, target = th) => th.onkeydown({ key, target, preventDefault() {} });
+    press('Enter');
+    assert.deepEqual(order(tbody), ['A', 'B']);
+    assert.equal(th.getAttribute('aria-sort'), 'ascending');
+    press(' ');
+    assert.equal(th.getAttribute('aria-sort'), 'descending');
+    press(' ', {});                      // Space on a checkbox inside the header
+    assert.equal(th.getAttribute('aria-sort'), 'descending');
 }
 
 console.log('sort_table: ok');

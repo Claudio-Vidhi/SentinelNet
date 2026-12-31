@@ -2,14 +2,24 @@
 name: SentinelNet
 description: Precision Telemetry — Slate Navy and Indigo modern enterprise network intelligence dashboard with fluid responsive adaptability.
 colors:
+  light-base: "#f4f6f9"
+  light-surface: "#ffffff"
+  light-recess: "#f8fafc"
+  light-relief: "#e2e8f0"
+  light-border: "#cbd5e1"
+  light-border-strong: "#94a3b8"
+  light-text: "#0f172a"
+  light-text-muted: "#475569"
+  light-text-soft: "#566579"
+  light-cta: "#2563eb"
   slate-base: "#0b0f17"
   slate-surface: "#121a24"
   slate-recess: "#16202d"
   slate-relief: "#1d2a3b"
   slate-border: "#233245"
   slate-border-strong: "#324760"
-  cta-primary: "#3b82f6"
-  cta-press: "#2563eb"
+  cta: "#3b82f6"
+  cta-fill: "#2563eb"
   text: "#f1f5f9"
   text-muted: "#94a3b8"
   text-soft: "#8796ab"
@@ -102,7 +112,7 @@ typography:
     letterSpacing: "0"
 rounded:
   square: "0"
-  edge: "2px"
+  edge: "6px"
   plate: "8px"
   lens: "50%"
   pill: "999px"
@@ -116,20 +126,20 @@ spacing:
   isolation: "18px"
 components:
   control:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text}"
     typography: "{typography.control-cap}"
     rounded: "{rounded.edge}"
     padding: "9px 14px"
     width: "100%"
   control-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.plate}"
+    backgroundColor: "{colors.cta-fill}"
+    textColor: "{colors.on-lamp}"
     typography: "{typography.control-cap}"
     rounded: "{rounded.edge}"
     padding: "9px 14px"
   control-secondary:
-    textColor: "{colors.ink}"
+    textColor: "{colors.text}"
     typography: "{typography.control-cap}"
     rounded: "{rounded.edge}"
     padding: "9px 14px"
@@ -139,77 +149,77 @@ components:
     rounded: "{rounded.edge}"
     padding: "9px 14px"
   field:
-    backgroundColor: "{colors.recess}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.slate-recess}"
+    textColor: "{colors.text}"
     typography: "{typography.data}"
     rounded: "{rounded.square}"
     padding: "8px 10px 8px 30px"
     width: "100%"
   bay-panel:
-    backgroundColor: "{colors.plate}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.square}"
+    backgroundColor: "{colors.slate-surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.plate}"
     padding: "16px 18px 18px"
   plate-header-strip:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink-muted}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text-muted}"
     typography: "{typography.plate-header}"
     padding: "8px 18px"
   instrument:
-    backgroundColor: "{colors.plate}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.slate-surface}"
+    textColor: "{colors.text}"
     typography: "{typography.reading}"
     rounded: "{rounded.square}"
     padding: "12px 14px"
   schedule-header:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink-muted}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text-muted}"
     typography: "{typography.plate-label}"
     padding: "9px 14px"
   schedule-cell:
-    backgroundColor: "{colors.recess}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.slate-recess}"
+    textColor: "{colors.text}"
     typography: "{typography.data}"
     padding: "9px 14px"
   bay-index-item:
-    textColor: "{colors.ink-muted}"
+    textColor: "{colors.text-muted}"
     typography: "{typography.control-cap}"
     rounded: "{rounded.square}"
     padding: "9px 16px 9px 15px"
     width: "100%"
   bay-index-item-active:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text}"
   lamp:
     rounded: "{rounded.lens}"
     size: "11px"
   status-energised:
-    backgroundColor: "rgba(47, 149, 78, 0.14)"
-    textColor: "#1e6b3c"
+    backgroundColor: "rgba(16, 185, 129, 0.12)"
+    textColor: "#046349"
     typography: "{typography.plate-label}"
     rounded: "{rounded.square}"
     padding: "4px 8px"
   status-caution:
-    backgroundColor: "rgba(184, 121, 26, 0.15)"
-    textColor: "#8a5a0f"
+    backgroundColor: "rgba(245, 158, 11, 0.12)"
+    textColor: "#9a4a07"
     typography: "{typography.plate-label}"
     rounded: "{rounded.square}"
     padding: "4px 8px"
   status-fault:
-    backgroundColor: "rgba(192, 57, 43, 0.13)"
-    textColor: "#9d2b20"
+    backgroundColor: "rgba(239, 68, 68, 0.12)"
+    textColor: "#b91c1c"
     typography: "{typography.plate-label}"
     rounded: "{rounded.square}"
     padding: "4px 8px"
   engraved-tag:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink-muted}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text-muted}"
     typography: "{typography.plate-label}"
     rounded: "{rounded.square}"
     padding: "2px 7px"
   title-block:
-    backgroundColor: "{colors.relief}"
-    textColor: "{colors.ink-muted}"
+    backgroundColor: "{colors.slate-relief}"
+    textColor: "{colors.text-muted}"
     typography: "{typography.plate-label}"
     padding: "8px 16px"
 ---
@@ -229,104 +239,93 @@ intact. SentinelNet is drawn as that board. The estate is a one-line diagram
 indexed by bay; the tables are cable schedules; the panels are engraved plates;
 and the thing that tells you something is wrong is a lamp, not a chart.
 
-The system exists in two renditions, and neither is the default. The light
-rendition is the physical board: a cool grey-green laminate plate, black
-engraved lettering, grooves catching a highlight along their top edge. The dark
-rendition is its SCADA successor: slate, not black, because a control screen is
-never off. They are not a colour inversion of each other — the engraving
-direction flips, the grain coarsens and fades, the lamps shift to screen
-luminance. Both are real artifacts of the same tradition, and the interface
-picks up whichever the operating system asks for until someone says otherwise.
+The system exists in two renditions, and neither is the default. The light one is
+white plates on a cool grey page; the dark one is a deep slate navy, because a
+control screen is never off. They share one blue and one set of lamps, but each
+has its own values: neither is computed from the other. The interface picks up
+whichever the operating system asks for until someone says otherwise.
 
-The load-bearing rule is that **colour means state and nothing else**. There is
-no accent colour in this system. Hierarchy is made of engraving depth, ink
-weight, letterspacing and space; emphasis is the highest-contrast ink block on
-the plate. That constraint is what buys the lamps their power: when the only
-coloured things on a screen are the four indicator states and the conductors of
-a diagram, a single amber lens is impossible to miss from across a room. It also
-means the board still works for an operator who cannot distinguish those hues —
-every state carries a distinct geometry as well.
+The load-bearing rule is that **blue means you can act, and the lamps mean
+state**. Blue marks the primary button, links, the current tab and keyboard
+focus. Green, amber and red belong to the state of a device and nothing else.
+Hierarchy comes first from ink weight, letterspacing and space. That split is
+what keeps a single amber lens visible from across a room. The board still works
+for an operator who cannot distinguish those hues, because every state carries a
+distinct geometry as well.
 
 **Key Characteristics:**
 
-- Two authored renditions of one drawing, never a theme toggle
-- Colour is state; hierarchy is engraving, weight and space
-- Square corners everywhere; the only curve in the system is a lamp lens
+- Two authored renditions of one drawing, never an inversion
+- Blue is action, lamps are state; hierarchy is weight and space
+- Softly rounded plates and controls, square fields and tags
 - State is carried by symbol geometry first and colour second
 - Legend capitals for structure, monospace for every measured value
 - A plate grain, not a 1px bevel, carries the material
 
 ## Colors
 
-Two grounds, one ink family, four lamps, four conductors, and a separate CVSS
-ramp. Nothing else has permission to be coloured.
+Two grounds, one ink family, one blue, four lamps, four conductors, and a separate
+CVSS ramp. Nothing else has permission to be coloured. The values below are the
+ones in `static/css/dashboard.css`; if the two disagree, one of them is a bug.
 
 ### Primary
 
-The two grounds are the primary colour decision, and they are surfaces rather
-than accents — each owns its whole rendition.
-
-- **Laminate** (#d4d7cf) and **Plate** (#e6e7e1): the light rendition's page and
-  its panels. Cool grey-green, the colour of engraving stock — deliberately not
-  cream, which is where this kind of interface usually lands.
-- **Console** (#12171b) and **Bay** (#1e242a): the dark rendition. Slate with a
-  blue cast rather than near-black; a control screen at rest still glows
-  slightly, and a true black ground would make the lamps look like neon.
-- **Panels are darker than the page in the dark rendition and lighter than it in
-  the light one.** Both directions read as *recessed into* the board, which is
-  what a bay actually is.
+- **Blue** (`--cta`, #2563eb light / #3b82f6 dark): links, the current tab, focus.
+  Filled buttons use #2563eb in both renditions, where white text reads 5.17:1.
+- **Light grounds**: page #f4f6f9, plate #ffffff, recess #f8fafc, relief #e2e8f0.
+- **Dark grounds**: page #0b0f17, plate #121a24, recess #16202d, relief #1d2a3b.
+  Panels are lighter than the page in both renditions.
+- Blue as small text belongs on a plate or a recess. On relief it drops below
+  4.5:1 (4.19 light, 3.95 dark): use ink there.
 
 ### Secondary — the lamps
 
 Four states, each with a geometry as well as a hue, so the board survives
 greyscale, distance, and colour blindness.
 
-- **Energised** (#2f8f4e light / #56c07a dark): filled lens, filled isolator.
-- **Caution** (#b8791a / #e0a03c): half-filled isolator — the diagonal split
+- **Energised** (#10b981): filled lens, filled isolator.
+- **Caution** (#f59e0b): half-filled isolator — the diagonal split
   stays visible with all colour removed.
-- **Fault** (#c0392b / #ef6b5e): hollow isolator, solid outline.
-- **Unpolled** (#7d848b / #6c7a83): hollow isolator, *dashed* outline. This is
+- **Fault** (#ef4444): hollow isolator, solid outline.
+- **Unpolled** (#64748b): hollow isolator, *dashed* outline. This is
   the state of a device that has never been interrogated, and it is deliberately
   not fault — a fresh estate is not a broken one.
 
+The lamp values are the same in both renditions. Text that names a state uses the
+`--lamp-*-ink` step instead, which is darker on light and lighter on dark.
+
 ### Tertiary — the conductors
 
-- **Conductor A–D** (#1f6fb2 · #b8791a · #2e8b57 · #6b4423): the phase-colour
+- **Conductor A–D** (#2563eb · #f59e0b · #10b981 · #8b5cf6 light; #3b82f6 · #f59e0b
+  · #10b981 · #a855f7 dark): the phase-colour
   code, used only for distinguishing lines and series in a diagram — the
   protocol breakdown, the one-line's runs. Never for interface chrome.
-- **Trace** (#7b3fb5): reserved for the active path being traced across a
+- **Trace** (#ec4899 light / #f43f5e dark): reserved for the active path being traced across a
   diagram. It overprints everything, the way a course line does on a map.
 
 ### Neutral
 
-- **Ink** (#16191c) / **Ink Muted** (#4a5058) / **Ink Soft** (#525860) on the
-  light rendition; **Ink Inverse** (#e8ebe6) / (#a2acb2) / (#909ba2) on the dark.
-  Three steps, no more. Every pair against every surface it is used on clears
-  4.5:1 — including soft ink on the raised table-header surface, which is the
-  tightest pair in the system at 4.51:1.
-- **Score** (#a8ada4) and **Score Deep** (#8b9188): the engraved groove and the
-  heavier score that separates bay groups. Their dark counterparts are #333d44
-  and #46535c.
-- **Engrave Hi / Lo**: the highlight and shadow of the groove itself
-  (`rgba(255,255,255,0.85)` over `rgba(30,36,32,0.28)` on laminate; 0.07 over
-  0.45 on slate). Flipping these two values is most of what makes the two
-  renditions feel like different materials rather than inverted colours.
+- **Ink** (#0f172a) / **Ink Muted** (#475569) / **Ink Soft** (#566579) on the light
+  rendition; #f1f5f9 / #94a3b8 / #8796ab on the dark. Three steps, no more. Every
+  pair against every surface clears 4.5:1; the tightest is soft ink on relief,
+  4.82:1 light and 4.83:1 dark.
+- **Score** (#cbd5e1 light / #233245 dark) and **Score Deep** (#94a3b8 / #324760):
+  the hairline, and the heavier one around things that float.
+- **Engrave Hi / Lo**: the faint highlight and shadow on a control's edge.
 
 ### Ink on a lamp
 
-**On Lamp** (#ffffff on laminate, #12171b on slate). Text almost never sits on a
-state colour — it sits on a plate, next to a lamp. The exception is a control
-that *is* the state while you are pressing it: the destructive button's hover,
-where the fault lamp becomes the fill. That one case needs an ink that inverts
-with the rendition; a fixed white reads 5.44:1 on the laminate fault but 3.03:1
-on the slate one, because the dark rendition's lamps are lighter, not darker.
-Never use this token on a wash — a wash sits over a plate, so the `-ink` lamp
-variants apply there.
+**On Lamp** (#ffffff light, #0b0f17 dark). Text almost never sits on a state
+colour — it sits on a plate, next to a lamp. The exception is a control that *is*
+the state while you are pressing it: the destructive button's hover. Its fill is
+the fault *ink* step, not the lamp: white on the light lamp reads 3.76:1, on the
+ink step 6.47:1. Never use this token on a wash: a wash sits over a plate, so the
+`-ink` lamp variants apply there.
 
 ### CVSS ramp (vulnerability triage only)
 
-**Critical** (#a3231a) · **High** (#985806) · **Medium** (#6f6410) · **Low**
-(#2c6b3f), each on a tinted wash with a matching hairline. Re-inked per
+**Critical** (#b91c1c) · **High** (#a83808) · **Medium** (#854d0e) · **Low**
+(#046349), each on a tinted wash with a matching hairline. Re-inked per
 rendition. This ramp maps to a published score and appears in exactly one place.
 
 ### Topology palettes (map surfaces only)
@@ -343,15 +342,16 @@ the first is part of this system:
   category has no severity, so it may not borrow the lamp ramp; these are
   independent hues chosen for separability at small sizes on both grounds. They
   colour icons, borders and pills, never body text.
-- **The minimal map rendition** — a deliberate third rendition, neither laminate
-  nor slate: a white-ground engineering drawing with pastel node fills and dark
+- **The minimal map rendition** — a deliberate third rendition, neither light nor
+  dark: a white-ground engineering drawing with pastel node fills and dark
   ink, for printing a topology and reading it on paper. It is fixed by intent;
   it does not follow the theme, and it must not be "corrected" to tokens.
 
 ### Named Rules
 
-**The Colour Is State Rule.** Colour carries state and diagram identity. It is
-never emphasis, never brand, never decoration. A heading icon tinted amber
+**The Blue Acts, Lamps Report Rule.** Blue says a thing can be pressed, followed
+or is where you are now. Lamp colours carry state. Conductors carry diagram
+identity. No colour is decoration. A heading icon tinted amber
 regardless of what the heading says is the exact violation this rule exists to
 catch. If something needs to stand out and is not a state, give it ink weight,
 size, or space.
@@ -416,7 +416,7 @@ up the condensed face is already doing the work.
 
 ## Layout
 
-A two-column grid: `318px 1fr`, 14px gutter, 14px page padding. The sidebar
+A two-column grid: `248px 1fr`, no gutter; the main column carries its own padding. The sidebar
 width is a custom property (`--sidebar-w`) so the collapsed rail can rewrite it
 to 62px and the main column reflows from the grid definition alone. Only
 `grid-template-columns` transitions, never `all`.
@@ -424,8 +424,8 @@ to 62px and the main column reflows from the grid definition alone. Only
 The sidebar is the **bay index**: sticky, independently scrolling, its scrollbar
 thumb invisible at rest and appearing on hover or focus-within so the board's
 edge stays clean. Groups are separated by a scored rule under an uppercase
-heading. The active item is *pressed into* the laminate — a relief background,
-an inverted groove, and a 3px ink spine that survives the collapsed rail, where
+heading. The active item takes a faint blue wash and a 3px blue spine that
+survives the collapsed rail, where
 labels drop to `font-size: 0` (never `display: none`, so they stay available to
 screen readers and to the RBAC gate that is the only thing allowed to hide a nav
 item).
@@ -459,42 +459,30 @@ mis-press is measured in outages.
 
 ## Elevation & Depth
 
-Depth is **engraved, not stacked**. Every surface carries a 1px highlight along
-its top inner edge and a 1px shadow along its bottom — the cross-section of a
-groove cut into laminate. Because those two values swap intensity between
-renditions, the same rule reads as a groove in a plate under room light and as a
-seam on a screen. The active nav item inverts the groove, which is precisely
-what a pressed panel switch does.
+Plates rest on the page with a hairline and one soft shadow (`--shadow-lift`).
+Inside a plate there are no further shadows: fields, tables and tags separate by
+tone step and hairline.
 
 Over that sits the **plate grain**: an feTurbulence fractal-noise data-URI tiled
 at 140px, applied as a background *layer* on every panel, card, aside and modal.
-Its opacity is baked into the SVG once (0.13 on laminate, 0.09 on slate — the
-screen's granularity is finer and fainter than a plate's grain) rather than
+Its opacity is baked into the SVG once (0.13 light, 0.09 dark) rather than
 multiplied by a second opacity on a wrapper, which is how a grain ends up
 mathematically present and visually absent. It is a background layer specifically
 so it introduces no stacking context: a `z-index: -1` pseudo-element would have
 forced `isolation: isolate` onto nine selectors and trapped every dropdown and
 modal inside them.
 
-Real shadows are reserved for the four things that genuinely leave the board:
-the login card, modals, the background-job monitor, and map overlays.
-
 ### Shadow Vocabulary
 
-- **Float** (`0 18px 40px -12px rgba(22,25,28,0.42)` light; `0 20px 44px -12px
-  rgba(0,0,0,0.72)` dark): modals and the login card.
-- **Lift** (`0 8px 22px -10px` / `0 10px 26px -12px`): map legend and tooltips.
-- **Groove** (`inset 0 1px 0 <engrave-hi>, inset 0 -1px 0 <engrave-lo>`): every
-  resting surface. Not decoration — it is the material.
-- **Pressed** (`inset 0 1px 3px <engrave-lo>`): active controls, selected chips,
-  the active nav item.
-- **Lamp** (`0 0 0 1px <state wash>, 0 1px 4px -1px <state>`): indicator lenses.
+- **Lift** (`0 4px 12px -2px` light / `0 8px 24px -6px` dark): resting plates.
+- **Float** (`0 16px 36px -8px` / `0 20px 44px -12px`): what leaves the board, such
+  as modals, the login card, the job monitor.
+- **Lamp** (`0 0 0 2px <state wash>, 0 0 6px <state>`): indicator lenses.
 
 ### Named Rules
 
-**The Engraved Depth Rule.** Depth comes from a groove and a tone step. If two
-surfaces do not read as separate, the tone step is wrong — adding a drop shadow
-is not the fix.
+**The One Shadow Rule.** A plate has one shadow, and nothing inside it adds
+another. If two surfaces do not read as separate, the tone step is wrong.
 
 **The Grain Must Read Rule.** A material that computes to two levels out of 255
 is a token, not a material. Attenuate the grain in exactly one place so its
@@ -502,19 +490,16 @@ strength stays legible and adjustable.
 
 ## Shapes
 
-Square where the edge is a cut: `border-radius: 0` on every table, field and
-tag, 2px on controls, as the smallest possible chamfer on a machined edge.
-
-Panels, cards and modals carry a single 8px token, `--card-border-radius` —
-one value, in one place, which the three selectable theme variants raise to
-12-14px. It is the only rounded step in the base palette, and adding a second
-one is the drift this rule exists to catch.
+Three radii: 8px on plates (`--radius-lg`, `--card-border-radius`), 6px on controls
+(`--radius`, `--edge`), 0 on fields, tags, modals and the login card. A fourth
+value is drift. `--radius-xl` (12px) is for
+floating map bars and count badges only.
 
 The other curves in the system are the **lamp lens** (a perfect circle) and the
 **status pill** (999px) — both curved because the object they depict is.
 The isolator is a 13px square rotated 45°, which is the IEC symbol.
 
-Borders are uniformly 1px. There is no 2px variant and no dashed stroke except
+Borders are uniformly 1px, focus rings 2px. There is no dashed stroke except
 where dashing *is* the meaning — the unpolled isolator. Interactive elements
 change border *colour*, never weight, so nothing shifts by a pixel on hover.
 
@@ -523,29 +508,29 @@ from the bus, an isolator on the dropper, and a labelled node beneath it.
 
 ### Named Rules
 
-**The One Curve Rule.** If it is round, it is a lamp or it depicts one. Rounding
-a container is how this system stops looking like itself.
+**The Three Radii Rule.** 8 for a plate, 6 for a control, 0 for a field. If a new
+element needs another value, it is probably one of those three.
 
 ## Components
 
 ### Controls
 
-- **Shape:** 2px chamfer, full width by default (they were designed for the
+- **Shape:** 6px radius, full width by default (they were designed for the
   sidebar column); `width: auto` inside a sub-tab bar.
-- **Primary:** solid ink block — the highest contrast available on the plate.
-  One per view. In the light rendition that is near-black on laminate; in the
-  dark it is near-white on slate. It is never a colour.
-- **Secondary:** transparent with a scored border, filling to relief on hover.
+- **Primary:** solid blue (#2563eb) with white text, in both renditions. One per view.
+- **Secondary:** recess fill with a scored border, going to relief on hover.
 - **Destructive:** outlined in fault, filling only on hover or deliberate focus,
   and separated by the isolation gap.
 - **Disabled:** recessed surface, soft ink, no hover response.
-- **Icon control:** 28px square, scored border, ink on hover.
+- **Icon control:** 28px, scored border, ink on hover.
+- **Touch:** everyday controls grow to 44px when the pointer is coarse. A control
+  that appears on hover must be visible where there is no hover.
 
 ### Fields
 
 Recessed surface, scored border, pressed inner shadow, data face at 13px. Focus
-takes a 2px ink outline inset by 1px plus an ink border — no glow, because a
-glow on a plate is not a thing that happens. Labels are plate labels above the
+takes a solid 2px blue outline inset by 1px plus a blue border, never a glow. No
+inline `outline: none`: `scripts/check_a11y.py` fails on it. Labels are plate labels above the
 field. **Checkboxes and radios are excluded from the width and padding rules by
 explicit `:not()` selectors**, pinned by a regression test.
 
@@ -559,14 +544,14 @@ scrolls on its own.
 
 ### Lamps and status pills
 
-An 11px lens with a 1.5px bezel ring and a state halo, paired with an uppercase
+An 11px lens with a 1.5px ring and a state halo, paired with an uppercase
 legend. The pill variant sets the lamp on a wash of its own state with a
 matching hairline. Four states, four geometries — see Colors.
 
 ### Bay index (navigation)
 
 See Layout. Group headings are scored; items are control caps; the active item is
-pressed with an ink spine.
+marked with a blue spine.
 
 ### One-line diagram (signature component)
 
@@ -595,7 +580,7 @@ right-aligned numeral of fixed width so a column of readings aligns.
 ### Do:
 
 - **Do** carry every state in a distinct geometry first, then colour.
-- **Do** make the primary action the ink block — one per view.
+- **Do** make the primary action the blue button — one per view.
 - **Do** set every measured value in Azeret Mono with tabular figures.
 - **Do** keep both renditions authored: any new token needs a light value and a
   dark value, and neither may be derived by inverting the other.
@@ -610,11 +595,11 @@ right-aligned numeral of fixed width so a column of readings aligns.
 
 ### Don't:
 
-- **Don't** introduce an accent colour. There isn't one, and adding one dissolves
-  the rule that makes the lamps legible.
-- **Don't** round a container. Square is the form language; 2px on controls is
-  the entire allowance.
-- **Don't** add a drop shadow to a resting surface — fix the tone step instead.
+- **Don't** introduce a second accent colour, and don't use blue on something that
+  cannot be pressed or followed.
+- **Don't** put a coloured stripe or a tinted icon square on a panel. They are the
+  template look.
+- **Don't** add a fourth radius, or a shadow inside a plate.
 - **Don't** animate `width`, `height`, `padding` or `margin`.
 - **Don't** use the CVSS ramp for anything that is not a CVSS rating.
 - **Don't** let a `background:` shorthand overwrite a surface — use

@@ -18,6 +18,7 @@ const api = new Function('document', 'globalVersions', 'i18n', 'currentLang', 't
     ${cut(core, 'mapNodeStatus')}
     ${cut(devices, 'jumpStatusIsUnmeasurable')}
     ${cut(devices, 'inventoryStatusBucket')}
+    ${cut(home, 'verdictBadgeText')}
     ${cut(home, 'renderHomeVerdicts')}
     ${cut(home, 'renderFleetOneline')}
     return { mapNodeStatus, inventoryStatusBucket, renderHomeVerdicts, renderFleetOneline };`)(

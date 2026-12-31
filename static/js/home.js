@@ -176,6 +176,12 @@ async function loadHome() {
         ? `${Math.round((online / measurable) * 100)}% ${L.homeOfFleet}`
         : L.homeStUnknown);
     setText('homeStatAttention', `${L.homeOutOf} ${measurable}`);
+    if (!measurable) {
+        // Nothing was measured: a zero would read as a result.
+        setText('homeKpiOnline', '—');
+        setText('homeKpiAttention', '—');
+        setText('homeStatAttention', L.homeStUnknown);
+    }
 
     // Cartiglio del disegno: revisione = istante dell'ultima lettura.
     setText('homeOnelineRev', new Date().toLocaleString(tr('homeEnGb')));
@@ -187,7 +193,7 @@ async function loadHome() {
     const body = document.getElementById('homeAttentionBody');
     if (body) {
         if (attention.length === 0) {
-            const okMsg = tr('homeNoAttention');
+            const okMsg = tr(measurable ? 'homeNoAttention' : 'homeNothingMeasurable');
             body.innerHTML = `<tr><td colspan="4" style="color:var(--text-muted); text-align:center; padding:16px;">${okMsg}</td></tr>`;
         } else {
             body.innerHTML = attention.slice(0, 8).map(d => {
@@ -210,6 +216,10 @@ async function loadHome() {
 
     renderBastionPanel(viaBastion);
     renderLocationsBanner(devs);
+}
+
+function verdictBadgeText(state) {
+    return { ok: 'OK', warn: tr('homeBadgeWarn'), crit: tr('homeBadgeCrit'), na: tr('uiNotAvailable') }[state];
 }
 
 function renderHomeVerdicts(devs) {
@@ -255,7 +265,7 @@ function renderHomeVerdicts(devs) {
         const reach = !measurable ? 'na' : offline > 0 ? 'crit' : authFailed > 0 ? 'warn' : 'ok';
         vReach.className = 'panel verdict-card state-' + reach;
         bReach.className = 'status-badge ' + reach;
-        bReach.textContent = { ok: 'OK', warn: 'WARN', crit: 'CRIT', na: 'N/A' }[reach];
+        bReach.textContent = verdictBadgeText(reach);
         if (offline > 0 || authFailed > 0) {
             sReach.textContent = tr('homeDeviceSUnreachableAuthentication', {offline: offline, authFailed: authFailed});
             if (eReach && ebReach) {
@@ -294,7 +304,7 @@ function renderHomeVerdicts(devs) {
         const hasBackupIssue = noBackup > 0 || staleBackup > 0;
         vBackup.className = 'panel verdict-card ' + (hasBackupIssue ? 'state-warn' : 'state-ok');
         bBackup.className = 'status-badge ' + (hasBackupIssue ? 'warn' : 'ok');
-        bBackup.textContent = hasBackupIssue ? 'WARN' : 'OK';
+        bBackup.textContent = verdictBadgeText(hasBackupIssue ? 'warn' : 'ok');
         if (hasBackupIssue) {
             sBackup.textContent = tr('homeDeviceSWithoutRecent', {staleBackup: noBackup + staleBackup});
             if (eBackup && ebBackup) {
@@ -322,7 +332,7 @@ function setRiskVerdict(key, state, value, summary, evidence) {
     const cls = state === 'na' ? 'warn' : state;
     card.className = 'panel verdict-card state-' + cls;
     badge.className = 'status-badge ' + cls;
-    badge.textContent = { ok: 'OK', warn: 'WARN', crit: 'CRIT', na: 'N/A' }[state];
+    badge.textContent = verdictBadgeText(state);
     const v = document.getElementById('value' + key);
     const o = document.getElementById('of' + key);
     if (v) v.textContent = String(value);

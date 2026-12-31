@@ -425,7 +425,7 @@
                       title="${tr('devMoveToAnotherProbe')}" aria-label="${tr('devMoveToAnotherProbe')}">${probeOptions(d.Probe || 'central')}</select>`;
 
             const iconBtn = (action, icon, title, extra = '') =>
-                `<button type="button" class="inv-icon-btn${extra}" data-action="${action}" data-ip="${ipAttr}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><i class="fa-solid ${icon}"></i></button>`;
+                `<button type="button" class="inv-icon-btn${extra}" data-action="${action}" data-ip="${ipAttr}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`${title} ${d.Hostname || d.IP}`)}"><i class="fa-solid ${icon}"></i></button>`;
 
             rows.push(`<tr class="${selected ? 'is-selected' : ''}" data-tenant="${escapeHtml(d.Group || '')}">
                 ${isViewer ? '' : `<td class="inv-check"><input type="checkbox" data-action="select-device" data-ip="${ipAttr}" data-key="${escapeHtml(selKey(d))}" ${selected ? 'checked' : ''}
@@ -439,7 +439,7 @@
                       nameTwins(d.IP).length ? `<button type="button" class="inv-twin" data-action="open-name-twins" data-ip="${ipAttr}"
                         title="${escapeHtml(tr('twinBadgeTitle', { list: nameTwins(d.IP).map(t => `${t.IP} (${locationLabel(t.Location)})`).join(', ') }))}"><i class="fa-solid fa-clone" aria-hidden="true"></i> ${
                         escapeHtml(tr('twinBadge'))}</button>` : ''}${isViewer ? '' : `
-                      <button type="button" class="inv-rename" data-action="rename-device" data-ip="${ipAttr}" title="${tr('uiRenameDevice')}" aria-label="${tr('uiRenameDevice')}"><i class="fa-solid fa-pen"></i></button>`}</span>
+                      <button type="button" class="inv-rename" data-action="rename-device" data-ip="${ipAttr}" title="${tr('uiRenameDevice')}" aria-label="${escapeHtml(`${tr('uiRenameDevice')} ${d.Hostname || d.IP}`)}"><i class="fa-solid fa-pen"></i></button>`}</span>
                     <span class="inv-host-where">${where}</span>
                   </div>
                 </td>

@@ -70,9 +70,24 @@ function endpointsParams(q) {
     return params;
 }
 
+// On a phone the filters are folded away: the button says how many are set, or
+// a short list would look like the whole network.
+function epShowFilterCount() {
+    const val = id => (/** @type {HTMLInputElement|null} */ (document.getElementById(id)))?.value || '';
+    const n = ['epFilterSwitch', 'epFilterVlan', 'epFilterProbe', 'epFilterFrom', 'epFilterTo'].filter(val).length
+        + ((parseInt(val('epFilterStale'), 10) || 7) !== 7 ? 1 : 0);
+    const badge = document.getElementById('epFilterCount');
+    if (badge) {
+        badge.textContent = String(n);
+        badge.hidden = !n;
+    }
+    return n;
+}
+
 async function endpointsSearch() {
     const host = document.getElementById('epResults');
     if (!host) return;
+    epShowFilterCount();
     host.innerHTML = `<div class="panel" style="padding:26px; text-align:center; color:var(--text-muted); font-size:13px;">
         <i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>${escapeHtml(tr('epiLoading'))}</div>`;
 
@@ -115,7 +130,7 @@ function endpointsRender(d) {
 
     if (!_epRows.length) {
         host.innerHTML = retentionBanner + `<div class="panel" style="padding:28px; text-align:center; color:var(--text-muted); font-size:13px;">
-            <i class="fa-solid fa-circle-info" style="margin-right:6px;"></i>${escapeHtml(L.epEmpty)}</div>`;
+            <i class="fa-solid fa-circle-info" style="margin-right:6px;"></i>${escapeHtml(epShowFilterCount() || _epQuery ? tr('epEmptyFiltered') : L.epEmpty)}</div>`;
         return;
     }
 
@@ -461,6 +476,10 @@ document.addEventListener('keydown', (e) => {
 for (const id of ['epFilterSwitch', 'epFilterVlan', 'epFilterProbe', 'epFilterStale', 'epFilterFrom', 'epFilterTo']) {
     document.getElementById(id)?.addEventListener('change', endpointsApplyFilters);
 }
+document.getElementById('btnEpFilters')?.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement} */ (e.currentTarget);
+    btn.setAttribute('aria-expanded', String(btn.getAttribute('aria-expanded') !== 'true'));
+});
 document.getElementById('btnEpReset')?.addEventListener('click', () => {
     for (const id of ['epFilterSwitch', 'epFilterVlan', 'epFilterProbe', 'epFilterFrom', 'epFilterTo']) {
         const el = /** @type {HTMLInputElement|null} */ (document.getElementById(id));

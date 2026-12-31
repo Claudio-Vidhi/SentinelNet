@@ -18,6 +18,21 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - Keyboard focus is visible on every field, filter and menu, in both themes.
 - Screen readers get a name for every form control built at runtime, including
   the field that confirms a port isolation.
+- Situation no longer says that no device needs attention while a CVE, backup
+  or drift card is red: the list and its counter are about reachability and say
+  so, and with nothing measured they show no number instead of zero.
+- Table columns sort from the keyboard (Enter or Space on the header) and tell
+  a screen reader the direction.
+- On a touch screen the everyday buttons are 44px tall and the pencil that
+  renames a device is visible.
+- On a phone the Endpoint filters fold behind a *Filters* button, which shows how
+  many are set, so the table starts on the first screen.
+- White text on a destructive button being pressed is readable in the light theme.
+
+### Changed
+
+- `DESIGN.md` describes the blue interface the app ships, not the laminate panel
+  it replaced in August.
 
 ## [0.79.2] - 2026-12-31
 
