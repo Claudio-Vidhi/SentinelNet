@@ -52,7 +52,7 @@
           },
           {
             "type": "command",
-            "command": "uv run python scripts/dev/update_graphify.py"
+            "command": "uv run python scripts/dev/update_graphify.py && uv run python scripts/dev/graph_names.py --session"
           }
         ]
       }

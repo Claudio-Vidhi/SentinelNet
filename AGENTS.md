@@ -186,6 +186,11 @@ plus a documentation layer over the ADRs, plans and docs.
 ### Updating
 
 - After modifying code, `graphify update .` (AST-only, no API cost).
+- graphify regroups the graph on every rebuild; `scripts/dev/graph_names.py`
+  puts nodes and community names back. It runs by itself after a commit and at
+  Claude Code session start. When it reports an unnamed group, name it with
+  `--set ID "Name"`; when it says the groups have aged, run it with `--regroup`.
+  Commit the `scripts/dev/graph_names.json` those two leave changed.
 - **Never pass `--force` to get past "refusing to overwrite … fewer nodes"
   without first checking what shrank.** An AST-only rebuild cannot regenerate
   the ~850 document/concept nodes, so the guard is usually protecting the doc
