@@ -17,8 +17,8 @@ Tre controlli, ognuno nato da un modo diverso di far uscire dati veri:
 2. **Indirizzi IP pubblici.** In un repo di rete un IP e' il dato piu' facile
    da copiare senza pensarci. Sono ammessi solo gli spazi che non
    appartengono a nessuno: privati (RFC 1918), documentazione (RFC 5737),
-   benchmark (RFC 2544), loopback, link-local, multicast, CGNAT e i resolver
-   pubblici notori.
+   benchmark (RFC 2544), loopback, link-local, multicast e i resolver
+   pubblici notori. Un host CGNAT (100.64/10) e' un apparato vero.
 3. **Segreti.** Chiavi private PEM e token dei vendor incollati in un file.
 
 Uso:
@@ -73,8 +73,9 @@ SECRET_PATTERNS = (
 
 # Quattro ottetti e non di piu': i lookaround escludono gli OID SNMP
 # (1.3.6.1.2.1...), che altrimenti producevano una decina di finti indirizzi
-# per riga e rendevano il controllo inservibile.
-_IP_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# per riga e rendevano il controllo inservibile. Only a digit before the dot
+# means an OID: `ssh_known_hosts.<ip>` is a file name carrying an address.
+_IP_RE = re.compile(r"(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 
 # Resolver pubblici: compaiono nei test e nella documentazione come esempio di
 # "un indirizzo fuori dalla LAN", e non appartengono a nessun cliente.
@@ -83,10 +84,12 @@ PUBLIC_RESOLVERS = {
 }
 
 # Spazi che non sono di nessuno: documentazione (RFC 5737), benchmark
-# (RFC 2544), CGNAT (RFC 6598), IETF protocol assignments (RFC 6890) e 240/4.
+# (RFC 2544), IETF protocol assignments (RFC 6890) e 240/4. CGNAT (RFC 6598)
+# is not here: carriers and overlay VPNs assign it to real devices. Only the
+# prefix itself, 100.64.0.0, is neutral.
 NEUTRAL_NETS = tuple(ipaddress.IPv4Network(n) for n in (
     "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "198.18.0.0/15",
-    "100.64.0.0/10", "192.0.0.0/24", "240.0.0.0/4",
+    "100.64.0.0/32", "192.0.0.0/24", "240.0.0.0/4",
     # Relay anycast 6to4: un prefisso, non l'indirizzo di qualcuno.
     "192.88.99.0/24",
 ))

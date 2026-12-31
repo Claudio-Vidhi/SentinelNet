@@ -64,7 +64,10 @@ class TrackedTreeIsClean(unittest.TestCase):
         # cliente. La domanda giusta e' "git lo ignorerebbe?", non "c'e'?".
         for name in ("data/probes.json", "data/users.json", "network_hosts.csv",
                      "data/mac_history.db", "data/identities.json",
-                     "agent-data/network_hosts.csv", "data/security/x.md"):
+                     "agent-data/network_hosts.csv", "data/security/x.md",
+                     # Factory reset archives, core/data_config.py.
+                     "data.wiped-20300101T000000/ssh_known_hosts",
+                     "agent-data.wiped-20300101T000000/locations.json"):
             r = subprocess.run(["git", "check-ignore", "-q", name],
                                cwd=ROOT, capture_output=True)
             self.assertEqual(r.returncode, 0, f"{name} non e' ignorato da git")
@@ -76,6 +79,13 @@ class TrackedTreeIsClean(unittest.TestCase):
         self.assertTrue(checker._is_allowed_ip("192.0.2.10"))
         self.assertTrue(checker._is_allowed_ip("10.9.0.1"))
         self.assertTrue(checker._is_allowed_ip("198.51.100.7"))
+        # CGNAT hosts are real devices (carriers, overlay VPNs), the prefix is not.
+        self.assertFalse(checker._is_allowed_ip("100.64.0.9"))  # check-private-data: ok, synthetic CGNAT
+        self.assertTrue(checker._is_allowed_ip("100.64.0.0"))
+
+    def test_an_address_inside_a_file_name_is_seen(self):
+        self.assertEqual(checker._IP_RE.findall("ssh_known_hosts.192.0.2.7"), ["192.0.2.7"])
+        self.assertEqual(checker._IP_RE.findall("1.3.6.1.2.1.1"), [])  # SNMP OID
 
 
 if __name__ == "__main__":

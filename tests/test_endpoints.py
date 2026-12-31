@@ -47,7 +47,7 @@ class TestClassification(unittest.TestCase):
             "169.254.10.3": ("link_local", "link-local"),
             "255.255.255.255": ("broadcast", "link-local"),
             "0.0.0.0": ("unspecified", "host"),
-            "100.64.0.1": ("cgnat", "local"),
+            "100.64.0.1": ("cgnat", "local"),  # check-private-data: ok, synthetic CGNAT
             "203.0.113.7": ("documentation", "global"),
             "198.18.0.1": ("benchmark", "global"),
             "240.0.0.1": ("reserved", "global"),
@@ -87,7 +87,7 @@ class TestIsEndpoint(unittest.TestCase):
     apparizione. Gli altri no, e chiederglielo produce lookup a vuoto."""
 
     def test_real_hosts_are_endpoints(self):
-        for address in ("10.1.0.5", "8.8.8.8", "100.64.0.9", "169.254.1.1"):
+        for address in ("10.1.0.5", "8.8.8.8", "100.64.0.9", "169.254.1.1"):  # check-private-data: ok, synthetic CGNAT
             self.assertTrue(endpoints.is_endpoint(address), address)
 
     def test_non_unicast_are_not(self):
@@ -110,7 +110,7 @@ class TestTrafficDirection(unittest.TestCase):
     def test_internal_to_internal_is_east_west(self):
         for src, dst in (("10.1.0.5", "10.1.0.9"),
                          ("192.168.1.2", "172.16.0.3"),
-                         ("100.64.0.1", "10.0.0.1")):
+                         ("100.64.0.1", "10.0.0.1")):  # check-private-data: ok, synthetic CGNAT
             self.assertEqual(endpoints.traffic_direction(src, dst), "east_west",
                              f"{src}->{dst}")
 
