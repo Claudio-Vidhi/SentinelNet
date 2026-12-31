@@ -148,10 +148,11 @@ function renderBulkResults(results) {
     const list = document.getElementById('bulkResultsList');
     list.innerHTML = results.map(r => {
         const ok = r.result && r.result.status === 'success';
-        const body = ok ? (r.result.output || '') : (r.result ? (r.result.message || '') : '');
+        const unsaved = r.result && r.result.status === 'partial';
+        const body = r.result ? (r.result.message || r.result.output || '') : '';
         return `<details style="border-bottom:1px solid var(--border);">
             <summary style="padding:8px 12px; cursor:pointer; display:flex; align-items:center; gap:8px; font-size:12px; list-style:none;">
-                <span style="color:${ok ? 'var(--success)' : 'var(--danger)'}; font-weight:700;">${ok ? 'OK' : 'KO'}</span>
+                <span style="color:${ok ? 'var(--success)' : unsaved ? 'var(--warning)' : 'var(--danger)'}; font-weight:700;">${ok ? 'OK' : unsaved ? tr('bulkNotSaved') : 'KO'}</span>
                 <strong>${escapeHtml(r.hostname || r.ip)}</strong>
                 <span style="font-family:var(--font-code); color:var(--text-muted);">${escapeHtml(r.ip)}</span>
                 <span class="badge" style="margin-left:auto;">${escapeHtml(orgLabel(r.tenant))}</span>

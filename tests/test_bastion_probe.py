@@ -995,6 +995,34 @@ class CliPathsSkipTheDirectPrecheckForJumpProbes(unittest.TestCase):
         ch.assert_called_once()
         self.assertEqual(res["status"], "error")
 
+    def _bulk_config(self, vendor, save_error):
+        from core import core_engine
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.send_config_set.return_value = "applied"
+        conn.save_config.side_effect = save_error
+        device = dict(self._device("192.0.2.14", "customer-a"), Vendor=vendor)
+        with mock.patch("services.probe_manager.get_probe", return_value=self.JUMP_PROBE), \
+                mock.patch.object(core_engine, "get_device_credentials",
+                                  return_value=("u", "p", "s")), \
+                mock.patch.object(core_engine, "log_audit") as audit, \
+                mock.patch.object(core_engine, "ConnectHandler", return_value=conn):
+            res = core_engine.run_bulk_command(device, ["x"], config_mode=True, save_after=True)
+        return res, audit.call_args.args[0]
+
+    def test_bulk_config_that_is_not_saved_is_partial(self):
+        res, audited = self._bulk_config("cisco", OSError("session lost"))
+        self.assertEqual("partial", res["status"])
+        self.assertIn("applied", res["output"])
+        self.assertIn("session lost", res["output"])
+        self.assertIn("NON salvata", audited)
+        # No save step in netmiko and the platform needs a commit: not saved.
+        self.assertEqual("partial", self._bulk_config("juniper", NotImplementedError())[0]["status"])
+
+    def test_bulk_config_on_a_platform_without_a_save_step_is_success(self):
+        res, _ = self._bulk_config("fortinet", NotImplementedError())
+        self.assertEqual("success", res["status"])
+
     def test_bulk_command_on_a_central_device_is_still_prechecked(self):
         from core import core_engine
         device = self._device("192.0.2.13", "central")

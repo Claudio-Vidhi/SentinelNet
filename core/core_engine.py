@@ -900,11 +900,18 @@ def run_bulk_command(device, commands, config_mode=False, save_after=False):
             maybe_enable(net_connect, netmiko_type, secret)
             if config_mode:
                 output = net_connect.send_config_set(commands)
-                if save_after:
+                # These platforms persist each change at once: no save step.
+                if save_after and netmiko_type not in ('fortinet', 'linux', 'generic'):
                     try:
                         output += "\n" + net_connect.save_config()
                     except Exception as se:
-                        output += f"\n[Salvataggio configurazione non supportato/fallito: {se}]"
+                        reason = str(se) or "non supportato per questo vendor"
+                        output += f"\n[Salvataggio configurazione non riuscito: {reason}]"
+                        log_audit(
+                            f"Configurazione massiva ({len(commands)} comandi) inviata a "
+                            f"'{ip}' ma NON salvata: {reason}"
+                        )
+                        return {"status": "partial", "output": output}
                 log_audit(
                     f"Configurazione massiva ({len(commands)} comandi, save={save_after}) "
                     f"applicata con successo su '{ip}'."

@@ -20,6 +20,9 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - Day-0 push over SSH: when the configuration cannot be saved on the switch the
   result is `partial`, no longer `success`, and says that the switch will reboot
   and lose the configuration unless it is saved by hand.
+- Bulk commands in configuration mode: a device whose configuration could not be
+  saved is shown as *Not saved* and counted with the errors, and the audit log
+  says so. It was reported as OK.
 
 ## [0.79.1] - 2026-12-30
 
