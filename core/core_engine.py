@@ -847,13 +847,47 @@ def send_custom_command(device, command: str, bypass_blacklist: bool = False,
         return {"status": "error", "message": str(e)}
 
 
+# Platforms where a change is only a candidate until it is committed.
+_COMMIT_PLATFORMS = ('juniper_junos', 'paloalto_panos')
+_COMMIT_DONE = re.compile(
+    r"commit complete|commit confirmed will be|configuration committed successfully", re.I)
+_CANDIDATE_REFUSED = re.compile(
+    r"^\s*(?:syntax error|unknown command|invalid syntax|invalid value|error:|server error).*",
+    re.I | re.M)
+
+
+def _commit_candidate(conn, commands, output, save_after) -> str:
+    """Make the pushed candidate active; returns the commit's output.
+
+    Raises ValueError when the changes are not active. A commit typed by the
+    operator is left alone: a second one would confirm a 'commit confirmed'.
+    """
+    if all(c.lower().startswith(("run ", "show ")) for c in commands):
+        return ""   # nothing was changed
+    pending = "le modifiche restano nella configurazione candidate e non sono attive"
+    if any(re.match(r"commit\b(?!\s+check)", c, re.I) for c in commands):
+        if _COMMIT_DONE.search(output):
+            return ""
+        raise ValueError(f"commit non confermato dall'apparato: {pending}")
+    if not save_after:
+        raise ValueError(f"commit non richiesto: {pending}")
+    refused = _CANDIDATE_REFUSED.search(output)
+    if refused:   # half a change must not go live
+        raise ValueError(f"commit non eseguito, comando rifiutato "
+                         f"({refused.group(0).strip()}): {pending}")
+    try:
+        return conn.commit()
+    except Exception as e:
+        raise ValueError(f"commit fallito: {pending}. {e}") from e
+
+
 def run_bulk_command(device, commands, config_mode=False, save_after=False):
     """Runs the same list of commands on a device.
 
     - config_mode=False: operational commands (show/exec), one by one.
     - config_mode=True:  pushes commands into configuration mode (send_config_set),
-      and optionally saves the config (save_after) — used to apply changes
-      in bulk across multiple devices.
+      and optionally saves the config (save_after; a commit on Junos and
+      PAN-OS) — used to apply changes in bulk across multiple devices.
     The destructive-commands blacklist is applied upstream (API side).
     """
     refusal = _manual_refusal(device)
@@ -901,9 +935,13 @@ def run_bulk_command(device, commands, config_mode=False, save_after=False):
             if config_mode:
                 output = net_connect.send_config_set(commands)
                 # These platforms persist each change at once: no save step.
-                if save_after and netmiko_type not in ('fortinet', 'linux', 'generic'):
+                needs_commit = netmiko_type in _COMMIT_PLATFORMS
+                if needs_commit or (
+                        save_after and netmiko_type not in ('fortinet', 'linux', 'generic')):
                     try:
-                        output += "\n" + net_connect.save_config()
+                        output += "\n" + (
+                            _commit_candidate(net_connect, commands, output, save_after)
+                            if needs_commit else net_connect.save_config())
                     except Exception as se:
                         reason = str(se) or "non supportato per questo vendor"
                         output += f"\n[Salvataggio configurazione non riuscito: {reason}]"

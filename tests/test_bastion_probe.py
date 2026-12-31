@@ -995,11 +995,15 @@ class CliPathsSkipTheDirectPrecheckForJumpProbes(unittest.TestCase):
         ch.assert_called_once()
         self.assertEqual(res["status"], "error")
 
-    def _bulk_config(self, vendor, save_error):
+    def _bulk_config(self, vendor, save_error=None, commands=("set x",), save=True,
+                     output="applied", commit_error=None):
         from core import core_engine
         conn = mock.MagicMock()
         conn.__enter__.return_value = conn
-        conn.send_config_set.return_value = "applied"
+        conn.send_config_set.return_value = output
+        conn.commit.side_effect = commit_error
+        conn.commit.return_value = "commit complete"
+        self.bulk_conn = conn
         conn.save_config.side_effect = save_error
         device = dict(self._device("192.0.2.14", "customer-a"), Vendor=vendor)
         with mock.patch("services.probe_manager.get_probe", return_value=self.JUMP_PROBE), \
@@ -1007,7 +1011,8 @@ class CliPathsSkipTheDirectPrecheckForJumpProbes(unittest.TestCase):
                                   return_value=("u", "p", "s")), \
                 mock.patch.object(core_engine, "log_audit") as audit, \
                 mock.patch.object(core_engine, "ConnectHandler", return_value=conn):
-            res = core_engine.run_bulk_command(device, ["x"], config_mode=True, save_after=True)
+            res = core_engine.run_bulk_command(device, list(commands), config_mode=True,
+                                               save_after=save)
         return res, audit.call_args.args[0]
 
     def test_bulk_config_that_is_not_saved_is_partial(self):
@@ -1016,8 +1021,43 @@ class CliPathsSkipTheDirectPrecheckForJumpProbes(unittest.TestCase):
         self.assertIn("applied", res["output"])
         self.assertIn("session lost", res["output"])
         self.assertIn("NON salvata", audited)
-        # No save step in netmiko and the platform needs a commit: not saved.
-        self.assertEqual("partial", self._bulk_config("juniper", NotImplementedError())[0]["status"])
+
+    def test_bulk_config_commits_on_candidate_platforms(self):
+        for vendor in ("juniper", "paloalto"):
+            res, _ = self._bulk_config(vendor)
+            self.assertEqual("success", res["status"], vendor)
+            self.assertIn("commit complete", res["output"])
+            self.bulk_conn.commit.assert_called_once_with()
+            self.bulk_conn.save_config.assert_not_called()
+
+    def test_bulk_config_left_in_the_candidate_is_partial(self):
+        cases = {
+            "not asked": dict(save=False),
+            "commit check only": dict(save=False, commands=("set x", "commit check")),
+            "refused line": dict(output="set x\nsyntax error, expecting <command>."),
+            "own commit failed": dict(commands=("set x", "commit"), output="error: failed"),
+        }
+        for name, kw in cases.items():
+            with self.subTest(name):
+                res, audited = self._bulk_config("juniper", **kw)
+                self.assertEqual("partial", res["status"])
+                self.assertIn("non sono attive", res["output"])
+                self.assertIn("NON salvata", audited)
+                self.bulk_conn.commit.assert_not_called()
+        res, _ = self._bulk_config("paloalto", commit_error=ValueError("bad rule"))
+        self.assertEqual("partial", res["status"])
+        self.assertIn("bad rule", res["output"])
+
+    def test_bulk_config_does_not_confirm_a_commit_confirmed(self):
+        res, _ = self._bulk_config(
+            "juniper", commands=("set x", "commit confirmed 5"),
+            output="commit confirmed will be automatically rolled back in 5 minutes")
+        self.assertEqual("success", res["status"])
+        self.bulk_conn.commit.assert_not_called()
+
+    def test_bulk_config_read_only_needs_no_commit(self):
+        res, _ = self._bulk_config("juniper", commands=("run show version",), save=False)
+        self.assertEqual("success", res["status"])
 
     def test_bulk_config_on_a_platform_without_a_save_step_is_success(self):
         res, _ = self._bulk_config("fortinet", NotImplementedError())

@@ -21,8 +21,13 @@ happened — `git log --grep="chore(release)"` is the record for those.
   result is `partial`, no longer `success`, and says that the switch will reboot
   and lose the configuration unless it is saved by hand.
 - Bulk commands in configuration mode: a device whose configuration could not be
-  saved is shown as *Not saved* and counted with the errors, and the audit log
+  saved is shown as *Incomplete* and counted with the errors, and the audit log
   says so. It was reported as OK.
+- Bulk commands on Juniper and Palo Alto: with *Save configuration* ticked the
+  changes are now committed; they used to stay in the candidate configuration,
+  reported as OK. The commit includes any other change already pending there,
+  and is not run if the device refused a command. Without the tick, and without
+  a `commit` among the commands, the device is shown as *Incomplete*.
 
 ## [0.79.1] - 2026-12-30
 
