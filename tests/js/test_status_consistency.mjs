@@ -43,6 +43,18 @@ assert.match(el.verdictReachability.className, /state-na/);
 assert.equal(el.valueReachability.textContent, '—');
 assert.match(el.summaryReachability.textContent, /homeNothingMeasurable/);
 
+// Backup card: an empty inventory is not measurable, not "all backed up".
+api.renderHomeVerdicts([]);
+assert.match(el.verdictBackup.className, /state-na/);
+assert.equal(el.badgeBackup.className, 'status-badge na');
+assert.match(el.badgeBackup.textContent, /uiNotAvailable/);
+assert.match(el.summaryBackup.textContent, /homeBackupNoDevices/);
+assert.equal(el.valueBackup.textContent, '—');
+api.renderHomeVerdicts([dev('up', { backup_ts: Date.now() / 1000 })]);
+assert.match(el.verdictBackup.className, /state-ok/);
+api.renderHomeVerdicts([dev('up')]);
+assert.match(el.verdictBackup.className, /state-warn/);
+
 // One-line diagram: never "all up" when something was not measured.
 for (const fleet of [[manual, up], [never, up], [manual]]) {
     api.renderFleetOneline(fleet);

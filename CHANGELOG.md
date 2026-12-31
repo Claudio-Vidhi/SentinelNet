@@ -21,6 +21,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - Situation no longer says that no device needs attention while a CVE, backup
   or drift card is red: the list and its counter are about reachability and say
   so, and with nothing measured they show no number instead of zero.
+- With no devices, the backup card on Situation shows N/A and says there are no
+  devices, instead of a green OK.
 - Table columns sort from the keyboard (Enter or Space on the header) and tell
   a screen reader the direction.
 - On a touch screen the everyday buttons are 44px tall and the pencil that

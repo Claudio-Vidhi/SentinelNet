@@ -302,9 +302,11 @@ function renderHomeVerdicts(devs) {
     const ebBackup = document.getElementById('evidenceBackupBody');
     if (vBackup && bBackup && sBackup) {
         const hasBackupIssue = noBackup > 0 || staleBackup > 0;
-        vBackup.className = 'panel verdict-card ' + (hasBackupIssue ? 'state-warn' : 'state-ok');
-        bBackup.className = 'status-badge ' + (hasBackupIssue ? 'warn' : 'ok');
-        bBackup.textContent = verdictBadgeText(hasBackupIssue ? 'warn' : 'ok');
+        // No devices is not "all backed up".
+        const backup = !devs.length ? 'na' : hasBackupIssue ? 'warn' : 'ok';
+        vBackup.className = 'panel verdict-card state-' + backup;
+        bBackup.className = 'status-badge ' + backup;
+        bBackup.textContent = verdictBadgeText(backup);
         if (hasBackupIssue) {
             sBackup.textContent = tr('homeDeviceSWithoutRecent', {staleBackup: noBackup + staleBackup});
             if (eBackup && ebBackup) {
@@ -312,7 +314,7 @@ function renderHomeVerdicts(devs) {
                 ebBackup.innerHTML = backupEvidences.slice(0, 10).map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
             }
         } else {
-            sBackup.textContent = tr('homeAllDevicesHaveRecent');
+            sBackup.textContent = tr(devs.length ? 'homeAllDevicesHaveRecent' : 'homeBackupNoDevices');
             if (eBackup) eBackup.style.display = 'none';
         }
     }
