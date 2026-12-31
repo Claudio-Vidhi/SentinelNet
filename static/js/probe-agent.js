@@ -13,9 +13,9 @@
         const body = document.getElementById('agentControlBody');
         if (!modal || !body) return;
 
-        if (title) title.innerHTML = `<i class="fa-solid fa-gears" style="color:var(--primary);"></i> Gestione Remota Agente Sonda: <strong>${escapeHtml(probeId)}</strong>`;
+        if (title) title.innerHTML = `<i class="fa-solid fa-gears" style="color:var(--primary);"></i> ${tr('agtTitle')} <strong>${escapeHtml(probeId)}</strong>`;
 
-        body.innerHTML = `<div style="text-align:center; padding:30px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>Caricamento telemetria agente...</div>`;
+        body.innerHTML = `<div style="text-align:center; padding:30px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>${tr('agtLoading')}</div>`;
         openModal(modal);
 
         // Load jobs history and probe details
@@ -36,7 +36,7 @@
             jobs = jData.jobs || [];
         }
 
-        const lastSeen = probe && probe.last_seen ? new Date(probe.last_seen * 1000).toLocaleString() : 'Mai / Offline';
+        const lastSeen = probe && probe.last_seen ? new Date(probe.last_seen * 1000).toLocaleString() : tr('agtNever');
         const isOnline = probe && probe.last_seen && (Date.now() / 1000 - probe.last_seen < 120);
 
         // Valori APPLICATI: sempre e solo da probe.* (autoritativo, riportato
@@ -78,18 +78,18 @@
         if (pendingCfg) {
             const j = pendingCfg.job;
             const reqBits = [
-                pendingCfg.reqPort != null ? `Porta: ${escapeHtml(String(pendingCfg.reqPort))}` : null,
-                pendingCfg.reqInterval != null ? `Intervallo: ${escapeHtml(String(pendingCfg.reqInterval))}s` : null
+                pendingCfg.reqPort != null ? `${tr('lblNetPort')}: ${escapeHtml(String(pendingCfg.reqPort))}` : null,
+                pendingCfg.reqInterval != null ? `${tr('agtInterval')}: ${escapeHtml(String(pendingCfg.reqInterval))}s` : null
             ].filter(Boolean).join(', ');
             if (j.status === 'error') {
                 pendingCfgHtml = `<div style="margin-top:10px; padding:8px 10px; border-radius:0; background:color-mix(in srgb, var(--danger) 12%, transparent); border:1px solid var(--danger); font-size:11px; color:var(--danger);">
-                    <i class="fa-solid fa-triangle-exclamation"></i> <strong>Ultima richiesta di configurazione FALLITA</strong>${reqBits ? ` (${reqBits})` : ''}.
-                    <div style="margin-top:4px; font-family:var(--font-code); white-space:pre-wrap;">${escapeHtml(j.result || 'Errore sconosciuto')}</div>
+                    <i class="fa-solid fa-triangle-exclamation"></i> <strong>${tr('agtCfgFailed')}</strong>${reqBits ? ` (${reqBits})` : ''}.
+                    <div style="margin-top:4px; font-family:var(--font-code); white-space:pre-wrap;">${escapeHtml(j.result || tr('agtUnknownError'))}</div>
                 </div>`;
             } else {
                 pendingCfgHtml = `<div style="margin-top:10px; padding:8px 10px; border-radius:0; background:color-mix(in srgb, var(--warning) 12%, transparent); border:1px solid var(--warning); font-size:11px; color:var(--warning);">
-                    <i class="fa-solid fa-hourglass-half"></i> <strong>Modifica in attesa di applicazione dall'agente</strong>${reqBits ? ` (${reqBits})` : ''}.
-                    Verrà applicata al prossimo ciclo di polling dell'agente (ritardo massimo atteso: ~${escapeHtml(String(curInterval))}s, in base all'intervallo attualmente applicato).
+                    <i class="fa-solid fa-hourglass-half"></i> <strong>${tr('agtCfgPending')}</strong>${reqBits ? ` (${reqBits})` : ''}.
+                    ${escapeHtml(tr('agtCfgPendingHint', { n: curInterval }))}
                 </div>`;
             }
         }
@@ -103,7 +103,7 @@
         // nello storico, facendo sembrare che la richiesta non fosse partita.
         let jobsHtml = jobs.slice(0, 10).map(j => {
             const statusCol = j.status === 'done' ? 'var(--success)' : j.status === 'error' ? 'var(--danger)' : 'var(--warning)';
-            const jobTime = j.created ? new Date(j.created * 1000).toLocaleString() : 'N/D';
+            const jobTime = j.created ? new Date(j.created * 1000).toLocaleString() : tr('uiNotAvailable');
             return `<div style="padding:6px 8px; border-bottom:1px solid var(--border); font-size:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                 <span>
                     <code>${escapeHtml(j.command)}</code>
@@ -120,37 +120,37 @@
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                 <div style="display:flex; align-items:center; gap:10px;">
-                    <span style="font-weight:700; font-size:14px;">Stato Agente Remoto</span>
+                    <span style="font-weight:700; font-size:14px;">${tr('agtRemoteStatus')}</span>
                     <span class="status ${isOnline ? 'ok' : 'err'}"><span class="led ${isOnline ? 'led-success' : 'led-danger'}"></span>${isOnline ? 'ONLINE' : 'OFFLINE / UNREACHABLE'}</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:10px;">
                     <span class="status ${isFlowActive ? 'ok' : 'warn'}" style="font-size:11px;">
                         <span class="led ${isFlowActive ? 'led-success' : 'led-warning'}"></span>
-                        ${isFlowActive ? 'FLUSSO ATTIVO' : 'FLUSSO PAUSATO'}
+                        ${isFlowActive ? tr('agtFlowOn') : tr('agtFlowPaused')}
                     </span>
                     <button class="btn btn-sm ${isFlowActive ? 'btn-secondary' : 'btn-primary'}" data-action="toggle-flow" data-probe-id="${escapeHtml(probeId)}" data-active="${!isFlowActive}" style="padding:4px 10px; font-size:11px;">
-                        <i class="fa-solid ${isFlowActive ? 'fa-pause' : 'fa-play'}"></i> ${isFlowActive ? 'Interrompi Flusso Dati' : 'Riavvia Flusso Dati'}
+                        <i class="fa-solid ${isFlowActive ? 'fa-pause' : 'fa-play'}"></i> ${isFlowActive ? tr('agtFlowStopBtn') : tr('agtFlowStartBtn')}
                     </button>
                 </div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
-                <div><strong>Ultimo contatto:</strong> ${lastSeen}</div>
-                <div><strong>Modalità:</strong> Probe Agent (Outbound HTTPS)</div>
+                <div><strong>${tr('agtLastContact')}:</strong> ${lastSeen}</div>
+                <div><strong>${tr('lblProbeMode')}:</strong> Probe Agent (Outbound HTTPS)</div>
                 <div><strong>Syslog UDP Listener:</strong> ${syslogOn ? `${tr('agentSyslogOn')} ${curPort}` : tr('agentSyslogOff')}</div>
-                <div><strong>Intervallo Sync:</strong> ${curInterval}s (Syslog streaming 2s)</div>
+                <div><strong>${tr('agtSyncInterval')}:</strong> ${curInterval}s (Syslog streaming 2s)</div>
                 <div style="grid-column:1 / -1;"><strong>${tr('agentDataDir')}:</strong> <code>${escapeHtml(dataDir)}</code></div>
             </div>
         </div>
 
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
-            <h4 style="margin:0 0 10px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-sliders"></i> Configurazione Porta Syslog & Timing Polling</h4>
+            <h4 style="margin:0 0 10px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-sliders"></i> ${tr('agtCfgTitle')}</h4>
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; align-items:end;">
                 <div>
-                    <label for="agentCfgSyslogPort" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Porta Syslog UDP Listener</label>
+                    <label for="agentCfgSyslogPort" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agtSyslogPort')}</label>
                     <input id="agentCfgSyslogPort" type="number" value="${curPort}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
                 </div>
                 <div>
-                    <label for="agentCfgInterval" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Intervallo Polling Inventario (sec)</label>
+                    <label for="agentCfgInterval" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agtInvInterval')}</label>
                     <input id="agentCfgInterval" type="number" value="${curInterval}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
                 </div>
                 <div>
@@ -166,7 +166,7 @@
                     <input id="agentCfgSyslogEnabled" type="checkbox"${syslogOn ? ' checked' : ''} style="accent-color:var(--primary); cursor:pointer;">
                 </div>
                 <button class="btn btn-sm" data-action="save-config" data-probe-id="${escapeHtml(probeId)}" style="padding:6px 14px; background:var(--cta); color:var(--cta-text);">
-                    <i class="fa-solid fa-floppy-disk"></i> Salva Config
+                    <i class="fa-solid fa-floppy-disk"></i> ${tr('agtSaveCfg')}
                 </button>
             </div>
             ${pendingCfgHtml}
@@ -174,47 +174,42 @@
 
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-                <h4 id="agentInventoryTitle" style="margin:0; font-size:13px; color:var(--warning);"><i class="fa-solid fa-file-csv"></i> Editor Inventario Locale Sonda (network_hosts.csv)</h4>
+                <h4 id="agentInventoryTitle" style="margin:0; font-size:13px; color:var(--warning);"><i class="fa-solid fa-file-csv"></i> ${tr('agtInvTitle')}</h4>
                 <button class="btn btn-sm btn-secondary" data-action="fetch-inv" data-probe-id="${escapeHtml(probeId)}" style="padding:4px 10px; font-size:11px;">
-                    <i class="fa-solid fa-download"></i> Leggi da Agente
+                    <i class="fa-solid fa-download"></i> ${tr('agtInvRead')}
                 </button>
             </div>
             <textarea id="agentInventoryTextarea" aria-labelledby="agentInventoryTitle" placeholder="IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,SSH Port,Transports,SNMP Community&#10;192.0.2.1,fortigate,custom,admin,,,Tenant_Milano,fw-01,milano,22,,&#10;192.0.2.2,cisco,custom,admin,,,Tenant_Milano,switch-01,milano,22,," style="width:100%; height:100px; font-family:var(--font-code); font-size:11px; padding:8px; border:1px solid var(--border); border-radius:0; background:var(--surface); color:var(--text); resize:vertical;"></textarea>
             <div style="margin-top:6px; font-size:11px; color:var(--text-muted); line-height:1.5;">
-                Serve almeno la colonna <code>IP</code>; il separatore può essere <code>,</code> o <code>;</code> e le altre
-                colonne sono opzionali. Il tenant è la colonna <strong>Group</strong> (non "Tenant").
-                Al salvataggio il file viene riscritto nelle colonne canoniche qui sopra,
-                quindi eventuali colonne aggiuntive vengono scartate.
-                <br><strong style="color:var(--warning);">Password e Enable Secret</strong> vengono scritte così come sono:
-                l'agente le attende cifrate con la propria chiave Fernet, e un valore in chiaro viene ignorato in favore
-                delle credenziali di default. Per impostare credenziali reali usa l'inventario locale sull'agente.
+                ${tr('agtInvHint')}
+                <br>${tr('agtInvSecretsHint')}
             </div>
             <div style="margin-top:8px; display:flex; justify-content:flex-end;">
                 <button class="btn btn-sm" data-action="save-inv" data-probe-id="${escapeHtml(probeId)}" style="padding:6px 14px; background:var(--warning); color:var(--on-lamp); font-weight:700;">
-                    <i class="fa-solid fa-upload"></i> Salva Inventario Remoto
+                    <i class="fa-solid fa-upload"></i> ${tr('agtInvSave')}
                 </button>
             </div>
         </div>
 
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
-            <h4 style="margin:0 0 10px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-screwdriver-wrench"></i> Azioni di Gestione Remota (Checkmk Style)</h4>
+            <h4 style="margin:0 0 10px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-screwdriver-wrench"></i> ${tr('agtActionsTitle')}</h4>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <button class="btn btn-sm" data-action="self-update" data-probe-id="${escapeHtml(probeId)}" style="background:var(--primary); color:#fff; padding:8px 14px;">
-                    <i class="fa-solid fa-rotate"></i> Aggiorna Agente da Git (git pull)
+                    <i class="fa-solid fa-rotate"></i> ${tr('agtUpdateBtn')}
                 </button>
                 <button class="btn btn-sm btn-secondary" data-action="agent-logs" data-probe-id="${escapeHtml(probeId)}" style="padding:8px 14px;">
                     <i class="fa-solid fa-file-lines"></i> ${escapeHtml(tr('agtBtnLogs'))}
                 </button>
                 <button class="btn btn-sm btn-secondary" data-action="restart-agent" data-probe-id="${escapeHtml(probeId)}" style="padding:8px 14px;">
-                    <i class="fa-solid fa-power-off" style="color:var(--warning);"></i> Riavvia Agente
+                    <i class="fa-solid fa-power-off" style="color:var(--warning);"></i> ${tr('agtRestartBtn')}
                 </button>
             </div>
         </div>
 
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px;">
-            <h4 style="margin:0 0 8px; font-size:13px; color:var(--text-muted);"><i class="fa-solid fa-list-check"></i> Cronologia Comandi & RPC Accodati</h4>
+            <h4 style="margin:0 0 8px; font-size:13px; color:var(--text-muted);"><i class="fa-solid fa-list-check"></i> ${tr('agtHistoryTitle')}</h4>
             <div style="max-height:160px; overflow-y:auto; border:1px solid var(--border); border-radius:0; background:var(--surface-3); padding:4px;">
-                ${jobsHtml || '<div style="padding:10px; color:var(--text-muted); font-size:12px;">Nessun comando in cronologia.</div>'}
+                ${jobsHtml || `<div style="padding:10px; color:var(--text-muted); font-size:12px;">${tr('agtHistoryEmpty')}</div>`}
             </div>
         </div>`;
 
@@ -324,7 +319,7 @@
     }
 
     async function toggleAgentDataFlow(probeId, newActiveState) {
-        const actionName = newActiveState ? 'riavviare' : 'interrompere';
+        const actionName = newActiveState ? tr('agtFlowActStart') : tr('agtFlowActStop');
         if (!confirm(tr('agtConfirmFlowAction', {actionName: actionName, probeId: probeId}))) return;
         const res = await apiFetch(`/api/probes/${probeId}/agent/flow-control`, {
             method: 'POST',

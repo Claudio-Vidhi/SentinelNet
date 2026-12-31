@@ -148,16 +148,16 @@ function renderWlcStatus(d) {
                 <div class="kpi-label">${escapeHtml(d.platform === 'aireos' ? 'AireOS' : (d.platform === 'iosxe' ? 'IOS-XE / 9800' : ''))}</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">Versione / Uptime</div>
+                <div class="kpi-label">${tr('wlcKpiVersion')}</div>
                 <div class="kpi-value" style="font-size:14px;">${escapeHtml(d.version || 'N/A')}</div>
                 <div class="kpi-label">${escapeHtml(d.uptime || '')}</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">AP Collegati</div>
+                <div class="kpi-label">${tr('wlcKpiAps')}</div>
                 <div class="kpi-value" style="color:var(--accent);">${d.ap_count != null ? d.ap_count : (d.aps ? d.aps.length : '0')}</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">Clienti Wireless Attivi</div>
+                <div class="kpi-label">${tr('wlcKpiClients')}</div>
                 <div class="kpi-value" style="color:var(--success);">${d.client_count != null ? d.client_count : (d.clients ? d.clients.length : '0')}</div>
             </div>
             ${renderWlcQualityKpi(d.clients || [])}
@@ -176,11 +176,11 @@ function renderWlcQualityKpi(clients) {
     const color = count('Scarsa') ? 'var(--danger)' : (weak ? 'var(--warning)' : 'var(--success)');
     return `
             <div class="kpi-card">
-                <div class="kpi-label">Qualita' Wi-Fi (${rated.length} client misurati)</div>
+                <div class="kpi-label">${tr('wlcKpiQuality', { n: rated.length })}</div>
                 <div class="kpi-value" style="font-size:15px; color:${color};">${weak
-                    ? `${weak} sotto soglia`
-                    : 'Nessun client critico'}</div>
-                <div class="kpi-label">${count('Ottima')} ottima &middot; ${count('Buona')} buona &middot; ${count('Sufficiente')} sufficiente &middot; ${count('Scarsa')} scarsa</div>
+                    ? tr('wlcBelowThreshold', { n: weak })
+                    : tr('wlcNoCritical')}</div>
+                <div class="kpi-label">${[...WLC_QUALITY_LEVELS, WLC_QUALITY_POOR].map(l => `${count(l.label)} ${tr(l.key).toLowerCase()}`).join(' &middot; ')}</div>
             </div>`;
 }
 
@@ -204,9 +204,9 @@ function renderWlcAps(apData) {
             <td>${escapeHtml(ap.mac || ap.ethernet_mac || '-')}</td>
             <td><span class="badge ${ap.status === 'UP' || ap.joined ? 'badge-success' : 'badge-danger'}">${escapeHtml(ap.status || 'JOINED')}</span></td>
             <td>${escapeHtml(ap.clients || ap.client_count || '0')}</td>
-            <td title="${escapeHtml(ap.channel_utilization ? 'Utilizzo canale ' + ap.channel_utilization : '')}">${
+            <td title="${escapeHtml(ap.channel_utilization ? tr('wlcChannelUse') + ' ' + ap.channel_utilization : '')}">${
                 escapeHtml(ap.channel || '-')}${ap.channel_width ? ' @ ' + escapeHtml(ap.channel_width) : ''}</td>
-            <td title="${escapeHtml(ap.channel_utilization_24 ? 'Utilizzo canale ' + ap.channel_utilization_24 : '')}">${
+            <td title="${escapeHtml(ap.channel_utilization_24 ? tr('wlcChannelUse') + ' ' + ap.channel_utilization_24 : '')}">${
                 escapeHtml(ap.channel_24 || '-')}${ap.channel_width_24 ? ' @ ' + escapeHtml(ap.channel_width_24) : ''}</td>
             <td>${escapeHtml(ap.model || '-')}</td>
         </tr>
@@ -219,11 +219,11 @@ function renderWlcAps(apData) {
 // when BOTH figures clear it: a good SNR does not make up for a weak signal,
 // nor the other way round. A missing figure does not block the other one.
 const WLC_QUALITY_LEVELS = [
-    { label: 'Ottima',      cls: 'badge-success', rssi: -65, snr: 25 },
-    { label: 'Buona',       cls: 'badge-success', rssi: -72, snr: 20 },
-    { label: 'Sufficiente', cls: 'badge-warning', rssi: -80, snr: 15 },
+    { label: 'Ottima',      key: 'wlcQualExcellent', cls: 'badge-success', rssi: -65, snr: 25 },
+    { label: 'Buona',       key: 'wlcQualGood',      cls: 'badge-success', rssi: -72, snr: 20 },
+    { label: 'Sufficiente', key: 'wlcQualFair',      cls: 'badge-warning', rssi: -80, snr: 15 },
 ];
-const WLC_QUALITY_POOR = { label: 'Scarsa', cls: 'badge-danger' };
+const WLC_QUALITY_POOR = { label: 'Scarsa', key: 'wlcQualPoor', cls: 'badge-danger' };
 
 function wlcQuality(rssi, snr) {
     const r = parseFloat(rssi), s = parseFloat(snr);
@@ -266,8 +266,8 @@ function renderWlcClientRows() {
     tbody.innerHTML = clients.slice(0, 100).map(c => {
         const qual = wlcQuality(c.rssi, c.snr);
         const badge = qual
-            ? `<span class="badge ${qual.cls}" title="RSSI ${escapeHtml(c.rssi || 'n/d')} dBm / SNR ${escapeHtml(c.snr || 'n/d')} dB">${qual.label}</span>`
-            : '<span style="color:var(--text-muted);" title="Dettaglio radio non raccolto per questo client: usa Diagnostica">n/d</span>';
+            ? `<span class="badge ${qual.cls}" title="RSSI ${escapeHtml(c.rssi || tr('uiNotAvailable'))} dBm / SNR ${escapeHtml(c.snr || tr('uiNotAvailable'))} dB">${tr(qual.key)}</span>`
+            : `<span style="color:var(--text-muted);" title="${escapeHtml(tr('wlcNoRadioDetail'))}">${tr('uiNotAvailable')}</span>`;
         return `
         <tr>
             <td style="font-family:var(--font-code); font-weight:700;">${escapeHtml(c.mac || c.mac_address || '-')}</td>
@@ -329,11 +329,11 @@ function renderWlcRogues(rogueData) {
 async function wlcDiagnoseClient(mac) {
     if (!currentWlcIp || !mac) return;
     
-    showToast(`Diagnostica in corso per client ${mac}...`, 'info');
+    showToast(tr('wlcDiagRunning', { mac: mac }), 'info');
     try {
         const res = await apiFetch(`/api/wlc/${currentWlcIp}/diagnose-client/${encodeURIComponent(mac)}`);
         if (!res || !res.ok) {
-            showToast('Errore durante l\'esecuzione della diagnostica', 'error');
+            showToast(tr('wlcDiagFailed'), 'error');
             return;
         }
         const diag = await res.json();
@@ -342,13 +342,13 @@ async function wlcDiagnoseClient(mac) {
         // il ReferenceError finiva nel catch e la finestra non compariva mai.
         // Il resto della UI apre i modal cosi'.
         const sections = diag.sections || {};
-        const labels = [['client_detail', 'Dettaglio client'],
+        const labels = [['client_detail', tr('wlcDiagClient')],
                         ['ap_summary', 'Access Point'],
                         ['wlan_summary', 'WLAN'],
-                        ['rogue_aps', 'Rogue AP vicini']];
+                        ['rogue_aps', tr('wlcDiagRogues')]];
         document.getElementById('wlcDiagModalBody').innerHTML = labels.map(([key, label]) => {
             const s = sections[key] || {};
-            const body = s.error ? `Errore: ${s.error}` : (s.data || '(nessun output)');
+            const body = s.error ? `${tr('cbErrGeneric')}: ${s.error}` : (s.data || tr('wlcNoOutput'));
             return `
                 <div style="margin-bottom:16px;">
                     <div style="font-weight:700; margin-bottom:6px;">${escapeHtml(label)}
@@ -360,7 +360,7 @@ async function wlcDiagnoseClient(mac) {
         openModal('wlcDiagModal');
     } catch (e) {
         console.error('Errore diagnostica client WLC:', e);
-        showToast('Errore diagnostica: ' + e.message, 'error');
+        showToast(tr('wlcDiagFailed') + ': ' + e.message, 'error');
     }
 }
 

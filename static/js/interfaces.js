@@ -179,7 +179,7 @@
             <thead>
                 <tr>
                     <th class="if-col-check">
-                        <input type="checkbox" id="ifSelectAll" aria-label="Seleziona tutte" data-i18n-aria-label="ifSelectAllAria" ${allSelected ? 'checked' : ''}>
+                        <input type="checkbox" id="ifSelectAll" aria-label="${_ifEsc(tr('ifSelectAllAria'))}" data-i18n-aria-label="ifSelectAllAria" ${allSelected ? 'checked' : ''}>
                     </th>
                     <th>${_ifL('ifThDevice')}</th>
                     <th>${_ifL('ifThInterface')}</th>
@@ -225,7 +225,7 @@
 
             html += `<tr class="${isChecked ? 'is-selected' : ''}">
                 <td class="if-col-check">
-                    <input type="checkbox" class="if-row-check" data-idx="${r._idx}" aria-label="Seleziona interfaccia" data-i18n-aria-label="ifSelectRowAria" ${isChecked ? 'checked' : ''}>
+                    <input type="checkbox" class="if-row-check" data-idx="${r._idx}" aria-label="${_ifEsc(tr('ifSelectRowAria'))}" data-i18n-aria-label="ifSelectRowAria" ${isChecked ? 'checked' : ''}>
                 </td>
                 <td>
                     ${r.hostname ? `<div class="if-host">${_ifEsc(r.hostname)}</div>` : ''}
@@ -247,10 +247,10 @@
                     </label>
                 </td>
                 <td>${editing
-                    ? `<input type="datetime-local" class="if-input" id="ifx-until-${r._idx}" value="${_ifEsc(_toLocalIso(r.to_ts))}" aria-label="Fino a data" data-i18n-aria-label="ifUntilAria">`
+                    ? `<input type="datetime-local" class="if-input" id="ifx-until-${r._idx}" value="${_ifEsc(_toLocalIso(r.to_ts))}" aria-label="${_ifEsc(tr('ifUntilAria'))}" data-i18n-aria-label="ifUntilAria">`
                     : `<span class="if-quiet">${r.to_ts ? _ifEsc(_toLocalIso(r.to_ts).replace('T', ' ')) : '—'}</span>`}</td>
                 <td>${editing
-                    ? `<input type="text" class="if-input if-input-wide" id="ifx-note-${r._idx}" value="${_ifEsc(r.note || '')}" placeholder="${_ifL('incReasonPl')}" aria-label="Nota interfaccia" data-i18n-aria-label="ifNoteAria">`
+                    ? `<input type="text" class="if-input if-input-wide" id="ifx-note-${r._idx}" value="${_ifEsc(r.note || '')}" placeholder="${_ifL('incReasonPl')}" aria-label="${_ifEsc(tr('ifNoteAria'))}" data-i18n-aria-label="ifNoteAria">`
                     : `<span class="if-quiet">${r.note ? _ifEsc(r.note) : '—'}</span>`}</td>
                 <td class="if-col-act">${editing
                     ? `<button class="btn btn-primary btn-sm if-save" data-action="save-single-if" data-idx="${r._idx}" title="${_ifL('ifBtnSaveTooltip')}"><i class="fa-solid fa-floppy-disk"></i></button>`
@@ -334,7 +334,7 @@
         if (!_selectedIndices.size) return;
         const now = Math.floor(Date.now() / 1000);
         const toTs = hours ? now + (hours * 3600) : null;
-        const defaultNote = hours ? `Manutenzione (${hours}h)` : 'Non utilizzata per progetto';
+        const defaultNote = hours ? tr('ifNoteMaintenance', { n: hours }) : tr('ifNoteUnused');
 
         _selectedIndices.forEach(idx => {
             const chk = /** @type {HTMLInputElement|null} */ (document.getElementById(`ifx-chk-${idx}`));

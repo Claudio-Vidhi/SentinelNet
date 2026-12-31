@@ -9,25 +9,35 @@
     let currentTemplate = null;   // template attivo (versione piu' recente)
     let editingItemRef = null;    // null = modale in modalita' creazione
 
+    function engagementStatusLabel(status) {
+        return status === 'completed' ? tr('schedStatusSuccess')
+            : status === 'in_progress' ? tr('audInProgress')
+            : status === 'draft' ? tr('bpDraftModalTitle') : status;
+    }
+
+    function modalityLabel(modality) {
+        return modality === 'onsite' ? tr('audOnsite') : modality === 'remote' ? tr('audRemote') : modality;
+    }
+
     async function loadAuditChecklistTab() {
         loadAuditTemplate();
 
         const container = document.getElementById("auditEngagementList");
         if (!container) return;
 
-        container.innerHTML = '<div style="color:var(--text-muted); font-size:13px;"><i class="fa-solid fa-spinner fa-spin"></i> Caricamento audit in corso...</div>';
+        container.innerHTML = `<div style="color:var(--text-muted); font-size:13px;"><i class="fa-solid fa-spinner fa-spin"></i> ${tr('audLoading')}</div>`;
 
         try {
             const res = await apiFetch("/api/audit-checklist/engagements");
             if (!res || !res.ok) {
-                container.innerHTML = '<div style="color:var(--danger); font-size:13px;">Errore durante il caricamento degli audit.</div>';
+                container.innerHTML = `<div style="color:var(--danger); font-size:13px;">${tr('audLoadError')}</div>`;
                 return;
             }
             const data = await res.json();
             renderEngagementList(data);
         } catch (e) {
             console.error("Errore audit checklist tab:", e);
-            container.innerHTML = '<div style="color:var(--danger); font-size:13px;">Errore di connessione API.</div>';
+            container.innerHTML = `<div style="color:var(--danger); font-size:13px;">${tr('audConnError')}</div>`;
         }
     }
 
@@ -37,8 +47,8 @@
             container.innerHTML = `
                 <div style="text-align:center; padding:30px 10px; color:var(--text-muted);">
                     <i class="fa-solid fa-folder-open" style="font-size:30px; margin-bottom:10px; opacity:0.5;"></i>
-                    <p style="margin:0 0 10px; font-size:14px;">Nessun audit di manutenzione registrato.</p>
-                    <button class="btn btn-primary btn-small" style="width:auto;" data-action="open-new-audit"><i class="fa-solid fa-plus"></i> Avvia Primo Audit</button>
+                    <p style="margin:0 0 10px; font-size:14px;">${tr('audEmpty')}</p>
+                    <button class="btn btn-primary btn-small" style="width:auto;" data-action="open-new-audit"><i class="fa-solid fa-plus"></i> ${tr('audStartFirst')}</button>
                 </div>
             `;
             return;
@@ -48,12 +58,12 @@
             <table style="width:100%; border-collapse:collapse; font-size:13px;">
                 <thead>
                     <tr style="background:var(--surface-3); border-bottom:1px solid var(--border);">
-                        <th style="padding:10px; text-align:left;">Cliente</th>
-                        <th style="padding:10px; text-align:left;">Modalità</th>
-                        <th style="padding:10px; text-align:left;">Stato</th>
-                        <th style="padding:10px; text-align:center;">Avanzamento</th>
-                        <th style="padding:10px; text-align:center;">Conformi / Anomalie</th>
-                        <th style="padding:10px; text-align:right;">Azioni</th>
+                        <th style="padding:10px; text-align:left;">${tr('tbCustomer')}</th>
+                        <th style="padding:10px; text-align:left;">${tr('audColMode')}</th>
+                        <th style="padding:10px; text-align:left;">${tr('thStatus')}</th>
+                        <th style="padding:10px; text-align:center;">${tr('audColProgress')}</th>
+                        <th style="padding:10px; text-align:center;">${tr('audColResults')}</th>
+                        <th style="padding:10px; text-align:right;">${tr('thVendorActions')}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -61,11 +71,11 @@
 
         engagements.forEach(e => {
             const pct = e.total_items > 0 ? Math.round((e.evaluated_items / e.total_items) * 100) : 0;
-            let statusBadge = `<span style="background:var(--surface-2); padding:3px 8px; border-radius:0; font-size:11px; text-transform:uppercase;">${escapeHtml(e.status)}</span>`;
+            let statusBadge = `<span style="background:var(--surface-2); padding:3px 8px; border-radius:0; font-size:11px; text-transform:uppercase;">${escapeHtml(engagementStatusLabel(e.status))}</span>`;
             if (e.status === 'completed') {
-                statusBadge = `<span style="background:var(--success); color:white; padding:3px 8px; border-radius:0; font-size:11px; font-weight:bold; text-transform:uppercase;">Completato</span>`;
+                statusBadge = `<span style="background:var(--success); color:white; padding:3px 8px; border-radius:0; font-size:11px; font-weight:bold; text-transform:uppercase;">${escapeHtml(engagementStatusLabel(e.status))}</span>`;
             } else if (e.status === 'in_progress') {
-                statusBadge = `<span style="background:var(--cta); color:white; padding:3px 8px; border-radius:0; font-size:11px; font-weight:bold; text-transform:uppercase;">In Corso</span>`;
+                statusBadge = `<span style="background:var(--cta); color:white; padding:3px 8px; border-radius:0; font-size:11px; font-weight:bold; text-transform:uppercase;">${escapeHtml(engagementStatusLabel(e.status))}</span>`;
             }
 
             html += `
@@ -74,7 +84,7 @@
                         <strong>${escapeHtml(e.customer_name)}</strong>
                         <div style="font-size:11px; color:var(--text-muted);">v${e.template_version} (${escapeHtml(e.template_name)})</div>
                     </td>
-                    <td style="padding:10px; font-size:12px; text-transform:capitalize;">${escapeHtml(e.onsite_or_remote)}</td>
+                    <td style="padding:10px; font-size:12px;">${escapeHtml(modalityLabel(e.onsite_or_remote))}</td>
                     <td style="padding:10px;">${statusBadge}</td>
                     <td style="padding:10px; text-align:center;">
                         <div style="font-weight:600; font-size:12px;">${pct}%</div>
@@ -85,11 +95,11 @@
                     <td style="padding:10px; text-align:center; font-size:12px;">
                         <span style="color:var(--success); font-weight:bold;">${e.conforme_count || 0}</span> / 
                         <span style="color:var(--danger); font-weight:bold;">${e.non_conforme_count || 0}</span>
-                        ${(e.da_verificare_count || 0) > 0 ? ` / <span style="color:var(--cta); font-weight:bold;">${e.da_verificare_count} da verif.</span>` : ''}
+                        ${(e.da_verificare_count || 0) > 0 ? ` / <span style="color:var(--cta); font-weight:bold;">${tr('audToVerifyShort', { n: e.da_verificare_count })}</span>` : ''}
                     </td>
                     <td style="padding:10px; text-align:right;">
-                        <button class="btn btn-secondary btn-small" style="width:auto; margin:0 3px;" data-action="open-workspace" data-id="${e.id}"><i class="fa-solid fa-pen-to-square"></i> Apri</button>
-                        <button class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-action="view-report" data-id="${e.id}"><i class="fa-solid fa-file-lines"></i> Relazione</button>
+                        <button class="btn btn-secondary btn-small" style="width:auto; margin:0 3px;" data-action="open-workspace" data-id="${e.id}"><i class="fa-solid fa-pen-to-square"></i> ${tr('auditHistoryOpen')}</button>
+                        <button class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-action="view-report" data-id="${e.id}"><i class="fa-solid fa-file-lines"></i> ${tr('audReport')}</button>
                     </td>
                 </tr>
             `;
@@ -163,23 +173,24 @@
         const sub = document.getElementById("auditWorkSub");
         const accordion = document.getElementById("auditSectionAccordion");
 
-        header.textContent = "Caricamento in corso...";
-        accordion.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Caricamento elementi della checklist...</div>';
+        header.textContent = tr('epiLoading');
+        accordion.innerHTML = `<div style="padding:20px; text-align:center; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> ${tr('audItemsLoading')}</div>`;
 
         try {
             const res = await apiFetch(`/api/audit-checklist/engagements/${engId}`);
             if (!res || !res.ok) {
-                accordion.innerHTML = '<div style="color:var(--danger);">Impossibile caricare i dati dell\'audit.</div>';
+                accordion.innerHTML = `<div style="color:var(--danger);">${tr('audDataError')}</div>`;
                 return;
             }
             currentAuditData = await res.json();
             header.textContent = `Audit Firewall — ${currentAuditData.customer_name}`;
-            sub.textContent = `Stato: ${currentAuditData.status.toUpperCase()} | Modalità: ${currentAuditData.onsite_or_remote.toUpperCase()} | Template: v${currentAuditData.template_version}`;
+            sub.textContent = tr('audSubline', { status: engagementStatusLabel(currentAuditData.status),
+                mode: modalityLabel(currentAuditData.onsite_or_remote), version: currentAuditData.template_version });
 
             renderAuditWorkspaceSections(currentAuditData.items);
         } catch (e) {
             console.error("Errore workspace audit:", e);
-            accordion.innerHTML = '<div style="color:var(--danger);">Errore di comunicazione API.</div>';
+            accordion.innerHTML = `<div style="color:var(--danger);">${tr('audConnError')}</div>`;
         }
     }
 
@@ -190,7 +201,7 @@
         // Raggruppa item per sezione
         const sectionsMap = {};
         items.forEach(item => {
-            const secKey = `Sezione ${item.section_no} — ${item.section_title}`;
+            const secKey = tr('audSection', { n: item.section_no, title: item.section_title });
             if (!sectionsMap[secKey]) sectionsMap[secKey] = [];
             sectionsMap[secKey].push(item);
         });
@@ -204,14 +215,14 @@
                 <details style="border:1px solid var(--border); border-radius:0; margin-bottom:12px; background:var(--surface);" ${idx === 0 ? 'open' : ''}>
                     <summary style="padding:12px 16px; cursor:pointer; font-weight:600; font-size:15px; display:flex; justify-content:space-between; align-items:center; background:var(--surface-2);">
                         <span>${escapeHtml(secTitle)}</span>
-                        <span style="font-size:12px; color:var(--text-muted); font-weight:normal;">${evalCount}/${secItems.length} valutati</span>
+                        <span style="font-size:12px; color:var(--text-muted); font-weight:normal;">${tr('audEvaluated', { n: evalCount, total: secItems.length })}</span>
                     </summary>
                     <div style="padding:16px;">
             `;
 
             secItems.forEach(item => {
-                const prereqBadge = item.is_prerequisite ? '<span style="background:color-mix(in srgb, var(--danger) 25%, transparent); color:var(--danger); border:1px solid var(--danger); font-size:10px; padding:2px 8px; border-radius:0; font-weight:bold; margin-left:6px;">PREREQUISITO</span>' : '';
-                const evBadge = item.requires_evidence ? '<span style="background:color-mix(in srgb, var(--primary) 25%, transparent); color:var(--primary); border:1px solid var(--primary); font-size:10px; padding:2px 8px; border-radius:0; font-weight:bold; margin-left:6px;">EVIDENZA RICHIESTA</span>' : '';
+                const prereqBadge = item.is_prerequisite ? `<span style="background:color-mix(in srgb, var(--danger) 25%, transparent); color:var(--danger); border:1px solid var(--danger); font-size:10px; padding:2px 8px; border-radius:0; font-weight:bold; margin-left:6px; text-transform:uppercase;">${tr('lblTplItemPrereq')}</span>` : '';
+                const evBadge = item.requires_evidence ? `<span style="background:color-mix(in srgb, var(--primary) 25%, transparent); color:var(--primary); border:1px solid var(--primary); font-size:10px; padding:2px 8px; border-radius:0; font-weight:bold; margin-left:6px; text-transform:uppercase;">${tr('lblTplItemEvidence')}</span>` : '';
 
                 html += `
                     <div style="border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:14px; background:var(--surface-3);">
@@ -222,38 +233,38 @@
                             </div>
                             <div>
                                 <select id="status_${item.item_ref}" aria-label="${escapeHtml(tr('thStatus'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; font-weight:bold;">
-                                    <option value="non_valutato" ${item.status === 'non_valutato' ? 'selected' : ''}>NON VALUTATO</option>
-                                    <option value="conforme" ${item.status === 'conforme' ? 'selected' : ''} style="color:var(--success);">CONFORME</option>
-                                    <option value="parziale" ${item.status === 'parziale' ? 'selected' : ''} style="color:var(--warning);">PARZIALE</option>
-                                    <option value="non_conforme" ${item.status === 'non_conforme' ? 'selected' : ''} style="color:var(--danger);">NON CONFORME</option>
-                                    <option value="da_verificare" ${item.status === 'da_verificare' ? 'selected' : ''} style="color:var(--primary);">DA VERIFICARE</option>
-                                    <option value="non_applicabile" ${item.status === 'non_applicabile' ? 'selected' : ''}>NON APPLICABILE</option>
+                                    <option value="non_valutato" ${item.status === 'non_valutato' ? 'selected' : ''}>${tr('audStNotEvaluated')}</option>
+                                    <option value="conforme" ${item.status === 'conforme' ? 'selected' : ''} style="color:var(--success);">${tr('audStCompliant')}</option>
+                                    <option value="parziale" ${item.status === 'parziale' ? 'selected' : ''} style="color:var(--warning);">${tr('audStPartial')}</option>
+                                    <option value="non_conforme" ${item.status === 'non_conforme' ? 'selected' : ''} style="color:var(--danger);">${tr('audStNonCompliant')}</option>
+                                    <option value="da_verificare" ${item.status === 'da_verificare' ? 'selected' : ''} style="color:var(--primary);">${tr('audStToVerify')}</option>
+                                    <option value="non_applicabile" ${item.status === 'non_applicabile' ? 'selected' : ''}>${tr('audStNotApplicable')}</option>
                                 </select>
                                 <select id="sev_${item.item_ref}" aria-label="${escapeHtml(tr('nsaThSeverity'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px;">
-                                    <option value="critica" ${item.severity === 'critica' ? 'selected' : ''}>Critica</option>
-                                    <option value="alta" ${item.severity === 'alta' ? 'selected' : ''}>Alta</option>
-                                    <option value="media" ${item.severity === 'media' ? 'selected' : ''}>Media</option>
-                                    <option value="bassa" ${item.severity === 'bassa' ? 'selected' : ''}>Bassa</option>
-                                    <option value="osservazione" ${item.severity === 'osservazione' ? 'selected' : ''}>Osservazione</option>
+                                    <option value="critica" ${item.severity === 'critica' ? 'selected' : ''}>${tr('optTplSevCritica')}</option>
+                                    <option value="alta" ${item.severity === 'alta' ? 'selected' : ''}>${tr('optTplSevAlta')}</option>
+                                    <option value="media" ${item.severity === 'media' ? 'selected' : ''}>${tr('optTplSevMedia')}</option>
+                                    <option value="bassa" ${item.severity === 'bassa' ? 'selected' : ''}>${tr('optTplSevBassa')}</option>
+                                    <option value="osservazione" ${item.severity === 'osservazione' ? 'selected' : ''}>${tr('optTplSevOsservazione')}</option>
                                 </select>
                             </div>
                         </div>
                         <div style="font-size:13px; color:var(--text); line-height:1.5; margin-bottom:12px; background:var(--surface-2); padding:10px 14px; border-radius:0; border:1px solid var(--border);">
-                            <strong style="color:var(--primary);">Perché è importante:</strong> ${escapeHtml(item.guidance_why || '')}<br>
-                            <strong style="color:var(--primary);">Cosa cercare:</strong> ${escapeHtml(item.guidance_good || '')}
+                            <strong style="color:var(--primary);">${tr('lblTplItemWhy')}:</strong> ${escapeHtml(item.guidance_why || '')}<br>
+                            <strong style="color:var(--primary);">${tr('lblTplItemGood')}:</strong> ${escapeHtml(item.guidance_good || '')}
                         </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
                             <div>
-                                <label for="finding_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Rilievo / Esito dell'audit:</label>
-                                <textarea id="finding_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="Descrivi il riscontro ottenuto...">${escapeHtml(item.finding_text || '')}</textarea>
+                                <label for="finding_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">${tr('audFinding')}</label>
+                                <textarea id="finding_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="${escapeHtml(tr('audFindingPh'))}">${escapeHtml(item.finding_text || '')}</textarea>
                             </div>
                             <div>
-                                <label for="recom_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Raccomandazione per la relazione:</label>
-                                <textarea id="recom_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="Azione correttiva consigliata...">${escapeHtml(item.recommendation_text || '')}</textarea>
+                                <label for="recom_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">${tr('audRecom')}</label>
+                                <textarea id="recom_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="${escapeHtml(tr('audRecomPh'))}">${escapeHtml(item.recommendation_text || '')}</textarea>
                             </div>
                         </div>
                         <div style="display:flex; justify-content:flex-end;">
-                            <button class="btn btn-primary btn-small" style="width:auto;" data-action="save-item" data-ref="${item.item_ref}"><i class="fa-solid fa-floppy-disk"></i> Salva Rigo</button>
+                            <button class="btn btn-primary btn-small" style="width:auto;" data-action="save-item" data-ref="${item.item_ref}"><i class="fa-solid fa-floppy-disk"></i> ${tr('audSaveItem')}</button>
                         </div>
                     </div>
                 `;
@@ -308,7 +319,7 @@
             }
             const html = await res.text();
             if (window.openAuditReportModal) {
-                window.openAuditReportModal(html, `Relazione_Audit_${engId}`, "SentinelNet — Anteprima Relazione Audit");
+                window.openAuditReportModal(html, `Relazione_Audit_${engId}`, `SentinelNet — ${tr('audReportPreview')}`);
             } else {
                 const printWin = window.open("", "_blank");
                 if (printWin) {
@@ -342,7 +353,7 @@
             currentTemplate = await full.json();
 
             const name = document.getElementById("auditTplName");
-            if (name) name.textContent = `— v${currentTemplate.version} (${currentTemplate.items.length} domande)`;
+            if (name) name.textContent = tr('audTplInfo', { version: currentTemplate.version, n: currentTemplate.items.length });
             const dl = document.getElementById("tplSectionTitles");
             if (dl) {
                 const titles = [...new Set(currentTemplate.items.map(i => i.section_title))];
@@ -361,7 +372,12 @@
         const label = document.getElementById("auditTplToggleLabel");
         const show = box.style.display === "none";
         box.style.display = show ? "block" : "none";
-        if (label) label.textContent = show ? "Nascondi" : "Mostra";
+        if (label) {
+            // The key too: a language switch rewrites every data-i18n element.
+            const key = show ? 'audTplHide' : 'lblChecklistShow';
+            label.setAttribute('data-i18n', key);
+            label.textContent = tr(key);
+        }
         if (show) renderTemplateEditor();
     }
 
@@ -371,7 +387,7 @@
 
         const sections = {};
         currentTemplate.items.forEach(i => {
-            const key = `Sezione ${i.section_no} — ${i.section_title}`;
+            const key = tr('audSection', { n: i.section_no, title: i.section_title });
             (sections[key] = sections[key] || []).push(i);
         });
 
@@ -386,8 +402,8 @@
                             <td style="padding:8px 14px; width:60px; font-weight:600;">${escapeHtml(i.ref)}</td>
                             <td style="padding:8px 0;">
                                 ${escapeHtml(i.title)}
-                                ${i.is_prerequisite ? '<span style="color:var(--danger); font-size:10px; font-weight:bold; margin-left:6px;">PREREQUISITO</span>' : ''}
-                                ${i.requires_evidence ? '<span style="color:var(--primary); font-size:10px; font-weight:bold; margin-left:6px;">EVIDENZA</span>' : ''}
+                                ${i.is_prerequisite ? `<span style="color:var(--danger); font-size:10px; font-weight:bold; margin-left:6px; text-transform:uppercase;">${tr('lblTplItemPrereq')}</span>` : ''}
+                                ${i.requires_evidence ? `<span style="color:var(--primary); font-size:10px; font-weight:bold; margin-left:6px; text-transform:uppercase;">${tr('lblTplItemEvidence')}</span>` : ''}
                                 <div style="color:var(--text-muted); font-size:11px; margin-top:2px;">${escapeHtml(i.guidance_why || '')}</div>
                             </td>
                             <td style="padding:8px 14px; text-align:right; white-space:nowrap;">
@@ -465,7 +481,7 @@
             });
             if (!res || !res.ok) {
                 const err = res ? await res.json().catch(() => ({})) : {};
-                alert(err.detail || "Errore durante il salvataggio della domanda.");
+                alert(err.detail || tr('audQuestionSaveFailed'));
                 return;
             }
             closeTemplateItemModal();
@@ -489,7 +505,7 @@
             );
             if (!res || !res.ok) {
                 const err = res ? await res.json().catch(() => ({})) : {};
-                alert(err.detail || "Errore durante l'eliminazione della domanda.");
+                alert(err.detail || tr('audQuestionDeleteFailed'));
                 return;
             }
             await loadAuditTemplate();

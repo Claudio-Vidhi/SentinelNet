@@ -1284,7 +1284,7 @@ function fgtInventoryDevices() {
 
 function populateFgtPrevDeviceSelects() {
     const fgtDevices = fgtInventoryDevices();
-    const opts = '<option value="" data-i18n="optFgtSelectDevice">-- seleziona dispositivo --</option>' +
+    const opts = `<option value="" data-i18n="optFgtSelectDevice">${tr('optFgtSelectDevice')}</option>` +
         fgtDevices.map(dev =>
             `<option value="${escapeHtml(dev.IP)}" title="${escapeHtml(dev.Hostname || dev.IP)}">${escapeHtml(dev.IP)} (${escapeHtml(dev.Hostname || 'unknown')})</option>`
         ).join('');
@@ -1331,8 +1331,8 @@ function renderFgtPrevTokensTable(tokens) {
     emptyMsg.style.display = 'none';
     tbody.innerHTML = entries.map(([ip, conf]) => {
         const port = conf.port || 443;
-        const verifyTls = conf.verify_tls !== false ? 'Sì' : 'No';
-        const status = '<span class="status ok"><i class="fa-solid fa-check"></i> Configurato</span>';
+        const verifyTls = conf.verify_tls !== false ? tr('otCompYes') : 'No';
+        const status = '<span class="status ok"><i class="fa-solid fa-check"></i> ' + tr('fgtConfigured') + '</span>';
         return `<tr style="border-bottom:1px solid var(--border);">
             <td style="padding:8px 12px;">${escapeHtml(ip)}</td>
             <td style="padding:8px 12px;">${port}</td>

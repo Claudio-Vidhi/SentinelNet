@@ -40,27 +40,27 @@
         box.innerHTML = `
             <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:14px;">
                 <input type="checkbox" id="obs_enabled" ${d.enabled ? 'checked' : ''}>
-                <span style="font-size:13px; font-weight:700;" data-i18n="lblObsEnabled">Abilita observability</span>
+                <span style="font-size:13px; font-weight:700;" data-i18n="lblObsEnabled">${tr('lblObsEnabled')}</span>
             </label>
             <div class="form-group" style="max-width:280px;">
-                <label for="obs_bind" data-i18n="lblObsBind">Indirizzo di ascolto (bind)</label>
+                <label for="obs_bind" data-i18n="lblObsBind">${tr('lblObsBind')}</label>
                 <input id="obs_bind" type="text" value="${escapeHtml(d.bind || '')}" style="padding-left:12px;">
             </div>
             <div class="form-group" style="max-width:200px;">
-                <label for="obs_api_poll_s" data-i18n="lblObsApiPoll">Intervallo polling API (s)</label>
+                <label for="obs_api_poll_s" data-i18n="lblObsApiPoll">${tr('lblObsApiPoll')}</label>
                 <input id="obs_api_poll_s" type="number" min="1" value="${d.api_poll_s != null ? d.api_poll_s : ''}" style="padding-left:12px;">
             </div>
             <div class="form-group" style="max-width:280px;">
-                <label for="obs_snmp_poll_s" data-i18n="lblObsSnmpPoll">Intervallo polling SNMP (s)</label>
+                <label for="obs_snmp_poll_s" data-i18n="lblObsSnmpPoll">${tr('lblObsSnmpPoll')}</label>
                 <input id="obs_snmp_poll_s" type="number" min="0" value="${d.snmp_poll_s != null ? d.snmp_poll_s : 0}" style="padding-left:12px;">
-                <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsSnmpPoll">0 = spento. Interroga solo gli apparati che hanno una community configurata nella loro scheda.</small>
+                <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsSnmpPoll">${tr('hintObsSnmpPoll')}</small>
             </div>
             <div class="form-group" style="max-width:280px;">
-                <label for="obs_linux_poll_s" data-i18n="lblObsLinuxPoll">Intervallo polling host Linux/Windows (s)</label>
+                <label for="obs_linux_poll_s" data-i18n="lblObsLinuxPoll">${tr('lblObsLinuxPoll')}</label>
                 <input id="obs_linux_poll_s" type="number" min="0" value="${d.linux_poll_s != null ? d.linux_poll_s : 0}" style="padding-left:12px;">
-                <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsLinuxPoll">0 = spento. Apre una sessione SSH verso gli host con vendor «linux» o «windows» e ne rileva CPU, memoria e disco.</small>
+                <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsLinuxPoll">${tr('hintObsLinuxPoll')}</small>
             </div>
-            <div style="margin-top:10px; margin-bottom:2px; font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:700;" data-i18n="lblObsListeners">Listener</div>
+            <div style="margin-top:10px; margin-bottom:2px; font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:700;" data-i18n="lblObsListeners">${tr('lblObsListeners')}</div>
             <div style="margin-bottom:8px; font-size:12px; color:var(--text-muted);">${L.hintObsListeners || "Attiva il listener e indica la porta UDP su cui SentinelNet resta in ascolto, poi configura l'invio syslog dei dispositivi verso questo host su quella porta. Le modifiche ai listener vengono applicate subito, senza riavviare l'applicazione."}</div>
             ${listenerRows}
             <div style="margin-top:12px;">

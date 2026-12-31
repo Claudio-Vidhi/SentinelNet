@@ -210,9 +210,9 @@
         `;
 
         facetBox.innerHTML =
-            renderSection('Top Sorgenti IP', _flowSiemFacets.top_src_ips, 'fa-network-wired', 'src_ip') +
-            renderSection('Top Destinazioni IP', _flowSiemFacets.top_dst_ips, 'fa-server', 'dst_ip') +
-            renderSection('Stato Azione', _flowSiemFacets.actions, 'fa-shield-halved', 'action');
+            renderSection(tr('flowTopSrc'), _flowSiemFacets.top_src_ips, 'fa-network-wired', 'src_ip') +
+            renderSection(tr('flowTopDst'), _flowSiemFacets.top_dst_ips, 'fa-server', 'dst_ip') +
+            renderSection(tr('flowActionState'), _flowSiemFacets.actions, 'fa-shield-halved', 'action');
     }
 
     function applySiemFilter(term, field) {
@@ -260,7 +260,7 @@
                 <td style="padding:6px 8px; font-family:var(--font-code); color:var(--primary);">${endpoint(e.src_ip, e.src_port)}</td>
                 <td style="padding:6px 8px; font-family:var(--font-code);">${endpoint(e.dst_ip, e.dst_port)}</td>
                 <td style="padding:6px 8px;">${e.proto ? `<span class="badge">${escapeHtml(e.proto)}</span>` : dash}</td>
-                <td style="padding:6px 8px; font-weight:700; color:${actionCol};">${escapeHtml(e.action || 'N/D')}</td>
+                <td style="padding:6px 8px; font-weight:700; color:${actionCol};">${escapeHtml(e.action || tr('uiNotAvailable'))}</td>
                 <td style="padding:6px 8px; font-family:var(--font-code);">${volume}</td>
             </tr>
             ${isSelected ? `<tr style="background:var(--surface-2);"><td colspan="6" style="padding:12px;">
@@ -269,11 +269,11 @@
                     <pre style="margin:4px 0 0; white-space:pre-wrap;">${escapeHtml(JSON.stringify(e, null, 2))}</pre>
                     ${isDeny ? `<div style="margin-top:8px; padding:8px 12px; border-radius:0; background:color-mix(in srgb, var(--primary) 10%, transparent); border:1px solid color-mix(in srgb, var(--primary) 25%, transparent); color:var(--text); font-size:11px; font-family:var(--font-main, sans-serif);">
                         <i class="fa-solid fa-circle-info" style="color:var(--primary); margin-right:4px;"></i>
-                        <strong>Nota sull'Azione DENY / BLOCKED:</strong> SentinelNet è una piattaforma di osservabilità passiva (raccoglie telemetria). L'azione <code>DENY</code> indica che il <strong>firewall/router apparato di rete</strong> di origine ha bloccato il pacchetto ed emesso il relativo log.
+                        ${tr('flowDenyNote')}
                     </div>` : ''}
                 </div>
                 <div style="display:flex; justify-content:flex-end;">
-                    <button class="btn btn-sm btn-secondary" data-action="suppress-alert" data-id="${escapeHtml(String(e.id))}"><i class="fa-solid fa-bell-slash"></i> Sopprimi Allerta Threat</button>
+                    <button class="btn btn-sm btn-secondary" data-action="suppress-alert" data-id="${escapeHtml(String(e.id))}"><i class="fa-solid fa-bell-slash"></i> ${tr('flowSuppress')}</button>
                 </div>
             </td></tr>` : ''}`;
         }).join('');

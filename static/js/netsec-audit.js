@@ -1753,9 +1753,9 @@ ${pagesHtml}
                     <td style="font-size:11px; font-weight:700; color:${gradeColor};">${escapeHtml(gradeStr)}</td>
                     <td style="font-size:12px; color:var(--text-muted);">${actor}</td>
                     <td>
-                        <button class="btn btn-secondary btn-small" data-action="open-audit-run" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0 4px 0 0;" title="Apri Matrice Risultati"><i class="fa-solid fa-table-list"></i> Apri</button>
-                        <button class="btn btn-secondary btn-small" data-action="view-audit-report" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0 4px 0 0;" title="Anteprima Relazione Compliance"><i class="fa-solid fa-file-lines"></i> Report</button>
-                        <button class="btn btn-secondary btn-small requires-admin" data-action="delete-audit-run" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0; color:var(--danger);" title="Elimina dallo storico"><i class="fa-solid fa-trash"></i></button>
+                        <button class="btn btn-secondary btn-small" data-action="open-audit-run" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0 4px 0 0;" title="${escapeHtml(tr('nsaHistOpenTitle'))}"><i class="fa-solid fa-table-list"></i> ${tr('auditHistoryOpen')}</button>
+                        <button class="btn btn-secondary btn-small" data-action="view-audit-report" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0 4px 0 0;" title="${escapeHtml(tr('nsaHistReportTitle'))}"><i class="fa-solid fa-file-lines"></i> Report</button>
+                        <button class="btn btn-secondary btn-small requires-admin" data-action="delete-audit-run" data-run-id="${r.id}" style="padding:2px 8px; font-size:11px; margin:0; color:var(--danger);" title="${escapeHtml(tr('nsaHistDeleteTitle'))}"><i class="fa-solid fa-trash"></i></button>
                     </td>
                 </tr>`;
             }).join('');

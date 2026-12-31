@@ -233,7 +233,7 @@ async function _saveNotifyPrefs() {
         showToast(tr('notifyPrefsSaved'));
     } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Errore salvataggio preferenze', 'error');
+        showToast(err.detail || tr('notifyErrPrefs'), 'error');
     }
 }
 
@@ -243,7 +243,7 @@ async function _testNotifyPrefs() {
         showToast(tr('notifyTestSent'));
     } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Errore invio prova', 'error');
+        showToast(err.detail || tr('notifyErrTest'), 'error');
     }
 }
 
@@ -254,12 +254,12 @@ async function _loadNotifyRules() {
     if (!tbody) return;
     const res = await apiFetch('/api/notifications/rules');
     if (!res || !res.ok) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--danger); padding:16px;">Errore caricamento regole</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--danger); padding:16px;">${tr('notifyErrRules')}</td></tr>`;
         return;
     }
     _currentNotifyRules = await res.json();
     if (!_currentNotifyRules.length) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:24px;">Nessuna regola configurata.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:24px;">${tr('notifyNoRules')}</td></tr>`;
         return;
     }
 
@@ -276,10 +276,10 @@ async function _loadNotifyRules() {
         `).join('');
         const sevStyle = sevBadgeStyle[r.min_severity] || 'background:var(--surface-2); border:1px solid var(--border);';
         const recipientsList = (r.recipients || []).join(', ');
-        const groupsList = (r.groups || []).length ? r.groups.join(', ') : 'Tutti';
+        const groupsList = (r.groups || []).length ? r.groups.join(', ') : tr('notifyAllTenants');
         const modeBadge = r.mode === 'digest'
             ? `<span style="font-size:11px; display:inline-flex; align-items:center; gap:4px; color:var(--primary);"><i class="fa-solid fa-inbox"></i> Digest (${r.digest_every_min || 60}m)</span>`
-            : `<span style="font-size:11px; display:inline-flex; align-items:center; gap:4px; color:var(--warning);"><i class="fa-solid fa-bolt"></i> Immediato</span>`;
+            : `<span style="font-size:11px; display:inline-flex; align-items:center; gap:4px; color:var(--warning);"><i class="fa-solid fa-bolt"></i> ${tr('notifyModeImmediateShort')}</span>`;
 
         return `
             <tr>
@@ -291,13 +291,13 @@ async function _loadNotifyRules() {
                 <td>${modeBadge}</td>
                 <td>
                     <label style="cursor:pointer; margin:0;">
-                        <input type="checkbox" data-action="toggle-notify-rule" data-id="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="Attiva o disattiva regola ${escapeHtml(r.name)}">
+                        <input type="checkbox" data-action="toggle-notify-rule" data-id="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="${escapeHtml(tr('notifyRuleToggleAria', { name: r.name }))}">
                     </label>
                 </td>
                 <td style="white-space:nowrap;">
-                    <button type="button" class="btn btn-small btn-secondary" data-action="edit-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="Modifica"><i class="fa-solid fa-pen"></i></button>
-                    <button type="button" class="btn btn-small btn-secondary" data-action="test-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="Test invio"><i class="fa-solid fa-paper-plane"></i></button>
-                    <button type="button" class="btn btn-small btn-secondary" data-action="delete-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px; color:var(--danger);" title="Elimina"><i class="fa-solid fa-trash"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="edit-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="${escapeHtml(tr('uiEdit'))}"><i class="fa-solid fa-pen"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="test-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="${escapeHtml(tr('notifyRuleTestTitle'))}"><i class="fa-solid fa-paper-plane"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="delete-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px; color:var(--danger);" title="${escapeHtml(tr('uiDelete'))}"><i class="fa-solid fa-trash"></i></button>
                 </td>
             </tr>
         `;
@@ -323,7 +323,7 @@ function _openEditRuleModal(ruleId) {
     const r = _currentNotifyRules.find(x => x.id === ruleId);
     if (!r) return;
     document.getElementById('notifyRuleEditId').value = String(r.id);
-    document.getElementById('modalNotifyRuleTitle').innerHTML = `<i class="fa-solid fa-bell" style="color:var(--primary);"></i> Modifica: ${escapeHtml(r.name)}`;
+    document.getElementById('modalNotifyRuleTitle').innerHTML = `<i class="fa-solid fa-bell" style="color:var(--primary);"></i> ${tr('uiEdit')}: ${escapeHtml(r.name)}`;
     document.getElementById('notifyRuleName').value = r.name || '';
     document.getElementById('notifyRuleEnabled').checked = r.enabled !== false;
     document.getElementById('notifyRuleRecipients').value = (r.recipients || []).join(', ');
@@ -343,13 +343,13 @@ async function _submitNotifyRule() {
     const editId = document.getElementById('notifyRuleEditId').value;
     const name = document.getElementById('notifyRuleName')?.value?.trim();
     if (!name) {
-        showToast('Inserisci un nome per la regola', 'warning');
+        showToast(tr('notifyNeedName'), 'warning');
         return;
     }
     const recipientsRaw = document.getElementById('notifyRuleRecipients')?.value?.trim() || '';
     const recipients = recipientsRaw.split(/[\s,;]+/).map(x => x.trim()).filter(x => x.includes('@'));
     if (!recipients.length) {
-        showToast('Inserisci almeno un destinatario valido', 'warning');
+        showToast(tr('notifyNeedRecipient'), 'warning');
         return;
     }
 
@@ -386,7 +386,7 @@ async function _submitNotifyRule() {
         _loadNotifyRules();
     } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Errore salvataggio regola', 'error');
+        showToast(err.detail || tr('notifyErrRuleSave'), 'error');
     }
 }
 
@@ -407,7 +407,7 @@ async function _testNotifyRule(ruleId) {
         showToast(tr('notifyRuleTestSent'));
     } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Errore test regola', 'error');
+        showToast(err.detail || tr('notifyErrRuleTest'), 'error');
     }
 }
 
@@ -419,7 +419,7 @@ async function _deleteNotifyRule(ruleId) {
         _loadNotifyRules();
     } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Errore eliminazione regola', 'error');
+        showToast(err.detail || tr('notifyErrRuleDelete'), 'error');
     }
 }
 
@@ -434,12 +434,12 @@ async function _loadNotifyLog() {
 
     const res = await apiFetch(url);
     if (!res || !res.ok) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger); padding:16px;">Errore caricamento storico</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger); padding:16px;">${tr('notifyErrLog')}</td></tr>`;
         return;
     }
     const logs = await res.json();
     if (!logs.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:24px;">Nessun evento registrato.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:24px;">${tr('notifyNoLog')}</td></tr>`;
         return;
     }
 

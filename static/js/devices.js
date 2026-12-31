@@ -2502,7 +2502,7 @@
 
         list.innerHTML = '';
         devs.forEach(d => {
-            const label = `${d.Hostname || 'Apparato'} (${d.IP}) ${d.Vendor || ''}`;
+            const label = `${d.Hostname || tr('ifThDevice')} (${d.IP}) ${d.Vendor || ''}`;
             if (term && !label.toLowerCase().includes(term)) return;
             const isChecked = selectedSet.has(d.IP);
             const row = document.createElement('label');

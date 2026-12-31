@@ -419,7 +419,7 @@
         <div id="globalDeviceChip" style="display:none; align-items:center; gap:6px; padding:3px 8px; font-size:12px; background:color-mix(in srgb, var(--primary) 15%, transparent); border:1px solid var(--primary); color:var(--text); border-radius:0;">
           <i class="fa-solid fa-server" style="color:var(--primary); font-size:11px;"></i>
           <span id="globalDeviceChipLabel" style="font-family:var(--font-code); font-weight:600;"></span>
-          <button type="button" id="btnRemoveDeviceContext" style="background:none; border:none; color:var(--text-muted); cursor:pointer; padding:0 2px; font-size:11px;" title="Rimuovi filtro dispositivo">
+          <button type="button" id="btnRemoveDeviceContext" style="background:none; border:none; color:var(--text-muted); cursor:pointer; padding:0 2px; font-size:11px;" title="Rimuovi filtro" data-i18n-title="titleRemoveFilter" aria-label="Rimuovi filtro" data-i18n-aria-label="titleRemoveFilter">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
@@ -473,7 +473,7 @@
             <span class="status-badge ok" id="badgeReachability">OK</span>
           </div>
           <div class="verdict-value"><span id="valueReachability">&mdash;</span><span class="verdict-of" id="ofReachability"></span></div>
-          <p class="verdict-summary" id="summaryReachability">Caricamento...</p>
+          <p class="verdict-summary" id="summaryReachability">…</p>
           <details id="evidenceReachability" class="verdict-evidence" style="display:none;">
             <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
             <div id="evidenceReachBody"></div>
@@ -485,7 +485,7 @@
             <span class="status-badge ok" id="badgeBackup">OK</span>
           </div>
           <div class="verdict-value"><span id="valueBackup">&mdash;</span><span class="verdict-of" id="ofBackup"></span></div>
-          <p class="verdict-summary" id="summaryBackup">Caricamento...</p>
+          <p class="verdict-summary" id="summaryBackup">…</p>
           <details id="evidenceBackup" class="verdict-evidence" style="display:none;">
             <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
             <div id="evidenceBackupBody"></div>
@@ -497,7 +497,7 @@
             <span class="status-badge ok" id="badgeCve">OK</span>
           </div>
           <div class="verdict-value"><span id="valueCve">&mdash;</span><span class="verdict-of" id="ofCve"></span></div>
-          <p class="verdict-summary" id="summaryCve">Caricamento...</p>
+          <p class="verdict-summary" id="summaryCve">…</p>
           <details id="evidenceCve" class="verdict-evidence" style="display:none;">
             <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
             <div id="evidenceCveBody"></div>
@@ -509,7 +509,7 @@
             <span class="status-badge ok" id="badgeDrift">OK</span>
           </div>
           <div class="verdict-value"><span id="valueDrift">&mdash;</span><span class="verdict-of" id="ofDrift"></span></div>
-          <p class="verdict-summary" id="summaryDrift">Caricamento...</p>
+          <p class="verdict-summary" id="summaryDrift">…</p>
           <details id="evidenceDrift" class="verdict-evidence" style="display:none;">
             <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
             <div id="evidenceDriftBody"></div>
@@ -1125,7 +1125,7 @@
               <span class="drawer-eyebrow" data-i18n="lblSelectedNode">Dispositivo Selezionato</span>
               <h3 id="drawerNodeHostname" class="drawer-title" tabindex="-1">—</h3>
             </div>
-            <button type="button" id="btnCloseNodeDrawer" class="drawer-close-btn" aria-label="Chiudi"><i class="fa-solid fa-xmark"></i></button>
+            <button type="button" id="btnCloseNodeDrawer" class="drawer-close-btn" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
           </div>
           <div class="drawer-body">
             <!-- Device Specs -->
@@ -1135,7 +1135,7 @@
               <div class="drawer-kpi-grid">
                 <div class="drawer-kpi"><span class="kpi-label">IP Management</span><strong id="drawerNodeIp">—</strong></div>
                 <div class="drawer-kpi"><span class="kpi-label">Vendor / Model</span><strong id="drawerNodeModel">—</strong></div>
-                <div class="drawer-kpi"><span class="kpi-label">Stato</span><span id="drawerNodeStatus" class="badge">—</span></div>
+                <div class="drawer-kpi"><span class="kpi-label" data-i18n="thStatus">Stato</span><span id="drawerNodeStatus" class="badge">—</span></div>
                 <div class="drawer-kpi"><span class="kpi-label">Uptime / Backup</span><strong id="drawerNodeUptime">—</strong></div>
                 <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerTenant">Sede / Tipo</span><strong id="drawerNodeTenant">—</strong></div>
                 <div class="drawer-kpi"><span class="kpi-label" data-i18n="lblDrawerSerial">Seriale / MAC</span><strong id="drawerNodeSerial">—</strong></div>
@@ -1645,7 +1645,7 @@
             <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
               <input type="checkbox" id="vwExploited" style="accent-color:var(--primary);"> <span data-i18n="vwLblExploited">Solo sfruttate</span></label>
             <div class="form-group" style="margin:0;"><label for="vwFromDate" data-i18n="vwLblFrom">Da</label><input id="vwFromDate" type="date"></div>
-            <div class="form-group" style="margin:0;"><label for="vwText" data-i18n="vwLblSearch">Cerca</label><input id="vwText" type="text" placeholder="CVE, prodotto..." style="padding-left:10px;"></div>
+            <div class="form-group" style="margin:0;"><label for="vwText" data-i18n="vwLblSearch">Cerca</label><input id="vwText" type="text" placeholder="CVE, prodotto..." data-i18n-placeholder="phVwText" style="padding-left:10px;"></div>
             <button class="btn btn-primary" id="vwRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
           </div>
         </div>
@@ -2280,7 +2280,7 @@
       <div id="trafPane-search" class="traf-pane">
       <div class="filterbar" style="align-items:center; margin:0 0 12px;">
         <span id="flowSiemStreamBadge" class="status ok"><span class="led led-success"></span>LIVE TAIL</span>
-        <button id="btnFlowSiemStream" class="btn btn-sm btn-secondary"><i class="fa-solid fa-pause"></i> Pausa Streaming</button>
+        <button id="btnFlowSiemStream" class="btn btn-sm btn-secondary"><i class="fa-solid fa-pause"></i> <span data-i18n="flowPauseStream">Pausa Streaming</span></button>
         <span id="flowSiemScopeNote" style="display:none; font-size:12px; color:var(--text-muted);"></span>
       </div>
       <div class="panel" style="margin-bottom:18px;">
@@ -2296,13 +2296,13 @@
             <i class="fa-solid fa-magnifying-glass"></i>
             <input id="flowSiemQueryInput" type="text" placeholder="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-placeholder="phSiemQuery" style="width:100%; padding-left:36px;" aria-label="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-aria-label="phSiemQuery">
           </div>
-          <button id="btnFilterSiem" class="btn btn-primary btn-small"><i class="fa-solid fa-filter"></i> Filtra</button>
+          <button id="btnFilterSiem" class="btn btn-primary btn-small"><i class="fa-solid fa-filter"></i> <span data-i18n="flowFilterBtn">Filtra</span></button>
         </div>
       </div>
 
       <div style="display:grid; grid-template-columns: 240px 1fr; gap:18px;">
         <div class="panel" style="padding:14px;">
-          <h4 style="margin:0 0 12px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-list-check"></i> Faccette Aggregate</h4>
+          <h4 style="margin:0 0 12px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-list-check"></i> <span data-i18n="flowFacetsTitle">Faccette Aggregate</span></h4>
           <div id="flowSiemFacets"></div>
         </div>
 
@@ -2445,7 +2445,7 @@
             <option value="distribution">Distribution/Core (L3)</option>
           </select>
         </div>
-        <div class="form-group"><label for="provDomain">Dominio DNS</label><input id="provDomain" type="text" placeholder="azienda.local" style="padding-left:12px;"></div>
+        <div class="form-group"><label for="provDomain" data-i18n="lblProvDomain">Dominio DNS</label><input id="provDomain" type="text" placeholder="azienda.local" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provMgmtVlan">VLAN Management</label><input id="provMgmtVlan" type="number" value="1" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provMgmtIp">IP Management</label><input id="provMgmtIp" type="text" placeholder="192.168.1.10" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provMgmtMask">Subnet Mask</label><input id="provMgmtMask" type="text" placeholder="255.255.255.0" style="padding-left:12px;"></div>
@@ -2459,8 +2459,8 @@
         <div class="form-group"><label for="provSnmpUser">SNMPv3 user</label><input id="provSnmpUser" type="text" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provSnmpAuth">SNMPv3 auth pass</label><input id="provSnmpAuth" type="password" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provSnmpPriv">SNMPv3 priv pass</label><input id="provSnmpPriv" type="password" style="padding-left:12px;"></div>
-        <div class="form-group"><label for="provVlans">VLANs (id:nome, comma)</label><input id="provVlans" type="text" placeholder="10:DATA, 20:VOICE, 99:MGMT" style="padding-left:12px;"></div>
-        <div class="form-group"><label for="provAccessPorts">Porte access (range)</label><input id="provAccessPorts" type="text" placeholder="GigabitEthernet1/0/1-24" style="padding-left:12px;"></div>
+        <div class="form-group"><label for="provVlans" data-i18n="lblProvVlans">VLANs (id:nome, comma)</label><input id="provVlans" type="text" placeholder="10:DATA, 20:VOICE, 99:MGMT" style="padding-left:12px;"></div>
+        <div class="form-group"><label for="provAccessPorts" data-i18n="lblProvAccessPorts">Porte access (range)</label><input id="provAccessPorts" type="text" placeholder="GigabitEthernet1/0/1-24" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provAccessVlan" data-i18n="lblProvAccessVlan">VLAN dati porte access</label><input id="provAccessVlan" type="number" placeholder="10" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provTrunkPorts" data-i18n="lblProvTrunkPorts">Porte trunk (range)</label><input id="provTrunkPorts" type="text" placeholder="GigabitEthernet1/0/25-28" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provTrunkVlans" data-i18n="lblProvTrunkVlans">VLAN consentite su trunk</label><input id="provTrunkVlans" type="text" placeholder="10,20,99" style="padding-left:12px;"></div>
@@ -2481,15 +2481,15 @@
 
       <div style="display:flex; gap:20px; flex-wrap:wrap; margin-top:16px;">
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provSshOnly" checked> SSH-only (transport input ssh)</label>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provBpduguard" checked> BPDU Guard su edge</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provBpduguard" checked> <span data-i18n="lblProvBpdu">BPDU Guard su edge</span></label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provPortSecurity"> Port-security</label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provDhcpSnooping"> DHCP Snooping</label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provCdp" checked> CDP</label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provLldp" checked> LLDP</label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provLoginBlock" checked> Login block-for (anti brute-force)</label>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provStormControl"> Storm-control su access</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provStormControl"> <span data-i18n="lblProvStorm">Storm-control su access</span></label>
         <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provErrdisable" checked> Errdisable auto-recovery</label>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provNoVstack" checked> Disabilita Smart Install (no vstack)</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="provNoVstack" checked> <span data-i18n="lblProvNoVstack">Disabilita Smart Install (no vstack)</span></label>
       </div>
       </div>
       </div>
@@ -2497,18 +2497,18 @@
       <div class="panel">
       <h3 style="font-size:15px; margin:0 0 14px;"><i class="fa-solid fa-rocket" style="color:var(--primary); margin-right:8px;"></i><span data-i18n="provPanelDeploy">Genera & consegna</span></h3>
       <div style="margin-top:0; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-        <button class="btn btn-primary" id="btnProvGenerate"><i class="fa-solid fa-file-code"></i> Genera Config</button>
-        <button class="btn" id="btnProvDownload"><i class="fa-solid fa-download"></i> Scarica .txt</button>
+        <button class="btn btn-primary" id="btnProvGenerate"><i class="fa-solid fa-file-code"></i> <span data-i18n="btnProvGenerate">Genera Config</span></button>
+        <button class="btn" id="btnProvDownload"><i class="fa-solid fa-download"></i> <span data-i18n="btnProvDownload">Scarica .txt</span></button>
         <select id="provDeliveryMode" aria-label="Modo di consegna della configurazione" data-i18n-aria-label="ariaProvDelivery">
-          <option value="view">Solo visualizzazione</option>
-          <option value="ssh">Push via SSH</option>
-          <option value="serial">Push via Console/Seriale</option>
+          <option value="view" data-i18n="optProvView">Solo visualizzazione</option>
+          <option value="ssh" data-i18n="optProvSsh">Push via SSH</option>
+          <option value="serial" data-i18n="optProvSerial">Push via Console/Seriale</option>
         </select>
       </div>
 
       <div id="provSshFields" style="margin-top:16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; display:none;">
         <div class="form-group"><label for="provSshHost">Host SSH</label><input id="provSshHost" type="text" placeholder="192.168.1.10" style="padding-left:12px;"></div>
-        <div class="form-group"><label for="provSshPort">Porta</label><input id="provSshPort" type="number" value="22" style="padding-left:12px;"></div>
+        <div class="form-group"><label for="provSshPort" data-i18n="lblNetPort">Porta</label><input id="provSshPort" type="number" value="22" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provSshUser">Username</label><input id="provSshUser" type="text" placeholder="admin" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provSshPass">Password</label><input id="provSshPass" type="password" style="padding-left:12px;"></div>
         <div class="form-group"><label for="provSshSecret">Enable secret</label><input id="provSshSecret" type="password" style="padding-left:12px;"></div>
@@ -2516,7 +2516,7 @@
             <option value="" data-i18n="optProvSshProbeAuto">Automatica (da inventario)</option>
           </select>
         </div>
-        <div style="align-self:end;"><button class="btn btn-primary" id="btnProvPushSsh"><i class="fa-solid fa-paper-plane"></i> Applica via SSH</button></div>
+        <div style="align-self:end;"><button class="btn btn-primary" id="btnProvPushSsh"><i class="fa-solid fa-paper-plane"></i> <span data-i18n="btnProvPushSsh">Applica via SSH</span></button></div>
       </div>
 
       <div id="provSerialFields" style="margin-top:16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; display:none;">
@@ -2534,11 +2534,11 @@
             <option value="115200">115200</option>
           </select>
         </div>
-        <div style="align-self:end;"><button class="btn btn-primary" id="btnProvPushSerial"><i class="fa-solid fa-paper-plane"></i> Applica via Console</button></div>
+        <div style="align-self:end;"><button class="btn btn-primary" id="btnProvPushSerial"><i class="fa-solid fa-paper-plane"></i> <span data-i18n="btnProvPushSerial">Applica via Console</span></button></div>
       </div>
 
       <div style="margin-top:20px;">
-        <label for="provOutput" style="font-size:13px; color:var(--text-muted);">Config generata / esito operazione</label><textarea id="provOutput" readonly style="width:100%; height:320px; margin-top:6px; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical;"></textarea>
+        <label for="provOutput" style="font-size:13px; color:var(--text-muted);" data-i18n="lblProvOutput">Config generata / esito operazione</label><textarea id="provOutput" readonly style="width:100%; height:320px; margin-top:6px; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical;"></textarea>
       </div>
       </div>
     </div>
@@ -3051,39 +3051,39 @@
                     <i class="fa-solid fa-shield-halved" style="color:var(--danger); font-size:14px; width:16px; text-align:center;"></i>
                     <span style="font-size:13px; font-weight:500;" data-i18n="notifyKindSiem">Allerte SIEM e sicurezza</span>
                   </div>
-                  <input type="checkbox" class="notify-pref-kind" value="siem.alert" aria-label="Allerte SIEM e sicurezza">
+                  <input type="checkbox" class="notify-pref-kind" value="siem.alert">
                 </label>
                 <label style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:4px; border:1px solid var(--border); background:var(--surface-2); cursor:pointer;">
                   <div style="display:flex; align-items:center; gap:10px;">
                     <i class="fa-solid fa-circle-xmark" style="color:var(--danger); font-size:14px; width:16px; text-align:center;"></i>
                     <span style="font-size:13px; font-weight:500;" data-i18n="notifyKindDeviceDown">Dispositivo non raggiungibile (Device down)</span>
                   </div>
-                  <input type="checkbox" class="notify-pref-kind" value="device.down" aria-label="Dispositivo non raggiungibile">
+                  <input type="checkbox" class="notify-pref-kind" value="device.down">
                 </label>
                 <label style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:4px; border:1px solid var(--border); background:var(--surface-2); cursor:pointer;">
                   <div style="display:flex; align-items:center; gap:10px;">
                     <i class="fa-solid fa-circle-check" style="color:var(--success); font-size:14px; width:16px; text-align:center;"></i>
                     <span style="font-size:13px; font-weight:500;" data-i18n="notifyKindDeviceUp">Dispositivo tornato online (Device up)</span>
                   </div>
-                  <input type="checkbox" class="notify-pref-kind" value="device.up" aria-label="Dispositivo tornato online">
+                  <input type="checkbox" class="notify-pref-kind" value="device.up">
                 </label>
                 <label style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:4px; border:1px solid var(--border); background:var(--surface-2); cursor:pointer;">
                   <div style="display:flex; align-items:center; gap:10px;">
                     <i class="fa-solid fa-bug" style="color:var(--cond-d, #8b5cf6); font-size:14px; width:16px; text-align:center;"></i>
                     <span style="font-size:13px; font-weight:500;" data-i18n="notifyKindCve">Nuove vulnerabilità CVE rilevate</span>
                   </div>
-                  <input type="checkbox" class="notify-pref-kind" value="cve.new" aria-label="Nuove vulnerabilità CVE">
+                  <input type="checkbox" class="notify-pref-kind" value="cve.new">
                 </label>
               </div>
             </div>
 
             <div style="border-top:1px solid var(--border); padding-top:12px;">
               <label for="notifyPrefMinSeverity" style="display:block; font-size:12px; font-weight:600; margin-bottom:6px;" data-i18n="notifyMinSeverity">Severità minima:</label>
-              <select id="notifyPrefMinSeverity" class="form-control" style="width:100%;" aria-label="Severità minima">
-                <option value="low">Low (Tutti gli eventi)</option>
-                <option value="medium">Medium (Attenzione e superiori)</option>
-                <option value="high">High (Solo eventi gravi)</option>
-                <option value="critical">Critical (Solo emergenze critiche)</option>
+              <select id="notifyPrefMinSeverity" class="form-control" style="width:100%;">
+                <option value="low" data-i18n="optNotifyLow">Low (Tutti gli eventi)</option>
+                <option value="medium" data-i18n="optNotifyMedium">Medium (Attenzione e superiori)</option>
+                <option value="high" data-i18n="optNotifyHigh">High (Solo eventi gravi)</option>
+                <option value="critical" data-i18n="optNotifyCritical">Critical (Solo emergenze critiche)</option>
               </select>
             </div>
           </div>
@@ -3102,7 +3102,7 @@
               <!-- Segmented Radio Cards -->
               <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
                 <label style="display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border-radius:4px; border:1px solid var(--border); background:var(--surface-2); cursor:pointer;">
-                  <input type="radio" name="notifyPrefMode" value="immediate" checked aria-label="Invio immediato" style="margin-top:2px;">
+                  <input type="radio" name="notifyPrefMode" value="immediate" checked aria-label="Invio immediato" data-i18n-aria-label="notifyModeImmediate" style="margin-top:2px;">
                   <div>
                     <div style="font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px;">
                       <i class="fa-solid fa-bolt" style="color:var(--warning); font-size:12px;"></i>
@@ -3113,7 +3113,7 @@
                 </label>
 
                 <label style="display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border-radius:4px; border:1px solid var(--border); background:var(--surface-2); cursor:pointer;">
-                  <input type="radio" name="notifyPrefMode" value="digest" aria-label="Digest periodico" style="margin-top:2px;">
+                  <input type="radio" name="notifyPrefMode" value="digest" aria-label="Digest periodico" data-i18n-aria-label="notifyModeDigest" style="margin-top:2px;">
                   <div style="flex:1;">
                     <div style="font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px;">
                       <i class="fa-solid fa-inbox" style="color:var(--primary); font-size:12px;"></i>
@@ -3122,11 +3122,11 @@
                     <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" data-i18n="notifyModeDigestDesc">Raggruppa le notifiche in un unico messaggio riassuntivo.</div>
                     <div id="notifyPrefDigestOptions" style="margin-top:8px; display:none;">
                       <label for="notifyPrefDigestInterval" style="font-size:11px; font-weight:600; color:var(--text-muted);" data-i18n="notifyDigestInterval">Intervallo:</label>
-                      <select id="notifyPrefDigestInterval" class="form-control" style="width:auto; display:inline-block; margin-left:6px;" aria-label="Intervallo digest">
-                        <option value="15">15 minuti</option>
-                        <option value="60" selected>1 ora</option>
-                        <option value="240">4 ore</option>
-                        <option value="1440">24 ore (giornaliero)</option>
+                      <select id="notifyPrefDigestInterval" class="form-control" style="width:auto; display:inline-block; margin-left:6px;">
+                        <option value="15" data-i18n="optDigest15">15 minuti</option>
+                        <option value="60" selected data-i18n="optDigest60">1 ora</option>
+                        <option value="240" data-i18n="optDigest240">4 ore</option>
+                        <option value="1440" data-i18n="optDigest1440">24 ore (giornaliero)</option>
                       </select>
                     </div>
                   </div>
@@ -3141,12 +3141,12 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:12px;">
                   <span data-i18n="notifyQuietFrom">Dalle:</span>
-                  <input type="time" id="notifyPrefQuietStart" class="form-control" style="width:auto; padding:2px 6px; font-size:12px;" aria-label="Inizio orari silenziosi">
+                  <input type="time" id="notifyPrefQuietStart" class="form-control" style="width:auto; padding:2px 6px; font-size:12px;" aria-label="Inizio orari silenziosi" data-i18n-aria-label="notifyQuietStartAria">
                   <span data-i18n="notifyQuietTo">Alle:</span>
-                  <input type="time" id="notifyPrefQuietEnd" class="form-control" style="width:auto; padding:2px 6px; font-size:12px;" aria-label="Fine orari silenziosi">
+                  <input type="time" id="notifyPrefQuietEnd" class="form-control" style="width:auto; padding:2px 6px; font-size:12px;" aria-label="Fine orari silenziosi" data-i18n-aria-label="notifyQuietEndAria">
                 </div>
                 <label style="display:flex; align-items:center; gap:6px; font-size:11px; cursor:pointer; margin:0;">
-                  <input type="checkbox" id="notifyPrefQuietBypass" checked aria-label="Invia critici in orario silenzioso">
+                  <input type="checkbox" id="notifyPrefQuietBypass" checked>
                   <span data-i18n="notifyQuietBypassCritical" style="color:var(--text);">Invia comunque eventi critici durante gli orari silenziosi</span>
                 </label>
               </div>
@@ -3205,7 +3205,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
           <div style="display:flex; align-items:center; gap:10px;">
             <label for="notifyLogStatusFilter" style="font-size:13px;" data-i18n="notifyLogStatus">Stato:</label>
-            <select id="notifyLogStatusFilter" class="form-control" style="width:auto;" aria-label="Filtro stato invio">
+            <select id="notifyLogStatusFilter" class="form-control" style="width:auto;" aria-label="Filtro stato invio" data-i18n-aria-label="notifyLogStatus">
               <option value="" data-i18n="notifyLogAll">Tutti gli stati</option>
               <option value="sent" data-i18n="notifyLogSent">Inviato</option>
               <option value="failed" data-i18n="notifyLogFailed">Fallito</option>
@@ -3578,7 +3578,7 @@
                   <option value="anthropic">Anthropic (Claude)</option>
                   <option value="openai">OpenAI (ChatGPT)</option>
                   <option value="gemini">Google Gemini</option>
-                  <option value="ollama">Ollama (LLM locale)</option>
+                  <option value="ollama" data-i18n="optAiOllama">Ollama (LLM locale)</option>
                 </select>
                 <div class="ai-provider-tiles" role="radiogroup" aria-labelledby="aiProviderLbl">
                   <button type="button" class="ai-provider-tile" role="radio" aria-checked="false" data-action="ai-pick-provider" data-provider="anthropic">
@@ -4167,7 +4167,7 @@
       <!-- Elenco engagement / Creazione nuovo engagement -->
       <div class="panel" style="margin-bottom:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <h3 style="font-size:17px; margin:0;"><i class="fa-solid fa-folder-open" style="color:var(--primary);"></i> Audit Clienti (Engagement)</h3>
+          <h3 style="font-size:17px; margin:0;"><i class="fa-solid fa-folder-open" style="color:var(--primary);"></i> <span data-i18n="audListTitle">Audit Clienti (Engagement)</span></h3>
           <button id="btnOpenNewAuditModal" class="btn btn-primary btn-small" style="width:auto; margin:0;" data-i18n="btnOpenNewAudit"><i class="fa-solid fa-plus"></i> Nuovo Audit Cliente</button>
         </div>
         <div id="auditEngagementList"></div>
@@ -4176,13 +4176,13 @@
       <!-- Gestione domande del template (solo amministratori) -->
       <div class="panel requires-admin" style="margin-bottom:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
-          <h3 style="font-size:17px; margin:0;"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Domande della Checklist <span id="auditTplName" style="font-size:12px; font-weight:normal; color:var(--text-muted);"></span></h3>
+          <h3 style="font-size:17px; margin:0;"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> <span data-i18n="audQuestionsTitle">Domande della Checklist</span> <span id="auditTplName" style="font-size:12px; font-weight:normal; color:var(--text-muted);"></span></h3>
           <div style="display:flex; gap:8px;">
-            <button id="btnOpenTemplateItemModal" class="btn btn-primary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-plus"></i> Nuova Domanda</button>
+            <button id="btnOpenTemplateItemModal" class="btn btn-primary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-plus"></i> <span data-i18n="audNewQuestion">Nuova Domanda</span></button>
             <button id="btnToggleTemplateEditor" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-eye"></i> <span id="auditTplToggleLabel" data-i18n="lblChecklistShow">Mostra</span></button>
           </div>
         </div>
-        <p style="margin:0 0 12px; color:var(--text-muted); font-size:12px;">
+        <p style="margin:0 0 12px; color:var(--text-muted); font-size:12px;" data-i18n="audTplHint">
           Le modifiche valgono per tutti gli audit che usano questo template. Una nuova domanda viene aggiunta anche agli audit già aperti; una domanda già valutata in un audit non può essere eliminata.
         </p>
         <div id="auditTemplateEditor" style="display:none;"></div>
@@ -4196,8 +4196,8 @@
             <span id="auditWorkSub" style="font-size:12px; color:var(--text-muted);">--</span>
           </div>
           <div style="display:flex; gap:8px;">
-            <button id="btnViewAuditReport" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-file-lines"></i> Genera Relazione HTML</button>
-            <button id="btnCloseAuditWorkspace" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-xmark"></i> Chiudi</button>
+            <button id="btnViewAuditReport" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-file-lines"></i> <span data-i18n="audGenReport">Genera Relazione HTML</span></button>
+            <button id="btnCloseAuditWorkspace" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-xmark"></i> <span data-i18n="btnClose">Chiudi</span></button>
           </div>
         </div>
         <div id="auditSectionAccordion"></div>
@@ -4231,7 +4231,7 @@
       <!-- Template question modal -->
       <div id="templateItemModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:var(--scrim); z-index:9999; justify-content:center; align-items:center;">
         <div class="panel" style="width:100%; max-width:620px; max-height:90vh; overflow:auto; background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:20px; box-shadow:var(--shadow-float);">
-          <h3 id="tplItemModalTitle" style="margin-top:0; margin-bottom:15px; font-size:17px;"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Nuova Domanda</h3>
+          <h3 id="tplItemModalTitle" data-i18n="titleTplItemNew" style="margin-top:0; margin-bottom:15px; font-size:17px;"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Nuova Domanda</h3>
           <form id="formTemplateItem">
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:12px;">
               <div>
@@ -5511,7 +5511,7 @@
           <label for="devMaintenanceWindow" data-i18n="lblMaintenanceWindow">Finestra di manutenzione</label>
           <div class="input-wrapper">
             <i class="fa-regular fa-clock" aria-hidden="true"></i>
-            <input id="devMaintenanceWindow" type="text" maxlength="128" placeholder="Dom 02:00-06:00 / Fermata agosto" aria-label="Finestra di manutenzione" data-i18n-aria-label="ariaDevMaintWindow">
+            <input id="devMaintenanceWindow" type="text" maxlength="128" placeholder="Dom 02:00-06:00 / Fermata agosto" data-i18n-placeholder="phDevMaintWindow" aria-label="Finestra di manutenzione" data-i18n-aria-label="ariaDevMaintWindow">
           </div>
         </div>
 
@@ -6684,7 +6684,7 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
           <div>
             <label for="schedNameInput" style="display:block; font-size:12px; font-weight:500; margin-bottom:4px;" data-i18n="lblSchedName">Nome Pianificazione</label>
-            <input type="text" id="schedNameInput" class="input-control" placeholder="Es. Triage Notturno Sede 1" style="width: 100%;" required>
+            <input type="text" id="schedNameInput" class="input-control" placeholder="Es. Triage Notturno Sede 1" data-i18n-placeholder="phSchedName" style="width: 100%;" required>
           </div>
           <div>
             <label for="schedTenantSelect" style="display:block; font-size:12px; font-weight:500; margin-bottom:4px;" data-i18n="lblSchedTenant">Tenant / Sede</label>
@@ -6727,7 +6727,7 @@
         <!-- Selettore apparati specifici (mostrato solo se schedScopeCustom selezionato) -->
         <div id="schedDevicePickerBox" style="display:none; margin-bottom: 12px; border: 1px solid var(--border-color); border-radius: 6px; padding: 8px; background: var(--bg-surface);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <input type="search" id="schedDeviceSearch" class="input-control" placeholder="Filtra apparati..." style="font-size:11.5px; padding:4px 8px; width:220px;" aria-label="Filtra apparati per pianificazione" data-i18n-aria-label="ariaSchedFilterDevs">
+            <input type="search" id="schedDeviceSearch" class="input-control" placeholder="Filtra apparati..." data-i18n-placeholder="phSchedFilterDevs" style="font-size:11.5px; padding:4px 8px; width:220px;" aria-label="Filtra apparati per pianificazione" data-i18n-aria-label="ariaSchedFilterDevs">
             <div style="font-size:11.5px; color:var(--text-muted);">
               <span id="schedSelectedDevCount">0</span> <span data-i18n="lblSchedSelectedDevs">apparati selezionati</span>
             </div>
@@ -6811,7 +6811,7 @@
           </label>
           <div class="form-group" style="margin-bottom:0;">
             <label for="bulkCommands" data-i18n="lblBulkCommands">Comandi (uno per riga)</label><textarea id="bulkCommands" rows="8"
-              placeholder="Un comando per riga, nella sintassi del vendore selezionato.&#10;Cisco:  show version&#10;Linux:  uptime -p"
+              placeholder="Un comando per riga, nella sintassi del vendor selezionato.&#10;Cisco:  show version&#10;Linux:  uptime -p"
               data-i18n-placeholder="phBulkCommands"
               style="width:100%; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical;"></textarea>
           </div>
@@ -7046,35 +7046,35 @@
           <i class="fa-solid fa-bell" style="color:var(--primary);"></i>
           <span data-i18n="notifyBtnNewRule">Regola di Notifica</span>
         </h3>
-        <button type="button" data-action="close-modal-notify-rule" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;" aria-label="Chiudi"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" data-action="close-modal-notify-rule" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <form id="formNotifyRule" style="padding:20px; overflow-y:auto; font-size:13px; display:flex; flex-direction:column; gap:14px; margin:0;">
         <input type="hidden" id="notifyRuleEditId" value="">
         <div>
           <label for="notifyRuleName" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyRuleName">Nome regola:</label>
-          <input type="text" id="notifyRuleName" class="form-control" required style="width:100%;" aria-label="Nome della regola" placeholder="Es. Alert Security SOC">
+          <input type="text" id="notifyRuleName" class="form-control" required style="width:100%;" placeholder="Security SOC">
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          <input type="checkbox" id="notifyRuleEnabled" checked aria-label="Abilita regola">
+          <input type="checkbox" id="notifyRuleEnabled" checked>
           <label for="notifyRuleEnabled" style="font-weight:600; cursor:pointer;" data-i18n="notifyRuleActive">Regola attiva</label>
         </div>
         <div>
           <label for="notifyRuleRecipients" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyRuleRecipients">Destinatari (separati da virgola):</label>
-          <input type="text" id="notifyRuleRecipients" class="form-control" required style="width:100%;" aria-label="Destinatari email" placeholder="soc@example.com, oncall@example.com">
+          <input type="text" id="notifyRuleRecipients" class="form-control" required style="width:100%;" placeholder="soc@example.com, oncall@example.com">
         </div>
         <div>
           <span style="display:block; font-weight:600; margin-bottom:6px;" data-i18n="notifyEventKinds">Tipi di evento:</span>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="siem.alert" checked aria-label="Allerte SIEM"><span data-i18n="notifyKindSiem">SIEM</span></label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="device.down" checked aria-label="Device down"><span data-i18n="notifyKindDeviceDown">Device down</span></label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="device.up" checked aria-label="Device up"><span data-i18n="notifyKindDeviceUp">Device up</span></label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="cve.new" checked aria-label="Nuove CVE"><span data-i18n="notifyKindCve">Nuove CVE</span></label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="siem.alert" checked><span data-i18n="notifyKindSiem">SIEM</span></label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="device.down" checked><span data-i18n="notifyKindDeviceDown">Device down</span></label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="device.up" checked><span data-i18n="notifyKindDeviceUp">Device up</span></label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="cve.new" checked><span data-i18n="notifyKindCve">Nuove CVE</span></label>
           </div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
           <div>
             <label for="notifyRuleMinSeverity" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyMinSeverity">Severità minima:</label>
-            <select id="notifyRuleMinSeverity" class="form-control" style="width:100%;" aria-label="Severità minima regola">
+            <select id="notifyRuleMinSeverity" class="form-control" style="width:100%;">
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
@@ -7083,9 +7083,9 @@
           </div>
           <div>
             <label for="notifyRuleMode" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyDeliveryMode">Modalità:</label>
-            <select id="notifyRuleMode" class="form-control" style="width:100%;" aria-label="Modalità di recapito regola">
-              <option value="immediate">Immediato</option>
-              <option value="digest">Digest (raggruppato)</option>
+            <select id="notifyRuleMode" class="form-control" style="width:100%;">
+              <option value="immediate" data-i18n="notifyModeImmediateShort">Immediato</option>
+              <option value="digest" data-i18n="optNotifyDigest">Digest (raggruppato)</option>
             </select>
           </div>
         </div>
@@ -7093,11 +7093,11 @@
           <label style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyQuietHours">Orari silenziosi:</label>
           <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
             <span data-i18n="notifyQuietFrom">Dalle:</span>
-            <input type="time" id="notifyRuleQuietStart" class="form-control" style="width:auto;" aria-label="Inizio orari silenziosi regola">
+            <input type="time" id="notifyRuleQuietStart" class="form-control" style="width:auto;" aria-label="Inizio orari silenziosi regola" data-i18n-aria-label="notifyQuietStartAria">
             <span data-i18n="notifyQuietTo">Alle:</span>
-            <input type="time" id="notifyRuleQuietEnd" class="form-control" style="width:auto;" aria-label="Fine orari silenziosi regola">
+            <input type="time" id="notifyRuleQuietEnd" class="form-control" style="width:auto;" aria-label="Fine orari silenziosi regola" data-i18n-aria-label="notifyQuietEndAria">
             <label style="display:flex; align-items:center; gap:6px; margin-left:10px; cursor:pointer;">
-              <input type="checkbox" id="notifyRuleQuietBypass" checked aria-label="Bypass critici in orari silenziosi regola">
+              <input type="checkbox" id="notifyRuleQuietBypass" checked>
               <span data-i18n="notifyQuietBypassCritical">Bypass critici</span>
             </label>
           </div>
@@ -7205,12 +7205,12 @@
     <div style="background:var(--surface); border:1px solid var(--border-strong); box-shadow:var(--shadow-float); width:90%; max-width:620px; max-height:75vh; display:flex; flex-direction:column; overflow:hidden;">
       <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border); background:var(--surface-2);">
         <i class="fa-solid fa-magnifying-glass" style="color:var(--primary); font-size:15px;"></i>
-        <input id="cmdPaletteInput" type="text" placeholder="Cerca tab, apparati (IP/hostname), comandi..." style="flex:1; background:none; border:none; color:var(--text); font-size:14px;" autocomplete="off" aria-label="Cerca un comando o una scheda" data-i18n-aria-label="ariaCommandPalette">
+        <input id="cmdPaletteInput" type="text" placeholder="Cerca tab, apparati (IP/hostname), comandi..." data-i18n-placeholder="phCommandPalette" style="flex:1; background:none; border:none; color:var(--text); font-size:14px;" autocomplete="off" aria-label="Cerca un comando o una scheda" data-i18n-aria-label="ariaCommandPalette">
         <kbd style="font-family:var(--font-code); font-size:11px; padding:2px 6px; background:var(--surface); border:1px solid var(--border); border-radius:2px; color:var(--text-muted);">ESC</kbd>
       </div>
       <div id="cmdPaletteResults" style="flex:1; overflow-y:auto; padding:8px 0; max-height:420px;"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 16px; border-top:1px solid var(--border); background:var(--surface-2); font-size:11px; color:var(--text-muted);">
-        <span><kbd>↑</kbd> <kbd>↓</kbd> Naviga &nbsp;·&nbsp; <kbd>↵</kbd> Seleziona &nbsp;·&nbsp; <kbd>ESC</kbd> Chiudi</span>
+        <span><kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="cmdNavigate">Naviga</span> &nbsp;·&nbsp; <kbd>↵</kbd> <span data-i18n="cmdSelect">Seleziona</span> &nbsp;·&nbsp; <kbd>ESC</kbd> <span data-i18n="btnClose">Chiudi</span></span>
         <span style="font-family:var(--font-code);">SentinelNet</span>
       </div>
     </div>
@@ -7224,11 +7224,11 @@
         <button type="button" id="btnCloseShortcuts" style="background:none; border:none; color:var(--text-muted); font-size:17px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div style="display:grid; grid-template-columns:1fr auto; gap:10px; font-size:13px; align-items:center;">
-        <span>Apri Command Palette</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">Ctrl+K / ⌘K</kbd>
-        <span>Apri questo promemoria scorciatoie</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">?</kbd>
-        <span>Focus sul filtro di ricerca</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">/</kbd>
-        <span>Chiudi modale / Rimuovi contesto apparato</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">Esc</kbd>
-        <span>Alterna tema chiaro / scuro</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">T</kbd>
+        <span data-i18n="scOpenPalette">Apri Command Palette</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">Ctrl+K / ⌘K</kbd>
+        <span data-i18n="scOpenHelp">Apri questo promemoria scorciatoie</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">?</kbd>
+        <span data-i18n="scFocusSearch">Focus sul filtro di ricerca</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">/</kbd>
+        <span data-i18n="scEsc">Chiudi modale / Rimuovi contesto apparato</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">Esc</kbd>
+        <span data-i18n="scTheme">Alterna tema chiaro / scuro</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">T</kbd>
       </div>
     </div>
   </div>
@@ -7303,14 +7303,14 @@
       <rect id="tutorialBackdropRect" x="0" y="0" width="100%" height="100%" fill="rgba(11, 15, 23, 0.52)" mask="url(#tutorialHoleMask)"></rect>
       <rect id="tutorialCutoutBorder" x="0" y="0" width="0" height="0" rx="8" ry="8" fill="none" stroke="var(--primary)" stroke-width="2.5"></rect>
     </svg>
-    <div id="tutorialCard" class="tutorial-card" role="region" aria-label="Tutorial guidato">
+    <div id="tutorialCard" class="tutorial-card" role="region" aria-label="Tutorial guidato" data-i18n-aria-label="tutCardAria">
       <div class="tutorial-progress-bar">
         <div class="tutorial-progress-fill"></div>
       </div>
       <div class="tutorial-card-header">
         <div class="tutorial-card-header-left">
           <span class="tutorial-card-pill">GUIDA</span>
-          <span class="tutorial-card-step">Passo 1 di 5</span>
+          <span class="tutorial-card-step"></span>
         </div>
         <button type="button" class="tutorial-card-close" aria-label="Chiudi tutorial" data-i18n-aria-label="tutBtnClose"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -7329,7 +7329,7 @@
   </div>
 
   <!-- Banner/Toast di Benvenuto Onboarding per Nuovi Utenti -->
-  <div id="onboardingWelcomeCard" class="onboarding-welcome-card" style="display:none;" role="region" aria-label="Benvenuto in SentinelNet">
+  <div id="onboardingWelcomeCard" class="onboarding-welcome-card" style="display:none;" role="region" aria-label="Benvenuto in SentinelNet" data-i18n-aria-label="tutWelcomeAria">
     <div class="onboarding-welcome-inner">
       <div class="onboarding-welcome-icon">
         <i class="fa-solid fa-compass"></i>

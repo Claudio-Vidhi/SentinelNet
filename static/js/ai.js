@@ -314,7 +314,7 @@
             const opts = (data.models || []).map(m =>
                 `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`
             ).join('');
-            sel.innerHTML = `<option value="" data-i18n="optAiModelCustom">-- modello personalizzato --</option>` + opts;
+            sel.innerHTML = `<option value="" data-i18n="optAiModelCustom">${tr('optAiModelCustom')}</option>` + opts;
             if (current && (data.models || []).includes(current)) sel.value = current;
             sel.onchange = () => {
                 if (sel.value) document.getElementById('aiModel').value = sel.value;

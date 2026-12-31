@@ -10,6 +10,15 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- With the interface in English, the audit checklist, the probe agent panel,
+  the Ctrl+K palette, the keyboard shortcuts, the notification rules, the WLC
+  tab and parts of the switch provisioner no longer show Italian labels.
+- Keyboard focus is visible on every field, filter and menu, in both themes.
+- Screen readers get a name for every form control built at runtime, including
+  the field that confirms a port isolation.
+
 ## [0.79.2] - 2026-12-31
 
 ### Changed

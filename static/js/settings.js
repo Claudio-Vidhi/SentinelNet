@@ -64,7 +64,7 @@
             }
             let actions = '';
             if (s.mode === 'agent') {
-                actions += `<button data-action="open-agent-control" data-probe-id="${escapeHtml(s.id)}" style="color:var(--warning); background:none; border:none; cursor:pointer; margin-right:10px;" title="Pannello di controllo ed aggiornamento agente remoti"><i class="fa-solid fa-gears"></i> Gestione Agente</button>`;
+                actions += `<button data-action="open-agent-control" data-probe-id="${escapeHtml(s.id)}" style="color:var(--warning); background:none; border:none; cursor:pointer; margin-right:10px;" title="${escapeHtml(tr('setAgentPanelTitle'))}"><i class="fa-solid fa-gears"></i> ${tr('setAgentManage')}</button>`;
                 // Chi possiede l'inventario di questa sede. Spento: l'agente,
                 // e le credenziali non lasciano la sede. Acceso: il centrale,
                 // che le spinge all'agente -- comodo, ma e' una scelta di
@@ -682,7 +682,7 @@
         const list = document.getElementById('mcpToolList');
         if (!list) return;
         const res = await apiFetch('/api/mcp/settings');
-        if (!res || !res.ok) { list.innerHTML = '<span style="color:var(--text-muted); font-size:12px;">Impossibile caricare le impostazioni MCP.</span>'; return; }
+        if (!res || !res.ok) { list.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">${tr('setMcpLoadError')}</span>`; return; }
         const data = await res.json();
         currentMcpLaunch = data.client_launch;
         const pre = document.getElementById('mcpConfigSnippet');
@@ -781,7 +781,7 @@
             showToast(tr('setSaved') || 'Impostazioni salvate.', 'success');
         } else {
             const e = res ? await res.json().catch(() => ({})) : {};
-            if (statusEl) statusEl.textContent = 'Errore: ' + (e.detail || 'salvataggio fallito.');
+            if (statusEl) statusEl.textContent = tr('cbErrGeneric') + ': ' + (e.detail || tr('setMcpSaveFailed'));
         }
     }
 

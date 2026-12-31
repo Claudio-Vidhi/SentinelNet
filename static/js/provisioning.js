@@ -176,7 +176,7 @@ document.getElementById('btnSaveIdentity').addEventListener('click', async () =>
         if (window.refreshProbeIdentitySelects) await window.refreshProbeIdentitySelects();
     } else if (res) {
         const err = await res.json();
-        alert(err.detail || 'Errore');
+        alert(err.detail || tr('cbErrGeneric'));
     }
 });
 
@@ -586,7 +586,7 @@ function assignIdentityToDevices(identityId) {
                 + ((data.skipped || []).length ? '\n' + tr('assignSkipped', { list: data.skipped.map(s => s.ip).join(', ') }) : ''));
         } else if (res) {
             const err = await res.json();
-            alert(err.detail || 'Errore');
+            alert(err.detail || tr('cbErrGeneric'));
         }
     });
 }
