@@ -528,7 +528,7 @@ function assignIdentityToDevices(identityId) {
     ov.style.cssText = 'position:fixed; inset:0; z-index:10060; background:color-mix(in srgb, var(--bg) 82%, transparent); display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px);';
     const rows = devices.length
         ? devices.map(d => `<tr>
-            <td style="padding:4px 8px;"><input type="checkbox" class="assignDevCb" value="${escapeHtml(d.IP)}" style="width:auto;"></td>
+            <td style="padding:4px 8px;"><input type="checkbox" class="assignDevCb" aria-label="${escapeHtml(tr('ariaSelectDevice', { ip: d.IP }))}" value="${escapeHtml(d.IP)}" style="width:auto;"></td>
             <td style="padding:4px 8px; font-family:var(--font-code); font-size:12px;">${escapeHtml(d.IP)}</td>
             <td style="padding:4px 8px;">${escapeHtml(d.Hostname || '—')}</td>
             <td style="padding:4px 8px;">${escapeHtml(d.Vendor || '')}</td>
@@ -548,7 +548,7 @@ function assignIdentityToDevices(identityId) {
         <div style="max-height:320px; overflow:auto; border:1px solid var(--border); margin-bottom:16px;">
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
             <thead><tr style="background:var(--surface-2);">
-              <th style="padding:6px 8px; width:32px;"><input type="checkbox" id="assignSelectAll" style="width:auto;"></th>
+              <th style="padding:6px 8px; width:32px;"><input type="checkbox" id="assignSelectAll" aria-label="${escapeHtml(tr('ariaSelectAllDevices'))}" style="width:auto;"></th>
               <th style="padding:6px 8px; text-align:left;">IP</th>
               <th style="padding:6px 8px; text-align:left;">Hostname</th>
               <th style="padding:6px 8px; text-align:left;">Vendor</th>

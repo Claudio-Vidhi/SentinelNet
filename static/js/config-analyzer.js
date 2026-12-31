@@ -306,18 +306,18 @@
         return `<div style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); padding:16px;">
             <div style="font-weight:600; margin-bottom:12px;"><i class="fa-solid fa-right-left" style="color:var(--primary); margin-right:8px;"></i>${escapeHtml(L.caConvertTitle)}</div>
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-                <select id="caConvDevice" data-device-search style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px; min-width:240px;">
+                <select id="caConvDevice" data-device-search aria-label="${escapeHtml(tr('ifThDevice'))}" style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px; min-width:240px;">
                     ${caDeviceOptions(L, 'caConvDevicePick')}
                 </select>
-                <label style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.caConvSource)}</label>
+                <label for="caConvSource" style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.caConvSource)}</label>
                 <select id="caConvSource" style="padding:6px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px;">${vendorOpts(['fortios', 'panos', 'ios'], 'fortios')}</select>
-                <label style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.caConvTarget)}</label>
+                <label for="caConvTarget" style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.caConvTarget)}</label>
                 <select id="caConvTarget" style="padding:6px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px;">${vendorOpts(['fortios', 'panos', 'c1200'], 'panos')}</select>
                 <button class="btn btn-primary btn-small" style="width:auto; margin:0;" data-action="ca-convert-preview"><i class="fa-solid fa-eye"></i> ${escapeHtml(L.caConvPreviewBtn)}</button>
                 <button class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-action="ca-conv-upload"><i class="fa-solid fa-upload"></i> ${escapeHtml(L.caConvUploadBtn)}</button>
                 <input type="file" id="caConvFile" accept=".txt,.cfg,.conf,.log" style="display:none;" aria-label="${escapeHtml(L.caConvUploadAria)}">
             </div>
-            <textarea id="caConvText" rows="8" placeholder="${escapeHtml(L.caConvTextPh)}" style="width:100%; font-family:var(--font-code); font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text); padding:10px; resize:vertical;"></textarea>
+            <textarea id="caConvText" rows="8" aria-label="${escapeHtml(L.caConvTextPh)}" placeholder="${escapeHtml(L.caConvTextPh)}" style="width:100%; font-family:var(--font-code); font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text); padding:10px; resize:vertical;"></textarea>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; font-size:12px;">
                 <span style="color:var(--text-muted);">${escapeHtml(L.caConvSamples)}:</span>
                 ${CA_CONV_SAMPLES.map(s => `

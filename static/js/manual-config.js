@@ -155,7 +155,7 @@
     // The location carries its organization: picking one sets both, and
     // prefills the probe with the location's default.
     const locationSelect = (attrs, current, blankLabel) =>
-        `<select ${attrs}><option value="">${escapeHtml(blankLabel)}</option>${locationOptionsHtml(current, null)}</select>`;
+        `<select ${attrs} aria-label="${escapeHtml(tr('mcLblLocation'))}"><option value="">${escapeHtml(blankLabel)}</option>${locationOptionsHtml(current, null)}</select>`;
     function setLocation(row, locId) {
         const loc = locationById(locId);
         row.location = locId;

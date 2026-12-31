@@ -2358,7 +2358,7 @@
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <input id="caSearch" type="text"
                    data-i18n-placeholder="phCaSearch" placeholder="Cerca..."
-                   style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13px; outline:none; width:180px;" aria-label="phCaSearch" data-i18n-aria-label="phCaSearch">
+                   style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13px; width:180px;" aria-label="Cerca nelle tabelle..." data-i18n-aria-label="phCaSearch">
             <select id="configGroupSelect" aria-label="Tenant delle configurazioni" data-i18n-aria-label="ariaConfigTenant">
               <option value="all" data-i18n="optFilterAll">Filtra per Sede: Tutte</option>
             </select>
@@ -2538,7 +2538,7 @@
       </div>
 
       <div style="margin-top:20px;">
-        <label for="provOutput" style="font-size:13px; color:var(--text-muted);">Config generata / esito operazione</label><textarea id="provOutput" readonly style="width:100%; height:320px; margin-top:6px; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical; outline:none;"></textarea>
+        <label for="provOutput" style="font-size:13px; color:var(--text-muted);">Config generata / esito operazione</label><textarea id="provOutput" readonly style="width:100%; height:320px; margin-top:6px; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical;"></textarea>
       </div>
       </div>
     </div>
@@ -5736,7 +5736,7 @@
                       padding: 10px 12px; border-radius: 0;
                       background: var(--surface-2); border: 1px solid var(--border);
                       color: var(--text); width: 100%; box-sizing: border-box;
-                      outline: none; transition: var(--transition);">
+                      transition: var(--transition);">
       </div>
 
       <div class="form-group">
@@ -5745,7 +5745,7 @@
                       padding: 10px 12px; border-radius: 0;
                       background: var(--surface-2); border: 1px solid var(--border);
                       color: var(--text); width: 100%; box-sizing: border-box;
-                      outline: none; transition: var(--transition);">
+                      transition: var(--transition);">
         <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
           <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="22"
                   style="margin:0; width:auto; padding:3px 8px;">SSH 22</button>
@@ -5765,7 +5765,7 @@
                 style="padding: 10px 12px; border-radius: 0;
                        background: var(--surface-2); border: 1px solid var(--border);
                        color: var(--text); font-family: inherit; font-size: 13px;
-                       cursor: pointer; outline: none; width: 100%; transition: var(--transition);">
+                       cursor: pointer; width: 100%; transition: var(--transition);">
           <option value="" data-i18n="optSelectGroup">— Scegli organizzazione —</option>
         </select>
       </div>
@@ -5794,12 +5794,12 @@
                  data-i18n="lblScanIdentity">Identità</label><select id="scanIdentitySelect"
                   style="padding: 6px 8px; border-radius: 0; background: var(--surface-2);
                          border: 1px solid var(--border); color: var(--text);
-                         font-size: 12px; cursor: pointer; outline: none;"></select>
+                         font-size: 12px; cursor: pointer;"></select>
           <label for="scanVerifyVendorSelect" style="font-size: 12px; color: var(--text-muted);"
                  data-i18n="lblVendor">Vendor</label><select id="scanVerifyVendorSelect"
                   style="padding: 6px 8px; border-radius: 0; background: var(--surface-2);
                          border: 1px solid var(--border); color: var(--text);
-                         font-size: 12px; cursor: pointer; outline: none;"></select>
+                         font-size: 12px; cursor: pointer;"></select>
           <button class="btn btn-small" id="btnScanVerify"
                   style="margin:0; width:auto; padding:5px 10px;" disabled></button>
           <button class="btn btn-small" id="btnScanSelectVerified"
@@ -6813,7 +6813,7 @@
             <label for="bulkCommands" data-i18n="lblBulkCommands">Comandi (uno per riga)</label><textarea id="bulkCommands" rows="8"
               placeholder="Un comando per riga, nella sintassi del vendore selezionato.&#10;Cisco:  show version&#10;Linux:  uptime -p"
               data-i18n-placeholder="phBulkCommands"
-              style="width:100%; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical; outline:none;"></textarea>
+              style="width:100%; padding:10px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-family:var(--font-code); font-size:12px; resize:vertical;"></textarea>
           </div>
         </div>
       </div>
@@ -7205,7 +7205,7 @@
     <div style="background:var(--surface); border:1px solid var(--border-strong); box-shadow:var(--shadow-float); width:90%; max-width:620px; max-height:75vh; display:flex; flex-direction:column; overflow:hidden;">
       <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border); background:var(--surface-2);">
         <i class="fa-solid fa-magnifying-glass" style="color:var(--primary); font-size:15px;"></i>
-        <input id="cmdPaletteInput" type="text" placeholder="Cerca tab, apparati (IP/hostname), comandi..." style="flex:1; background:none; border:none; color:var(--text); font-size:14px; outline:none;" autocomplete="off" aria-label="Cerca un comando o una scheda" data-i18n-aria-label="ariaCommandPalette">
+        <input id="cmdPaletteInput" type="text" placeholder="Cerca tab, apparati (IP/hostname), comandi..." style="flex:1; background:none; border:none; color:var(--text); font-size:14px;" autocomplete="off" aria-label="Cerca un comando o una scheda" data-i18n-aria-label="ariaCommandPalette">
         <kbd style="font-family:var(--font-code); font-size:11px; padding:2px 6px; background:var(--surface); border:1px solid var(--border); border-radius:2px; color:var(--text-muted);">ESC</kbd>
       </div>
       <div id="cmdPaletteResults" style="flex:1; overflow-y:auto; padding:8px 0; max-height:420px;"></div>

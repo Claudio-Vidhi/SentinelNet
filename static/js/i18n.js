@@ -4419,6 +4419,7 @@ const i18n = {
         topoMembers: "membri",
         topoMembers2: "Membri",
         topoName: "Nome",
+        topoLineStyle: "Tratto",
         topoName2: "nome",
         topoNeighbor: "Vicino",
         topoNetworkStatus: "Stato Rete:",
@@ -9795,6 +9796,7 @@ const i18n = {
         topoMembers: "members",
         topoMembers2: "Members",
         topoName: "Name",
+        topoLineStyle: "Line style",
         topoName2: "name",
         topoNeighbor: "Neighbor",
         topoNetworkStatus: "Network Status:",
@@ -10878,7 +10880,7 @@ function initLanguageSelector() {
         const select = document.createElement('select');
         select.id = "langSelect";
         select.setAttribute("aria-label", tr("lblLanguage"));
-        select.style.cssText = "padding: 2px 6px; border-radius: 0; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11px; cursor: pointer; outline: none;";
+        select.style.cssText = "padding: 2px 6px; border-radius: 0; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11px; cursor: pointer;";
         select.innerHTML = `
                 <option value="it">IT</option>
                 <option value="en">EN</option>

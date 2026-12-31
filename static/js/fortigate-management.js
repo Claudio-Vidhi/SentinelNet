@@ -1563,7 +1563,7 @@ function renderFgtMgrTable() {
             <td style="padding:8px 12px;">${t.port}</td>
             <td style="padding:8px 12px;">${tlsBadge}</td>
             <td style="padding:8px 12px; text-align:center;">
-                <input type="radio" name="fgtMgrActiveRadio" ${t.active ? 'checked' : ''} data-fgt-action="activate-target" data-ip="${ip}">
+                <input type="radio" name="fgtMgrActiveRadio" aria-label="${escapeHtml(tr('colFgtMgrActive'))} ${ip}" ${t.active ? 'checked' : ''} data-fgt-action="activate-target" data-ip="${ip}">
             </td>
             <td style="padding:8px 12px; text-align:center;">
                 <button type="button" class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-fgt-action="test-target" data-ip="${ip}">${L.btnFgtMgrTest || '<i class="fa-solid fa-plug"></i>'}</button>

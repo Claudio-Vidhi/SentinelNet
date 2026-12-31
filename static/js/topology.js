@@ -5424,9 +5424,9 @@
         }).join('') || `<div style="font-size:12px; color:var(--text-muted); padding:4px 0;">${tr('topoNoCategoriesYet')}</div>`;
         box.innerHTML = rows + `
             <div style="display:flex; align-items:center; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
-                <input id="minimalCatNameInput" type="text" placeholder="${tr('topoName')}" style="flex:1; min-width:0; padding:4px 6px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:12px;">
-                <input id="minimalCatColorInput" type="color" value="#607d8b" style="width:24px; height:24px; padding:0; border:1px solid var(--border); border-radius:0; background:none; cursor:pointer;">
-                <select id="minimalCatDashInput" style="padding:3px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:11px;">
+                <input id="minimalCatNameInput" type="text" aria-label="${escapeHtml(tr('topoName'))}" placeholder="${tr('topoName')}" style="flex:1; min-width:0; padding:4px 6px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:12px;">
+                <input id="minimalCatColorInput" type="color" aria-label="${escapeHtml(tr('lblMapSegColor'))}" value="#607d8b" style="width:24px; height:24px; padding:0; border:1px solid var(--border); border-radius:0; background:none; cursor:pointer;">
+                <select id="minimalCatDashInput" aria-label="${escapeHtml(tr('topoLineStyle'))}" style="padding:3px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:11px;">
                     <option value="solid">${tr('topoSolid')}</option>
                     <option value="dashed">${tr('topoDashed')}</option>
                     <option value="dotted">${tr('topoDotted')}</option>

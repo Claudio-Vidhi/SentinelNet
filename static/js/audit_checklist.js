@@ -221,7 +221,7 @@
                                 ${prereqBadge} ${evBadge}
                             </div>
                             <div>
-                                <select id="status_${item.item_ref}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; font-weight:bold;">
+                                <select id="status_${item.item_ref}" aria-label="${escapeHtml(tr('thStatus'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; font-weight:bold;">
                                     <option value="non_valutato" ${item.status === 'non_valutato' ? 'selected' : ''}>NON VALUTATO</option>
                                     <option value="conforme" ${item.status === 'conforme' ? 'selected' : ''} style="color:var(--success);">CONFORME</option>
                                     <option value="parziale" ${item.status === 'parziale' ? 'selected' : ''} style="color:var(--warning);">PARZIALE</option>
@@ -229,7 +229,7 @@
                                     <option value="da_verificare" ${item.status === 'da_verificare' ? 'selected' : ''} style="color:var(--primary);">DA VERIFICARE</option>
                                     <option value="non_applicabile" ${item.status === 'non_applicabile' ? 'selected' : ''}>NON APPLICABILE</option>
                                 </select>
-                                <select id="sev_${item.item_ref}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px;">
+                                <select id="sev_${item.item_ref}" aria-label="${escapeHtml(tr('nsaThSeverity'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px;">
                                     <option value="critica" ${item.severity === 'critica' ? 'selected' : ''}>Critica</option>
                                     <option value="alta" ${item.severity === 'alta' ? 'selected' : ''}>Alta</option>
                                     <option value="media" ${item.severity === 'media' ? 'selected' : ''}>Media</option>
@@ -244,11 +244,11 @@
                         </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
                             <div>
-                                <label style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Rilievo / Esito dell'audit:</label>
+                                <label for="finding_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Rilievo / Esito dell'audit:</label>
                                 <textarea id="finding_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="Descrivi il riscontro ottenuto...">${escapeHtml(item.finding_text || '')}</textarea>
                             </div>
                             <div>
-                                <label style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Raccomandazione per la relazione:</label>
+                                <label for="recom_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">Raccomandazione per la relazione:</label>
                                 <textarea id="recom_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="Azione correttiva consigliata...">${escapeHtml(item.recommendation_text || '')}</textarea>
                             </div>
                         </div>

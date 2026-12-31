@@ -976,9 +976,9 @@ body.dark select {
 
 .form-group input:focus, .form-group select:focus, .ui-input:focus, textarea:focus,
 .input-wrapper input:focus {
-  outline: none;
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
   border-color: var(--focus);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
 }
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--cta); }
@@ -1832,7 +1832,7 @@ tr.row-dirty td:first-child { border-left: 2px solid var(--lamp-warn); }
   width: 30px; height: 30px; margin: 0; padding: 0; display: grid; place-items: center;
   background: none; border: none; border-radius: var(--radius); color: var(--text); cursor: pointer;
 }
-.map-zoombar button:hover, .map-zoombar button:focus-visible { background: var(--surface-3); outline: none; }
+.map-zoombar button:hover, .map-zoombar button:focus-visible { background: var(--surface-3); outline-offset: -2px; }
 .map-zoombar #mapZoomLevel {
   min-width: 48px; text-align: center; font: 600 12px var(--font-data); color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -3059,7 +3059,7 @@ body.is-demo [data-settings-jump="setSecDemo"] { display: none !important; }
   font-family: var(--font-prose); font-size: 13px; cursor: pointer; white-space: nowrap;
 }
 .inv-menu-item i { width: 16px; text-align: center; color: var(--text-soft); }
-.inv-menu-item:hover, .inv-menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.inv-menu-item:hover, .inv-menu-item:focus-visible { background: var(--surface-2); outline-offset: -2px; }
 
 .inv-selection {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
@@ -3133,7 +3133,7 @@ tr:hover .inv-rename, .inv-rename:focus-visible { opacity: 1; }
   height: 34px; padding: 0 10px; margin: 0;
   border: var(--seam) solid var(--border); border-radius: var(--radius);
   background-color: var(--surface); color: var(--text);
-  font-family: var(--font-prose); font-size: 13px; outline: none;
+  font-family: var(--font-prose); font-size: 13px;
 }
 .inv-panel > .filterbar input[type="search"] { width: 100%; padding-left: 30px; }
 
@@ -4073,7 +4073,7 @@ span.map-nav-twist { cursor: default; }
   border: 0; border-radius: var(--radius); background: none; color: var(--text);
   font: 13px var(--font-prose); text-align: left; cursor: pointer;
 }
-.map-menu-item:hover, .map-menu-item:focus-visible { background-color: var(--surface-3); outline: none; }
+.map-menu-item:hover, .map-menu-item:focus-visible { background-color: var(--surface-3); outline-offset: -2px; }
 .map-menu-item > i { width: 16px; text-align: center; color: var(--text-muted); }
 .map-menu-item small { display: block; margin-top: 1px; font-size: 12px; color: var(--text-muted); }
 .map-menu-sep { height: 1px; margin: 4px; background: var(--border); }
@@ -5052,7 +5052,7 @@ span.map-nav-twist { cursor: default; }
   font-size: 13px;
   font-weight: 500;
 }
-.mc-grid input:focus, .mc-grid select:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25); }
+.mc-grid input:focus, .mc-grid select:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: var(--focus); }
 .mc-apply-row { margin-top: 10px; }
 .mc-analyses { margin: 8px 0 0; font-size: var(--font-size-xs); color: var(--text-muted); }
 
@@ -5897,7 +5897,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
   width: 100%; padding: 12px 44px 12px 40px; font-family: var(--font-data); font-size: 15px;
   background: var(--surface); color: var(--text); border: var(--seam) solid var(--border-strong); border-radius: 0;
 }
-#tab-endpoint .loc-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+#tab-endpoint .loc-search input:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: var(--focus); }
 #tab-endpoint .loc-search kbd { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-family: var(--font-data); font-size: 11px; border: 1px solid var(--border); padding: 1px 6px; color: var(--text-soft); }
 #tab-endpoint .loc-search-msg { min-height: 1.2em; font-size: 12.5px; color: var(--text-muted); margin-bottom: 8px; }
 #tab-endpoint .loc-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; overflow-x: auto; }

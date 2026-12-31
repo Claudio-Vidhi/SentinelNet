@@ -1622,7 +1622,7 @@
                     align-items:center; gap:8px; padding:8px 12px; position:sticky; top:0;
                     background:var(--surface-3); border-bottom:1px solid var(--border);
                     font-size:11px; text-transform:uppercase; color:var(--text-muted);">
-            <input type="checkbox" id="scanSelectAll" data-action="toggle-all-scan-rows"
+            <input type="checkbox" id="scanSelectAll" aria-label="${escapeHtml(tr('ariaSelectAllDevices'))}" data-action="toggle-all-scan-rows"
                    style="width:14px; height:14px; accent-color:var(--primary); cursor:pointer;">
             <span>IP</span>
             <span>${escapeHtml(L.scanColPing || 'Ping')}</span>
@@ -1646,7 +1646,7 @@
             return `<div style="display:grid; grid-template-columns:28px 130px 48px 1fr 1fr;
                         align-items:center; gap:8px; padding:8px 12px;
                         border-bottom:1px solid var(--border); font-size:12px;">
-                <input type="checkbox" class="scan-row-cb" data-ip="${escapeHtml(r.ip)}"
+                <input type="checkbox" class="scan-row-cb" aria-label="${escapeHtml(tr('ariaSelectDevice', { ip: r.ip }))}" data-ip="${escapeHtml(r.ip)}"
                        data-action="refresh-scan-action-buttons"
                        style="width:14px; height:14px; accent-color:var(--primary); cursor:pointer;">
                 <span style="font-family:var(--font-code); color:var(--primary);">${escapeHtml(r.ip)}</span>
@@ -2508,7 +2508,7 @@
             const row = document.createElement('label');
             row.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 6px; border-radius:4px; cursor:pointer; background:var(--bg-card);';
             row.innerHTML = `
-                <input type="checkbox" value="${escapeHtml(d.IP)}" ${isChecked ? 'checked' : ''} data-sched-dev-ip="1">
+                <input type="checkbox" aria-label="${escapeHtml(label)}" value="${escapeHtml(d.IP)}" ${isChecked ? 'checked' : ''} data-sched-dev-ip="1">
                 <span><strong>${escapeHtml(d.IP)}</strong> &mdash; ${escapeHtml(d.Hostname || '')} <small style="color:var(--text-muted);">(${escapeHtml(orgLabel(d.Group || ''))})</small></span>
             `;
             list.appendChild(row);
