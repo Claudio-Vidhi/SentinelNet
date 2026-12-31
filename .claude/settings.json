@@ -49,6 +49,10 @@
           {
             "type": "command",
             "command": "uv run python scripts/dev/tidy.py"
+          },
+          {
+            "type": "command",
+            "command": "uv run python scripts/dev/update_graphify.py"
           }
         ]
       }

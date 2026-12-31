@@ -196,7 +196,10 @@ plus a documentation layer over the ADRs, plans and docs.
   governs the version. Do not `uv tool upgrade` alone and assume this repo
   picked it up: `.venv/Scripts/graphify.exe` shadows the uv tool binary on
   PATH. `graphify --version` warning about a skill/package mismatch means the
-  two have drifted — bump the pin and `uv sync`.
+  two have drifted — run
+  `uv run python scripts/dev/update_graphify.py --force`. The same script runs
+  daily at Claude Code session start and moves the project copy, the uv tool
+  and the skill together; commit the `uv.lock` change it leaves behind.
 
 ### Reading confidence
 
