@@ -242,10 +242,10 @@ action subject to CLI blacklist, RBAC and audit logging.
 | [core/](../core/) | `db.py` (SQLite writer), `data_config.py` (paths and config), `app_settings.py`, `backup_store.py` (config backups & SHA-256 OT project vault), `demo_guard.py`, `core_engine.py` (backup, triage, map), `net_ssh.py` (bastion-aware netmiko entry point), `ssh_pool.py` (dedicated executor for device SSH) |
 | [observability/](../observability/) | The whole §2 pipeline, plus `ingesters/` (incl. `ot_protocols.py`, `ring_monitor.py`) |
 | [collectors/](../collectors/) | ARP, MAC tables, MAC history, subnet scanner, `industrial_oui.py`, `l2_scheduler.py` (scheduled L2 discovery, opt-in) |
-| [routers/](../routers/) | 42 modules (one FastAPI router per functional area, plus shared deps/route classes) |
-| [services/](../services/) | FortiGate, WLC, `inventory_store.py` / `inventory_manager.py`, `location_manager.py`, `area_manager.py` (pages of the 2D map), `segment_manager.py`, `blueprint*` (model, checks, assistant, derive, observe), provisioners, probes, probe agent, Visio export, `netsec_audit/` (compliance engine & `netsec_audit_runs` history), `status_report/` (auditor evidence snapshot & `.docx`), `config_drift/` (§10: per-tenant history & baseline), `firewall_traffic.py` (policy counters & hygiene), `path_trace.py`, `whatif_simulator.py`, `purdue_model.py`, `ot_compensating.py`, `ot_compliance.py`, `ot_vuln_intel.py`, `demo_seed.py`, `notifications.py` (email engine: preferences, admin rules, outbox, digest), `triage_scheduler.py` (scheduled triage), `tenant_telemetry.py` (per-tenant on/off for ping, SNMP, REST, triage, OT Safe Mode) |
+| [routers/](../routers/) | 41 modules (one FastAPI router per functional area, plus shared deps/route classes) |
+| [services/](../services/) | FortiGate, WLC, `inventory_store.py` / `inventory_manager.py`, `location_manager.py`, `area_manager.py` (pages of the 2D map), `segment_manager.py`, `blueprint*` (model, checks, assistant, derive, observe), provisioners, probes, probe agent, Visio export, `netsec_audit/` (compliance engine & `netsec_audit_runs` history), `status_report/` (auditor evidence snapshot & `.docx`), `config_drift/` (§10: per-tenant history & baseline), `firewall_traffic.py` (policy counters & hygiene), `ip_investigation.py` (with `ip_activity.py`, `ip_checklist.py`, `ip_evidence.py` and the report: what an IP may do and what it did), `path_trace.py`, `whatif_simulator.py`, `purdue_model.py`, `ot_compensating.py`, `ot_compliance.py`, `ot_vuln_intel.py`, `demo_seed.py`, `notifications.py` (email engine: preferences, admin rules, outbox, digest), `triage_scheduler.py` (scheduled triage), `tenant_telemetry.py` (per-tenant on/off for ping, SNMP, REST, triage, OT Safe Mode) |
 | [security/](../security/) | JWT/RBAC/audit, credential encryption, keystore, identities, redaction, `command_policy.py` (the one dangerous-command policy) |
-| [ai/](../ai/) | Multi-provider assistant, config analyzer, MCP server and client |
+| [ai/](../ai/) | Multi-provider assistant, config analyzer, MCP server |
 | [drivers/](../drivers/) | 19 modules: IT, Linux/Windows and industrial OT drivers, `BaseDriver` as the contract, `registry.py` (vendor → driver → netmiko mapping) |
 | [fw_analyzers/](../fw_analyzers/) | Firewall config analysis (FortiOS, PAN-OS) |
 | [redundancy/](../redundancy/) | HA group detection and state |
@@ -257,10 +257,12 @@ instance, `include_router` calls, middleware (security headers, cache control,
 per-IP rate limit on the expensive endpoints), static files, `main()`. Logic
 lives in routers and services.
 
-`lifespan` does, in order: start the DB writer (with migration), start listeners
-and periodic tasks per config, seed the audit template, start the ping monitor;
-on the way out, stop the ping monitor, close bastion transports, stop listeners
-and drain the write queue.
+`lifespan` does, in order: run the one-time data migrations and repair file
+permissions, start the DB writer (with its schema migration), start listeners
+and periodic tasks per config, seed the audit template, start the ping monitor,
+the notification loop and the triage scheduler (none of the three in demo
+mode); on the way out, stop those three, close bastion transports, stop
+listeners and drain the write queue.
 
 Periodic tasks: retention (1h), event normalization (5 min), REST poller, SNMP poller
 and Linux health poller (configurable interval), scheduled L2 discovery
@@ -308,8 +310,10 @@ present or missing, nothing else.
 is read directly by the policy test loader, the NetSec Audit, the config
 analyzer and `download_backup` — that path is a contract the drift feature
 does not get to move. Every changed version instead lands in a `.history`
-folder beside it, keyed by IP, and nothing is ever pruned: disk only grows
-when a config actually changes, which is why per-vendor normalisation
+folder beside it, keyed by IP. By default every version is kept; the setting
+`config_drift_keep_versions` (or `SENTINELNET_DRIFT_KEEP_VERSIONS`) keeps only
+the newest N per device, plus the pinned ones. Disk grows only when a config
+actually changes, which is why per-vendor normalisation
 (`normalize.py`, stripping counters/timestamps that change on their own) has
 to be right — a normaliser that misses one volatile line turns every
 collection run into a fake new version.
@@ -328,7 +332,7 @@ copy for disaster recovery: the drift engine never reads from it, and turning
 it on fails loudly, not silently, when git is not on the host — a redundancy
 feature that quietly isn't running is worse than one that's off.
 
-Seven tenant-scoped routes in `routers/config_drift.py`, all going through
+Eight tenant-scoped routes in `routers/config_drift.py`, all going through
 `user_group_scope` (list routes) or `assert_device_allowed` (device routes) —
 the same isolation rule as every other device route. The tab
 `#tab-config-drift` (`static/js/config-drift.js`) is master-detail: the

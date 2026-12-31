@@ -20,16 +20,17 @@ carry, [operations.md](operations.md) for where `audit.log` lives.
 
 | Requirement | Why |
 |---|---|
-| An **admin** account, to push | `POST /api/provisioner/push-ssh` and `/push-serial` are `require_admin`. Generating, downloading and listing serial ports are `require_operator`. A `viewer` never sees the tab at all — the nav entry is `requires-write`. |
-| A decided IP plan | The wizard validates nothing. The first thing that checks your input is the device. |
+| An **admin** account with no tenant limit, to push | `POST /api/provisioner/push-ssh` and `/push-serial` are `require_unscoped_admin`. Generating, downloading and listing serial ports are `require_operator`. A `viewer` never sees the tab at all — the nav entry is `requires-write`. |
+| A decided IP plan | The server checks only that the credentials are there (§4.7). Addresses, VLANs and interface names are checked by the device. |
 | Physical access **or** a reachable temporary address, for a push | Serial delivery needs the cable plugged into the machine running the SentinelNet server, not into your laptop (§6). SSH delivery needs the device already answering on some address. |
 | The probe record, if the switch sits behind a bastion | Create the bastion probe first ([probes.md §6](probes.md)) — a day-0 device cannot be resolved to a probe by IP. |
 
 Two things this feature does **not** do, and you should plan around them:
 
-- **No rollback, no commit-confirm.** There is no `reload in`, no
-  `configure replace`, no scheduled revert in the switch provisioner. If the
-  push half-lands, you go and look.
+- **No rollback on the console path.** Over SSH the switch is told to reboot
+  into its saved config in 10 minutes unless the push and the save both
+  complete (§5.1). Over serial there is no such net: if the push half-lands,
+  you go and look.
 - **No inventory write.** A successful push does not add the device to
   `inventory.db`. That is a separate step (§8).
 
@@ -94,9 +95,10 @@ nothing. Use `#provDefRouteGw` instead.
 device gets **no management interface at all** — a perfectly valid outcome for
 a switch you will manage out-of-band, and a silent one otherwise.
 
-The management VLAN is **not** added to the VLAN database automatically. If it
-is not VLAN 1, list it in `#provVlans` as well, and in `#provTrunkVlans` if it
-has to cross the uplink.
+The management VLAN and `#provAccessVlan` are added to the VLAN database
+automatically, as `MGMT` and `DATA`, when `#provVlans` does not list them. The
+trunk is not adjusted: if the management VLAN has to cross the uplink, list it
+in `#provTrunkVlans`.
 
 ### 4.3 VLAN list syntax
 
@@ -147,17 +149,17 @@ cannot give different ranges different VLANs.
 > that is the moment loops and rogue DHCP appear. This is exactly what the
 > BPDU Guard and DHCP Snooping checkboxes are for.
 
-### 4.5 The trunk VLAN field does double duty
+### 4.5 Trunk VLANs and snooping VLANs
 
-`#provTrunkVlans` feeds **two** different things:
+Two separate fields, both passed through as typed:
 
-- `switchport trunk allowed vlan <value>` on the trunk ranges and on the
-  Port-channel, and
-- `ip dhcp snooping vlan <value>` when DHCP Snooping is ticked.
+- `#provTrunkVlans` → `switchport trunk allowed vlan <value>` on the trunk
+  ranges and on the Port-channel;
+- `#provDhcpSnoopingVlans` → `ip dhcp snooping vlan <value>`, when DHCP
+  Snooping is ticked.
 
-They are the same string. If your snooping VLAN set should differ from your
-trunk-allowed set, the form cannot express it — generate, then edit the text
-before pushing, or fix it on the device afterwards.
+Tick DHCP Snooping and leave its VLANs empty, and snooping is enabled globally
+but on no VLAN: it protects nothing.
 
 ### 4.6 Uplink Port-Channel
 
@@ -171,19 +173,18 @@ before pushing, or fix it on the device afterwards.
 
 The upstream side has to be configured to match. Nothing here checks that.
 
-### 4.7 SNMPv3
+### 4.7 Local admin and SNMPv3
+
+`#provAdminUser` and `#provAdminPass` are mandatory: without a local user the
+config would lock everyone out of console and SSH. The server refuses the
+request (422) when either is empty.
 
 The whole SNMP block is emitted **only if `#provSnmpUser` is non-empty**. When
 it is, the generated user is `v3 priv`, `auth sha`, `priv aes 128`, in a group
 named `SNMP-GROUP`.
 
-> **Leaving the auth/priv boxes empty does not disable them.** An empty
-> `#provSnmpAuth` / `#provSnmpPriv` falls back to the literals `authpass123` /
-> `privpass123` inside `build_config` — hard-coded, public, and pushed to the
-> device as-is. Fill both, or clear the user field.
-
-The same substitution exists for the local admin: `#provAdminUser` filled with
-`#provAdminPass` empty produces `username <user> privilege 15 secret changeme`.
+With a user, both `#provSnmpAuth` and `#provSnmpPriv` are required, or the
+request is refused (422). No default password is ever substituted.
 
 ### 4.8 AAA
 
@@ -228,8 +229,8 @@ validated on the way in.
 
 > **The generated text is not deployable as-is.** Every secret is replaced by a
 > `{{VAULT:<path>}}` placeholder — `{{VAULT:enable_secret}}`,
-> `{{VAULT:snmpv3.auth_pass}}`, `{{VAULT:ha.password}}`, and so on. This is
-> deliberate and pinned by
+> `{{VAULT:snmpv3.auth_pass}}`, `{{VAULT:admin_password}}`, and so on, and a
+> warning line at the top says so. This is deliberate and pinned by
 > [tests/test_provisioning_secrets.py](../tests/test_provisioning_secrets.py):
 > a config you can paste into a ticket must not carry cleartext credentials.
 > The push path (§5.1, §6) uses the real values; only the *text* is
@@ -239,11 +240,6 @@ A fully materialised file is still possible, but only by calling the endpoint
 directly with `?materialized=true` — the UI never sets it — and doing so writes
 an `ATTENZIONE: config day-0 ... MATERIALIZZATA` line into `audit.log` naming
 you and the target hostname. Treat the resulting file as a credential.
-
-Empty inputs interact badly with masking: a secret you left blank is not masked
-(there is nothing to mask), so the `changeme` / `authpass123` fallbacks from
-§4.7 appear in the generated text in the clear. If you see one, you forgot a
-field.
 
 ### 5.1 Push via SSH (Cisco switch)
 
@@ -258,17 +254,28 @@ Switch `#provDeliveryMode` to **Push via SSH** to reveal `#provSshFields`:
 
 Then **Applica via SSH**. What happens on the server:
 
-- Comment lines (`!`) are stripped before sending.
-- netmiko `cisco_ios` → `enable()` → `send_config_set(...)` → `save_config()`.
-  The save is unconditional (`save_after` is hardcoded true in the JS). If the
-  save itself fails, the message
-  `[Salvataggio configurazione non riuscito: ...]` is appended to the output
-  **but the status stays `success`** — read the output, not just the header.
+- A target IP already in the inventory is refused (409): the wizard rewrites
+  addresses, VLANs and ports, and must not land on a managed switch.
+- Comment lines (`!`) are stripped, and so is `crypto key generate rsa`: a
+  device that answers over SSH already has a key, and the command would stop at
+  a question nobody answers.
+- netmiko `cisco_ios` → `enable()` → `reload in 10` → `send_config_set(...)` →
+  `save_config()` → `reload cancel`. If the push cuts its own path, the switch
+  reboots after 10 minutes into the last saved config. A device that refuses
+  `reload in` is pushed without this net.
+- The save is unconditional (`save_after` is hardcoded true in the JS). If it
+  fails, `[Salvataggio configurazione non riuscito: ...]` is appended to the
+  output, the status is `partial`, and **the reload stays armed**: the
+  switch will reboot and lose the push. Save on the device and run
+  `reload cancel` if you want to keep it.
 
-> **`status: success` means "the transport did not raise".** Nothing scans the
-> device output for `% Invalid input detected`, `command parse error` or any
-> other rejection. A config where half the lines bounced still reports success.
-> The rejections are in the output text; read them.
+> **`success` and `partial`.** The output is scanned for the usual IOS
+> refusals (`% Invalid input`, `% Incomplete command`, `% Ambiguous command`,
+> `% Bad`, `% Unrecognized`, `Command rejected`). If any is found the status is
+> `partial` and the refused lines are listed under the output. A failed save is
+> `partial` too. Other error
+> texts are not recognised, so still read the output. Secrets in it are
+> redacted.
 
 ### 5.2 Target probe: when you need it
 
@@ -324,22 +331,26 @@ factory-fresh switch and false for one you have already provisioned once.
 
 Delays are fixed (0.3–1.0 s per line) and the "output" is whatever happened to
 be in the receive buffer when each delay expired. It is a rough echo, not a
-transcript, and it can miss the device's replies entirely.
+transcript, and it can miss the device's replies entirely. It is scanned for
+IOS refusals like the SSH output (§5.1), but a reply that was missed is not
+counted: `success` here proves little.
 
 ---
 
 ## 7. Verify
 
-1. **Read `#provOutput` in full.** Not the `[success]` header — the body. Look
-   for `% Invalid input`, `command parse error`, `Command fail`.
+1. **Read `#provOutput` in full.** On `[partial]` the refused commands are
+   listed at the bottom, or the output says that the save failed; on `[success]`
+   still read the body for errors the scan does not know.
 2. **Reconnect independently** — console, or SSH to the new management address —
    and confirm the running-config. Nothing in SentinelNet re-reads the device
    afterwards.
 3. **Cisco: confirm it was saved.** A save failure is reported inside a
-   `success` response (§5.1). `show startup-config` is the only real answer.
+   `partial` response, with a reboot pending (§5.1). `show startup-config` and
+   `show reload` are the only real answers.
 4. **Check `audit.log`** (see [operations.md §1](operations.md)). One line is
-   written per download, per materialised generation and per Cisco push, naming
-   the user, the target host and the resulting status.
+   written per materialised generation and per push, naming the user, the
+   target and, for a push, the resulting status.
 
 ---
 
@@ -376,13 +387,13 @@ session, and netmiko's connection dies mid-`send_config_set`.
 What the code does then: the exception is caught and you get
 `{"status": "error", "message": "<netmiko error>"}`. That is all.
 
-- Nothing is rolled back. There is no `reload in`, no `configure replace`, no
-  commit-confirm in the switch provisioner.
+- If `reload in` was accepted, the switch reboots within 10 minutes into its
+  last saved config, undoing the push. Wait for that before driving to the
+  site. On a device that refused the command nothing is rolled back.
 - The response carries **no partial output** — you cannot tell from it how far
   the push got.
-- `save_config()` is the last step and never runs, so the device's
-  *startup*-config is still the old one. Whether power-cycling it recovers the
-  box is device behaviour, not something SentinelNet arranges or verifies.
+- `save_config()` never runs, so the device's *startup*-config is still the old
+  one. SentinelNet does not check that the switch came back.
 
 **Avoid it rather than recover from it:** deliver day-0 over console/serial, or
 SSH in on an address the config does not touch and move management afterwards.
@@ -456,9 +467,9 @@ What you can and cannot learn from the response:
 | Situation | What you get |
 |---|---|
 | SSH session dies mid-push | `status: error` + the exception text. **No partial output.** How far it got is unknowable from here — reconnect and read the running-config. |
-| SSH survives, device rejects some lines | `status: success` + the rejections inside the output text. Nothing scans for them. |
-| Save fails after a good push | `status: success` + `[Salvataggio configurazione non riuscito: ...]` appended. |
-| Serial, port opened | `status: success`, essentially always. There is no prompt matching and no verification of any kind. |
+| SSH survives, device rejects some lines | `status: partial` + the refused lines. A refusal worded differently from the known ones (§5.1) still gives `success`. |
+| Save fails after a good push | `status: partial` + `[Salvataggio configurazione non riuscito: ...]` appended. The reload stays armed: the switch reboots into the old config. |
+| Serial, port opened | `success`, or `partial` if a refusal was caught in the echo. There is no prompt matching, so a refusal can be missed. |
 | Serial, port could not be opened | `status: error` + the OS message. |
 
 There is no retry, no resume and no "apply only what is missing". Re-running
@@ -469,26 +480,23 @@ you re-run rather than assuming.
 A half-applied device leaves no record anywhere except `audit.log` — nothing is
 written to the inventory by a push.
 
-### 9.6 Nothing happens when I click Generate
+### 9.6 The request is refused
 
-`#btnProvGenerate` and `#btnProvDownload` act only on a `res.ok` response. Any
-other status — 403 for an insufficient role, 422 for a payload the schema
-rejects — leaves `#provOutput` exactly as it was, with no message. A 401 is
-handled globally and logs you out.
+Generate, download and push all write the server's reason in `#provOutput`:
 
-The push buttons are slightly worse: they parse the body whatever the status,
-so a 403 renders as a bare `[undefined]`. If you see that, you are almost
-certainly an `operator` rather than an `admin` — pushes are admin-only.
+- **422**: a mandatory credential is missing (§4.7); the message names it.
+- **403**: the role is not enough. Pushes need an admin with no tenant limit.
+- **409**: the target IP is already in the inventory (§5.1).
 
-Open the browser's network tab to see the real status.
+A 401 is handled globally and logs you out.
 
 ### 9.7 Interactive prompts (Cisco)
 
 Neither delivery path answers a question from the device. Serial sends bytes on
 a fixed timer with no prompt matching; SSH uses netmiko's defaults with no
-custom expect strings and no `confirm` handling. Any generated command that
-asks something — `crypto key generate rsa` where keys already exist, and so
-on — is unhandled: the next config line goes into the prompt as the answer.
+custom expect strings, and answers only the questions of `reload in`. Any
+generated command that asks something — over serial, `crypto key generate rsa`
+where keys already exist — is unhandled: the next config line goes into the prompt as the answer.
 
 What the device does in response was **not verified** here — see §10.
 
@@ -498,7 +506,8 @@ What the device does in response was **not verified** here — see §10.
 
 Verified from the code, and worth knowing:
 
-- **The wizard performs no client-side validation.** No required-field check,
+- **The wizard performs no client-side validation.** No required-field check
+  (the server does the one on credentials, §4.7),
   no IP or interface-name syntax check, no cross-field consistency check.
   `hostname` falls back to `Switch` if left blank. The first
   thing that ever validates your input is the device itself.
@@ -515,7 +524,7 @@ Not verified, and deliberately not documented as fact:
   not tested and is not described here.
 - **Whether re-running a Cisco push is idempotent.** Re-sending the full line
   set is what the code does; whether that is safe for a given command on a
-  given platform — `crypto key generate rsa`, `channel-group`, an existing
+  given platform — `channel-group`, an existing
   `username` entry — was not tested.
 - **The AI config generator panel** (`#btnGenCfg`, `/api/ai/generate-config`,
   [static/js/ai.js](../static/js/ai.js)). Verified only that it writes text

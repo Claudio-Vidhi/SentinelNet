@@ -72,9 +72,10 @@ listeners are up, how many packets were dropped and why. Counters worth reading:
 
 ## 3. Observability: enabling and changing it
 
-Everything is off by default, everywhere. The master switch turns listeners on;
-the SNMP poller still stays off until given an interval, because it queries
-devices with a credential and must not start on its own.
+Everything is off by default, everywhere. The master switch turns on the syslog
+listener and the FortiGate REST poller. The SNMP, host-health and L2 pollers
+stay off until given an interval, because they query devices with a credential
+and must not start on their own.
 
 Precedence: **environment variables > `app_settings.json` > defaults**.
 
@@ -84,6 +85,8 @@ SENTINELNET_OBS_BIND=127.0.0.1    # 0.0.0.0 requires explicit opt-in
 SENTINELNET_OBS_SYSLOG_PORT=5514   SENTINELNET_OBS_SYSLOG_ENABLE=1
 SENTINELNET_OBS_API_POLL_S=300     # 0 = off
 SENTINELNET_OBS_SNMP_POLL_S=0      # 0 = off (default)
+SENTINELNET_OBS_LINUX_POLL_S=0     # Linux and Windows host health, 0 = off (default)
+SENTINELNET_OBS_L2_POLL_S=0        # scheduled ARP/MAC collection, 0 = off (default)
 ```
 
 NetFlow, IPFIX and sFlow are not collected since 0.65.0. Leftover
@@ -107,6 +110,7 @@ Hourly job, DELETEs batched at 5000 rows to avoid holding long locks.
 | `events` | 30 days | `SENTINELNET_OBS_RETENTION_FLOWS_DAYS` (historical name) |
 | `api_observations` (raw REST/SNMP snapshots) | 30 days | `SENTINELNET_OBS_RETENTION_FLOWS_DAYS` |
 | `iface_counter_reads` (on-demand error reads) | 30 days | Same |
+| `policy_hit_snapshots` (firewall policy counters) | 45 days | Fixed |
 | `syslog_events` | 7 days | `SENTINELNET_OBS_RETENTION_SYSLOG_DAYS` |
 | `evidence`, `incident_conclusions`, `incidents` (legacy, only where an older database still has them) | 90 days | `SENTINELNET_OBS_RETENTION_EVENTS_DAYS` |
 
@@ -215,8 +219,7 @@ still failing after that retry has a real credential or AAA problem.
 ### "A scheduled triage never runs on some devices"
 
 Scheduled triage skips devices whose tenant has triage switched off in the
-per-tenant telemetry settings; devices with no group follow the "Generale"
-tenant. The schedule's history shows totals, successes and errors per run.
+per-tenant telemetry settings or is in OT Safe Mode. The schedule's history shows totals, successes and errors per run.
 
 ### "A CLI command stays `queued` forever"
 

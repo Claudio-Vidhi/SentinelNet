@@ -113,27 +113,23 @@ token (stored as a SHA-256 hash), and device credentials stay in the agent's
 local data directory. That already limits credential exfiltration from a
 compromised central server.
 
-**Not yet separated:** an authenticated agent receives *all* pending jobs for
-its probe and executes them using whichever local device record matches the
-requested IP. Agent identity therefore implies full device authority within the
-site.
+**Shipped:** [ADR-0009](adr/0009-agent-device-plane-authority.md). A local
+policy on the agent, which central cannot write, decides what the agent may do.
+Writes need a local grant, and credentials are bound to addresses. See
+[probes.md](probes.md) §5.2.
 
-The design is [ADR-0009](adr/0009-agent-device-plane-authority.md):
-a local policy on the agent, which central cannot write, decides what the
-agent may do. Writes need a local grant, and credentials are bound to
-addresses. See [probes.md](probes.md).
-
-**Partially addressed, deliberately narrowly.** The job queue now also carries
+**The REST relay.** The job queue also carries
 read-only REST calls, so client diagnosis works at agent probes
 ([ADR-0008](adr/0008-agent-rest-relay.md)). That *widened* what an agent may do,
 which is the opposite direction from this item — so it was bounded by an
 allowlist (`monitor/` and `log/` only, never `cmdb/`) enforced both at central
 and, independently, at the agent. The agent trusts central for scheduling, not
-for authorisation. The plane separation itself is still unbuilt: an
-authenticated agent still receives every pending job for its probe. The signal
-that this can no longer be deferred is the allowlist growing to cover writes, or
-a second consumer wanting the relay — at that point the separate device-plane
-credential ADR-0008 declined is the right answer.
+for authorisation.
+
+**Not built:** operator-signed jobs. An authenticated agent still receives every
+pending job for its probe, and the local policy is what bounds them. ADR-0009
+says when to go further: once `change` is granted at most sites, the policy has
+become a formality and signed jobs are the next boundary.
 
 ---
 
@@ -204,11 +200,9 @@ credential ADR-0008 declined is the right answer.
    collected today with no new code — sysDescr/sysName/sysLocation/uptime plus
    full IF-MIB per interface. What is genuinely absent is `sysContact`
    (one scalar OID) and the CPU/RAM/storage/sensor MIBs
-   (HOST-RESOURCES, UCD-SNMP, ENTITY-SENSOR). For Linux the first three are
-   covered over SSH by the health poller for both Linux and Windows, so this
-   only pays off for appliances where SSH is not an option.
-
-**Suggested entry point:** item 3, then 4.
+   (HOST-RESOURCES, UCD-SNMP, ENTITY-SENSOR). For Linux and Windows hosts the
+   first three are covered over SSH by the health poller, so this only pays off
+   for appliances where SSH is not an option.
 
 ---
 

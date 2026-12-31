@@ -74,6 +74,10 @@ populated demo.
   grouped by policy. Across sites it also checks the far end's policy, live
   IPsec tunnel state and whether a route to the destination exists at all.
   Sections that cannot be answered say why rather than being omitted.
+- **IP investigation** — for up to ten addresses, what the firewall backups
+  allow them to do and which controls inspect it, then what the FortiGate logs
+  and sessions show they did. Includes the commands to verify it on the device
+  and a `.docx` report for the customer.
 - **Subnet scanning** — automatic host discovery (ping + SSH probe) with
   optional triage and inventory registration.
 - **Interactive topology map** — generates the 2D network map from CDP/LLDP
@@ -158,7 +162,7 @@ multi-group scope): [CONTRIBUTING.md](CONTRIBUTING.md).
 | `routers/` | One FastAPI router per functional area |
 | `services/` | FortiGate, WLC, inventory, provisioners, probes, probe agent, notifications, scheduled triage |
 | `security/` | JWT/RBAC/audit, credential encryption, keystore, redaction |
-| `ai/` | LLM assistant, config analyzer, MCP server and client |
+| `ai/` | LLM assistant, config analyzer, MCP server |
 | `drivers/` | One driver per vendor, `BaseDriver` as the contract |
 | `templates/`, `static/` | Single-page web UI |
 

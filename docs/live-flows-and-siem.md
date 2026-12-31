@@ -51,7 +51,7 @@ observability.db  (SQLite WAL)
 
 **Separate ingest loop.** The UDP listeners do not run on FastAPI's main event
 loop but on a dedicated asyncio loop in its own thread (`_get_ingest_loop()`,
-[udp_server.py:141](../observability/ingesters/udp_server.py#L141)). A burst of
+[udp_server.py](../observability/ingesters/udp_server.py)). A burst of
 tens of thousands of datagrams must not make the WebSocket terminal and the API
 unresponsive. This corrects "defect #1" of the original implementation guide,
 where parsing happened inline on the main loop.
@@ -62,7 +62,7 @@ parsing, no database access in the handler. Queue full → drop plus a
 blocking the loop.
 
 **GIL switch interval lowered to 1 ms**
-([udp_server.py:152](../observability/ingesters/udp_server.py#L152)). The
+([udp_server.py](../observability/ingesters/udp_server.py)). The
 parsing thread is CPU-bound in bursts; at the 5 ms default the main loop was
 waiting tens of milliseconds under load.
 
@@ -104,7 +104,7 @@ application stays alive**.
 ## 3. Data schema ([observability/storage/schema.sql](../observability/storage/schema.sql))
 
 Forward-only, idempotent migrations (`IF NOT EXISTS` everywhere, [core/db.py](../core/db.py)).
-`SCHEMA_VERSION = 16`. **Downgrade guard**: if the database declares a version
+`SCHEMA_VERSION = 17`. **Downgrade guard**: if the database declares a version
 newer than the code, `migrate()` raises `SchemaTooNewError` and observability
 refuses to start.
 
@@ -132,16 +132,20 @@ tables of an older database age out on their last activity (see
 
 ### 4.1 Endpoints
 
-All in [routers/observability.py](../routers/observability.py), all scoped by
-`_tenant_filter()`.
+All in [routers/observability.py](../routers/observability.py). The ones that
+read tenant data are scoped by `_tenant_filter()`; **admin** here means an
+admin with no tenant limit.
 
 | Endpoint | Auth | What it does |
 |---|---|---|
+| `GET /api/observability/events` | `tab-flows` | The unified event feed |
+| `GET /api/observability/api-context` | `tab-flows` | Latest poller snapshots |
 | `GET /api/observability/interfaces` | `tab-interfaces` | Latest state per port, link transitions over 24h, declared expectations |
 | `POST /api/observability/interfaces/expected` | operator + `tab-interfaces` | Declare a port or a whole device expected down / in maintenance |
 | `GET/POST /api/observability/config` | **admin** | Listener config, applied hot |
 | `GET /api/observability/health` | **admin** | Active listeners, metrics, DB size |
 | `POST /api/observability/api-poll` | operator | One-shot REST poll |
+| `POST /api/observability/prune-logs` | **admin** | Delete syslog older than N days now |
 
 `/flowgraph`, `/protocol-distribution`, `/hosts`, `/host-series` and `/top`
 were removed in 0.65.0 with the flow views they fed (§4.4). `/anomalies` and
@@ -193,12 +197,12 @@ dead/unused rules, and overpermissive-rule tightening).
 
 ---
 
-## 5. Flow SIEM (`tab-flow-siem`)
+## 5. Flow SIEM (Search view)
 
 ### 5.1 Gating
 
-None. The tab is always present as a sub-tab of **Traffic**, alongside
-`tab-flows`. It previously sat behind an admin preview flag
+None of its own. It is the **Ricerca** (Search) view of the Traffic tab
+(`tab-flows`), always present. It previously sat behind an admin preview flag
 (`/api/settings/flow-siem-preview`, persisted as `flow_siem_preview_enabled`);
 that flag and its endpoints were removed, and any leftover key in
 `app_settings.json` is ignored. Access is governed only by the per-endpoint
@@ -212,12 +216,12 @@ Prefix `/api/flow-siem`, all scoped.
 |---|---|
 | `GET /events` | Event log; `q`, `window`, `action`, `limit≤500`, `offset` |
 | `GET /histogram` | Counts and denies per time bucket (10–100 buckets) |
-| `GET /facets` | Top source/destination IPs, threat flags, actions |
+| `GET /facets` | Top source/destination IPs, actions |
 | `POST /alerts/suppress` | Persisted suppression |
 
 ### 5.3 From a syslog row to a SIEM event
 
-`_to_event()` ([flow_siem.py:129](../routers/flow_siem.py#L129)):
+`_to_event()` ([flow_siem.py](../routers/flow_siem.py)):
 
 | Field | Origin |
 |---|---|
@@ -230,7 +234,6 @@ Prefix `/api/flow-siem`, all scoped.
 | `policy_id` | kv `policyid` — **which rule produced the verdict** |
 | `subtype` | kv `subtype`\|`eventtype` — tells a web-filter block from a policy deny |
 | `is_deny` | `action` ∈ `SECURITY_ACTIONS` ([fieldmap.py](../observability/fieldmap.py)) |
-| `threat_flag` | Derived: see below |
 
 Two notes on that table, both learned the hard way:
 
@@ -253,16 +256,15 @@ them as blocks would invent alerts on permitted traffic.
 Because extraction happens **at read time** from the stored raw message, adding
 a key to that regex improves history retroactively — no re-ingest, no migration.
 
-`_threat_flag()` derives **only from real data**, in priority order:
-`BLOCKED_TRAFFIC` (deny) → `HIGH_SEVERITY` (sev ≤ 3) → `HIGH_VOLUME_TRANSFER`
-(> 1 MB) → `EXTERNAL_DNS` (dst 8.8.8.8 / 1.1.1.1) → `NORMAL`.
+There is no threat classification: the derived `threat_flag` field was removed,
+because SentinelNet reports the device's verdict and does not add its own.
 
 **Whatever the message does not contain stays `None`** and the UI shows a dash.
 No field is synthesized.
 
 ### 5.4 Batched deep scan
 
-`src_ip`, `dst_ip`, `proto` and `threat_flag` are not columns: they come from
+`src_ip`, `dst_ip` and `proto` are not columns: they come from
 `_to_event()` applied to the message body. The filter **is not expressible in
 SQL** and stays in Python. So `/events` reads in batches until it has enough
 matches:
@@ -284,7 +286,7 @@ read and parsed in Python per request, with streaming repeating the query every
 
 ### 5.5 `field:value` syntax
 
-`_FILTER_FIELDS = (src_ip, dst_ip, action, threat_flag, proto, device_ip, tenant)`.
+`_FILTER_FIELDS = (src_ip, dst_ip, action, proto, device_ip, tenant)`.
 
 Free-text search looks at **every** field: clicking an IP among the sources also
 returned rows where that IP is the destination, and since those are more
@@ -334,7 +336,7 @@ longer showed.
 
 ## 6. Configuration and lifecycle
 
-### 6.1 Safe defaults ([core/data_config.py:65](../core/data_config.py#L65))
+### 6.1 Safe defaults (`obs_config()` in [core/data_config.py](../core/data_config.py))
 
 Everything off, bind on `127.0.0.1`, syslog on **514** on Windows (matches the
 installer's firewall rule) and on the unprivileged **5514** on Linux/Docker,
@@ -360,7 +362,7 @@ Background tasks (retention, normalization, API poller) start on the first
 activation of the master switch and stay up (they are no-ops when there is
 nothing to do); the API poller is restarted if its interval changes.
 
-### 6.3 Lifespan ([app_server.py:25](../app_server.py#L25))
+### 6.3 Lifespan ([app_server.py](../app_server.py))
 
 ```
 db.start_writer()        → migrate() + writer thread
@@ -424,7 +426,7 @@ with a truncated sha1.
 | `tests/test_observability_ui.py` | Tab markup and wiring |
 
 Run from the repository root:
-`uv run pytest tests -n 4`.
+`uv run pytest tests -n 8`.
 
 ---
 

@@ -125,7 +125,27 @@ sudo systemctl status sentinelnet-agent
 
 ---
 
-## 7. Local Device Inventory (Optional)
+## 7. Device Policy
+
+The agent only contacts addresses its own policy allows. Without a file, the
+first start writes one with just the addresses already in the inventory: on a
+new install that is none, and the agent contacts no device. Write it with the
+site's real ranges:
+
+```bash
+cat << 'EOF' > /opt/SentinelNet/agent-data/device_policy.json
+{"allowed_subnets": ["10.20.0.0/24"], "change": []}
+EOF
+chmod 600 /opt/SentinelNet/agent-data/device_policy.json
+sudo systemctl restart sentinelnet-agent
+```
+
+`change` stays empty unless this site accepts configuration changes from
+central. Details: [probes.md](probes.md) §5.2.
+
+---
+
+## 8. Local Device Inventory (Optional)
 
 The agent stores its local inventory in `/opt/SentinelNet/agent-data/inventory.db`
 (SQLite). To seed devices initially via CSV, create `network_hosts.csv` — at
@@ -134,7 +154,7 @@ startup the agent migrates it into `inventory.db` and renames the CSV to
 
 ```bash
 cat << 'EOF' > /opt/SentinelNet/agent-data/network_hosts.csv
-IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,SSH Port,Transports,SNMP Community,SNMP Disabled
+IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,Location,SSH Port,Transports,SNMP Community,SNMP Disabled
 EOF
 
 chmod 600 /opt/SentinelNet/agent-data/network_hosts.csv

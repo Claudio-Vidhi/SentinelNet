@@ -38,15 +38,15 @@ Flat by design. No `src/`, no package nesting beyond one level.
 | `routers/` | One FastAPI router per area. HTTP concerns only: validation, RBAC, shaping |
 | `services/` | Business logic reused by routers, MCP and agents |
 | `security/` | Everything that authenticates, authorizes, encrypts or redacts |
-| `ai/` | LLM assistant, config analyzer, MCP server and client |
+| `ai/` | LLM assistant, config analyzer, MCP server |
 | `drivers/` | One per vendor, subclassing `BaseDriver` |
 | `static/js/` | One file per tab, no business logic |
 | `tests/` | One `test_<module>.py` per module |
 
 Where does new code go? If a router needs more than validation + a call + a
 response shape, the excess belongs in `services/` or `observability/`. The
-reason [app_server.py](../app_server.py) is 200-odd lines is that this line was
-held.
+reason [app_server.py](../app_server.py) holds only startup, middleware and
+router mounting is that this line was held.
 
 **Naming convention:** English for identifiers; bilingual `it` + `en` UI strings
 via `tr()` in `static/js/i18n.js`; Italian for backend logs and user-facing
@@ -95,7 +95,7 @@ module split: `test_config_drift_normalize.py`, `test_config_drift_history.py`,
 routes is covered by a row in `test_rbac_scope.py`, alongside every other
 scoped device route, rather than duplicated in the drift suite.
 
-Three tests are structural rather than functional, and a failure means something
+Four tests are structural rather than functional, and a failure means something
 different from a normal one:
 
 | Test | What it protects |

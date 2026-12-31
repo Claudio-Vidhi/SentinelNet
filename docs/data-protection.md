@@ -71,8 +71,10 @@ Defaults matter for an assessment, so they are stated here rather than left to
 be inferred from the code:
 
 - **All observability listeners are off.** No syslog is
-  received until `SENTINELNET_OBS_ENABLE=1`, and even then each listener needs
-  its own switch and binds to loopback unless told otherwise
+  received until the master switch is on (`SENTINELNET_OBS_ENABLE=1` or the
+  settings tab). That switch also starts the syslog listener, unless
+  `SENTINELNET_OBS_SYSLOG_ENABLE=0`, and the FortiGate REST poller; the
+  listener binds to loopback unless told otherwise
   ([hardening.md](hardening.md) §4).
 - **The SNMP, Linux and L2 pollers are off** (`*_poll_s` default 0).
 - **No email is sent** until an SMTP server is configured.
@@ -92,7 +94,7 @@ stores MAC/IP/hostname and nothing from §1.2.
 These are choices the software cannot make:
 
 1. **Retention.** The defaults above are what the code applies; whether 30 days
-   of normalized events and poller snapshots is proportionate to the purpose is a local decision. All four
+   of normalized events and poller snapshots is proportionate to the purpose is a local decision. All these
    windows are environment variables or advanced settings, and shortening one
    takes effect at the next hourly prune.
 2. **Whether to receive syslog at all.** It is the only source that can carry
@@ -120,7 +122,7 @@ These are choices the software cannot make:
 | Target | How |
 |---|---|
 | One endpoint's MAC/ARP history | No dedicated action: it disappears with retention. A targeted delete is a manual `DELETE` on `mac_history.db` |
-| Flows, syslog, events | Shorten the retention window; the hourly prune applies it |
+| Flows, syslog, events | Shorten the retention window; the hourly prune applies it. Syslog can also be deleted at once, by age, from the settings tab |
 | Legacy AI conversations (pre-0.65.0) | The AI tab was removed in 0.65.0; remove rows manually from `ai_conversations` in `observability.db` |
 | A user | Delete from the Users tab. Their sessions stop working immediately, and their name stays in the audit trail — which is the point of an audit trail |
 | Everything | Stop the service and remove `SENTINELNET_DATA_DIR` and `backup-config/`. There is no other copy unless cloud backup was configured |

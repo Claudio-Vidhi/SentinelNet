@@ -1,6 +1,6 @@
 # IP investigation — Phase B: observed activity from the FortiGate API
 
-Status: implemented on Dev (unreleased, ships with 0.71.0). Phase A
+Status: implemented, released in 0.71.0. Phase A
 (`ip-investigation-phase-a.md`) answers what each IP is *allowed* to do from
 the backups; Phase B answers what each IP *did*, from the tenant's FortiGates
 reached through the REST API. FortiGate only.

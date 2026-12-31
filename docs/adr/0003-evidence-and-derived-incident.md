@@ -24,7 +24,7 @@ Rules produce **evidence**, not incidents. Each piece of evidence carries:
   `supporting`, `symptom`, `consequence`;
 - **provenance**: `rule_id`, `rule_version`, and the thresholds actually used.
 
-The **incident** is a derived view ([incidents.py](../../observability/incidents.py)):
+The **incident** is a derived view (`observability/incidents.py`, removed in 0.65.0):
 evidence about the same entity within a time gap is grouped; the cause is the
 rule behind the `trigger` evidence; every distinct form of corroboration adds a
 confidence step, each one published in `reasoning_json.sources_used`.

@@ -130,10 +130,10 @@ Key principles:
    a minute per switch for tables that do not change that fast. `0` means
    every cycle, which is how it behaved before it had a clock.
 
-> **Known gap:** an authenticated agent currently receives *all* pending jobs
-> for its probe and executes them against whichever local device record matches
-> the requested IP. The agent control plane and the device data plane are not
-> yet fully separated. See [roadmap.md](roadmap.md).
+> **What bounds a job:** an authenticated agent receives *all* pending jobs for
+> its probe, but runs them only within its local device policy: no credential
+> leaves for an address outside `allowed_subnets`, and changes need a local
+> grant (§5.2).
 
 > **Known gap:** two agent probes that use the same RFC 1918 address for
 > different devices will overwrite each other's status and hostname on the
@@ -242,10 +242,10 @@ IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,Location,
 EOF
 ```
 
-These fourteen columns are the canonical schema — the same ones
-`inventory_store.HOST_FIELDS` defines. `Location` stays empty on an agent,
-which keeps no locations. Unrecognised columns are
-dropped the first time the inventory is rewritten.
+These are the columns an agent needs; the full list is
+`inventory_store.HOST_FIELDS`, and missing ones stay empty. `Location` stays
+empty on an agent, which keeps no locations. Unrecognised columns are dropped
+the first time the inventory is rewritten.
 
 The agent's local inventory is `inventory.db` (SQLite), the same store central
 uses. At agent start, an existing `network_hosts.csv` is migrated into it and
@@ -309,8 +309,8 @@ python services/probe_agent.py --config agent.json
 Expected output:
 
 ```text
-[agent] avviato: centrale=http://192.168.1.100:8000 sonda=milano-vm intervallo=15s
-[heartbeat] sonda 'milano-vm' ok, 1 dispositivi locali
+[agent] avviato: centrale=http://<CENTRAL_IP>:8000 sonda=milan-vm intervallo=15s
+[heartbeat] sonda 'milan-vm' ok, 1 dispositivi locali
 ```
 
 (Agent log messages are in Italian, per the project's language convention: user-
@@ -321,7 +321,7 @@ facing strings are Italian, identifiers are English. See
 
 1. **Probe status** — in the **Probes** tab, the `Milan-VM` row shows a live
    **Last contact** timestamp.
-2. **Mirrored inventory** — in the **Device inventory** tab, `192.168.56.10`
+2. **Mirrored inventory** — in the **Device inventory** tab, `192.0.2.10`
    appears automatically, tagged with probe `milan-vm`.
 3. **CLI relay** — select the device and send a CLI command (e.g.
    `show version`). Central enqueues the job, the agent picks it up, runs it
@@ -603,12 +603,14 @@ triage on a bastion probe reports reachability as **"not measurable"**, never as
 bastion probe's subnet is refused outright with `HTTP 409` rather than answered
 with a false "down".
 
-### 6.4 No bastion host-key verification
+### 6.4 Host keys are trusted on first use
 
-SentinelNet does **not** verify the bastion's SSH host key. This matches
-every other netmiko connection in this codebase, none of which verify host
-keys either — but it is a real limitation: a machine-in-the-middle on the
-network path to the bastion would not be detected.
+The bastion's key is pinned at the first connection (§6.2.1), and so are the
+keys of the devices behind it ([operations.md](operations.md) §4). A different
+key afterwards is refused. What remains is the first contact: a
+machine-in-the-middle already on the path at that moment would be pinned as
+genuine. Check the bastion's fingerprint against the server when you create the
+probe.
 
 ### 6.5 Connection lifecycle
 

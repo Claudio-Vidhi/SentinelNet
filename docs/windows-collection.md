@@ -137,7 +137,8 @@ shown empty**, so the card does not offer a pill that leads to an empty table.
   oversight.
 - **Event logs.** They are a stream, not state: the same argument that keeps
   time-varying numbers out of the Linux artefact. Central syslog is the right
-  path, and Windows can forward to it.
+  path, through an agent such as NXLog: Windows has no native syslog forwarder
+  ([collectors.md](collectors.md) §5.1).
 - **CIS Windows audit rules.** The NetSec Audit has no Windows mappings yet, so
   selecting a benchmark against a Windows artefact yields an empty report —
   the same situation as NIST/PCI on Linux. Deliberate, and stated here rather

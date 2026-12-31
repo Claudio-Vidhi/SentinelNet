@@ -1,6 +1,6 @@
 # IP investigation — Phase D: directions, protections, presence
 
-Status: implemented on Dev (unreleased). Builds on Phase A (exposure from the
+Status: implemented, released in 0.72.0. Builds on Phase A (exposure from the
 backup), Phase B (activity from the FortiGate API) and Phase C (customer
 report).
 

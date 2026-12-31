@@ -1,7 +1,10 @@
 # IP investigation — Phase A: exposure from the backup
 
-Status: design, not implemented. Phase B (API activity: sessions, traffic and
-UTM logs) and Phase C (.docx report, more vendors) are out of scope here.
+Status: implemented, released in 0.71.0. This is the original design: phases B
+to E extended it (`ip-investigation-phase-b.md` to `-e.md`), and where they
+differ from this page, they win. In particular PAN-OS now gets the profile and
+logging findings (Phase C), and the published and inbound probes are wider
+(Phase D).
 
 ## Question it answers
 

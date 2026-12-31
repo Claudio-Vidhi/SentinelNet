@@ -16,7 +16,7 @@ its security benchmarks, and that had worked well.
 
 ## Decision
 
-Rules are **Python callables in a table** ([rules.py](../../observability/rules.py)).
+Rules are **Python callables in a table** (`observability/rules.py`, removed in 0.65.0).
 Each declares its `rule_id`, `rule_version`, the causal role of the evidence it
 produces, and its tunable parameters with defaults.
 

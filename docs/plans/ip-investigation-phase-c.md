@@ -1,6 +1,6 @@
 # IP investigation — Phase C: customer report and PAN-OS parity
 
-Status: implemented on Dev (unreleased, ships with 0.71.0). Phase A
+Status: implemented, released in 0.71.0. Phase A
 (`ip-investigation-phase-a.md`) and Phase B (`ip-investigation-phase-b.md`)
 produce the results; Phase C turns them into a document for the customer and
 brings Phase A's profile/logging findings to PAN-OS.

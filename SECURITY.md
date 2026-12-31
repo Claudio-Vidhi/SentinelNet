@@ -29,8 +29,8 @@ latest released minor is supported: fixes land there, not in older tags.
 
 | Version | Supported |
 | --- | --- |
-| 0.70.x (current) | Yes |
-| < 0.70.0 | No — upgrade to the latest release |
+| Latest released minor ([releases](https://github.com/Claudio-Vidhi/SentinelNet/releases)) | Yes |
+| Anything older | No — upgrade to the latest release |
 
 ---
 

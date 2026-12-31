@@ -1,7 +1,7 @@
 # Batfish cross-check of the policy engine
 
 Status: run on 2026-12-22, then widened to PAN-OS, Junos and pyATS the same
-day. The scripts stay as development tools; the product never starts a
+day; exit interfaces of static routes added on 2026-12-30. The scripts stay as development tools; the product never starts a
 container and gains no dependency. To continue, read "Where to resume".
 
 ## Why

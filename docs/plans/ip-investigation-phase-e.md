@@ -1,6 +1,6 @@
 # IP investigation — Phase E: verification on the device
 
-Status: E1 and E2 implemented on Dev (unreleased). Builds on Phases A–D.
+Status: E1 and E2 implemented, released in 0.73.0. Builds on Phases A–D.
 
 ## Why
 

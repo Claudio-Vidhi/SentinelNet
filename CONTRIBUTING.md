@@ -83,7 +83,7 @@ raises nothing, so the caller owns that decision:
 ```python
 # ✅ correct: unknown IP is refused
 if scope is not None and (device is None
-                          or device.get('Group', 'Generale') not in scope):
+                          or (device.get('Group') or '') not in scope):
     raise HTTPException(status_code=403, detail="...")
 
 # ❌ wrong: an IP absent from inventory skips the check entirely
