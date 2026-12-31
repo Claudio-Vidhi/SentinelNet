@@ -450,7 +450,12 @@ def push_via_ssh(host: str, username: str, password: str, secret: str,
                     output += "\n" + conn.save_config()
                 except Exception as se:
                     output += f"\n[Salvataggio configurazione non riuscito: {se}]"
-                    return _push_result(output)   # leave the reload armed
+                    if armed:
+                        output += (f"\n[Lo switch si riavvia entro {RELOAD_GUARD_MINUTES} minuti "
+                                   "e perde questa configurazione: per tenerla, salvarla "
+                                   "sull'apparato ed eseguire 'reload cancel']")
+                    # Not saved is never a success; leave the reload armed.
+                    return {**_push_result(output), "status": "partial"}
             if armed:
                 output += "\n" + str(conn.send_command_timing("reload cancel"))
             return _push_result(output)

@@ -15,6 +15,12 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - On Windows, saving users, probes and other protected files is faster: the
   account's SID is looked up once per run instead of twice per save.
 
+### Fixed
+
+- Day-0 push over SSH: when the configuration cannot be saved on the switch the
+  result is `partial`, no longer `success`, and says that the switch will reboot
+  and lose the configuration unless it is saved by hand.
+
 ## [0.79.1] - 2026-12-30
 
 ### Fixed

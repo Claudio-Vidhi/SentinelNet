@@ -299,8 +299,11 @@ class PushSurvivesTheDeviceItConfigures(unittest.TestCase):
             def save_config(self_): raise OSError("session lost")
 
         with mock.patch("core.net_ssh.ConnectHandler", return_value=_Conn()):
-            sp.push_via_ssh("192.0.2.10", "netadmin", "pw", "", "hostname switch-01\n")
+            result = sp.push_via_ssh("192.0.2.10", "netadmin", "pw", "", "hostname switch-01\n")
         self.assertNotIn("reload cancel", calls)
+        self.assertEqual("partial", result["status"])
+        self.assertIn("session lost", result["output"])
+        self.assertIn("si riavvia entro", result["output"])
 
 
 if __name__ == "__main__":
