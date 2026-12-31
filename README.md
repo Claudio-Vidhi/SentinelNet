@@ -14,7 +14,7 @@ browser console.
 ![The operational posture dashboard](docs/images/dashboard.png)
 
 The console on a fresh install: posture verdicts across the fleet, the one-line
-diagram and the attention queue. Every screenshot on this page is a clean
+diagram and the reachability problems. Every screenshot on this page is a clean
 install with no devices yet — this is what you get on first run, not a
 populated demo.
 

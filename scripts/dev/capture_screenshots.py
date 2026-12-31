@@ -134,6 +134,8 @@ async def run(cdp):
         f"body: JSON.stringify({{username:'{USER}',password:'{PASSWORD}'}})"
         "}).then(r => r.status)")
     print("  login status:", ok)
+    # The guided-tour prompt covers the bottom-right corner of both tabs.
+    await cdp.eval("localStorage.setItem('sentinel_onboarding_dismissed', '1')")
     await cdp.goto(BASE + "/", settle=6)
 
     for tab_id, name in TABS:
