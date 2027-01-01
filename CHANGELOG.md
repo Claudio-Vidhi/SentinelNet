@@ -12,6 +12,9 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Fixed
 
+- Security: what people type in a firewall audit (customer, interviewee, findings,
+  recommendations, questions) appears in its report as plain text, never as HTML. In
+  English, guidance with an apostrophe or a symbol is still translated.
 - On screens under 1600px the commands of an inventory row no longer end outside the
   table: they stay fixed on the right.
 - A dialog taller than the window scrolls, with its title and its X in sight. *My

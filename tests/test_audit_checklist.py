@@ -3,13 +3,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Test di unita' e di integrazione per la Checklist Audit Manutenzione Firewall."""
 
+import html
 import os
+import re
 import tempfile
 import unittest
 from fastapi.testclient import TestClient
 
 from app_server import app
 from core import db
+from core.server_texts import EN, localize_html, ui_lang
 from security import user_manager
 from services import audit_checklist
 
@@ -197,6 +200,66 @@ class TestAuditChecklist(unittest.TestCase):
             headers=CSRF,
         )
         self.assertIn(res.status_code, (401, 403))
+
+    def _report_with(self, text):
+        """A report where every text a user can write holds `text`."""
+        tpl_id = audit_checklist.seed_default_template()
+        ref = "9.97"
+        fields = dict.fromkeys(
+            ("section_title", "title", "guidance_why", "guidance_good", "guidance_how"), text)
+        audit_checklist.create_template_item(
+            tpl_id, ref, section_no=9, is_prerequisite=True, sort_order=998, **fields)
+        eng_id = audit_checklist.create_engagement(
+            customer_name=text, onsite_or_remote=text, interviewee=text,
+            assigned_to=text, created_by=text)["id"]
+        try:
+            # da_verificare: the item is also in the prerequisites and the open points.
+            audit_checklist.update_item_assessment(
+                eng_id, ref, status="da_verificare", finding_text=text, recommendation_text=text)
+            return audit_checklist.generate_audit_relazione(eng_id)
+        finally:
+            audit_checklist.update_item_assessment(eng_id, ref, status="non_valutato")
+            audit_checklist.delete_template_item(tpl_id, ref)
+
+    def _in_english(self, page):
+        token = ui_lang.set("en")
+        try:
+            return localize_html(page)
+        finally:
+            ui_lang.reset(token)
+
+    def test_06_user_text_is_never_markup_in_the_report(self):
+        probe = "<img src=x onerror=alert(1)>"
+        page = self._report_with(probe)
+        for name, out in (("it", page), ("en", self._in_english(page))):
+            with self.subTest(lang=name):
+                self.assertNotIn("<img", out.lower())
+                # customer x3, interviewee, auditor, mode, section, 3 titles,
+                # guidance, 2 findings, recommendation: shown, as text.
+                self.assertEqual(14, html.unescape(out).lower().count(probe))
+
+    def test_07_text_already_escaped_by_the_user_stays_text(self):
+        # Translating decodes the entities: it must encode them again.
+        page = self._in_english(self._report_with("&lt;img src=x&gt; l'utente"))
+        self.assertNotIn("<img", page)
+        self.assertNotIn("&lt;img", page)
+        self.assertIn("&amp;lt;img src=x&amp;gt; l&#x27;utente", page)
+
+    def test_08_english_report_translates_apostrophes_and_symbols(self):
+        tpl = audit_checklist.get_template(audit_checklist.seed_default_template())
+        eng_id = audit_checklist.create_engagement(customer_name="Cliente EN")["id"]
+        page = self._in_english(audit_checklist.generate_audit_relazione(eng_id))
+        shown = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", page)).split())
+        texts = {i[k] for i in tpl["items"] for k in ("section_title", "guidance_why")
+                 if i[k] in EN}
+        self.assertTrue([t for t in texts if "'" in t])
+        for text in texts:
+            with self.subTest(text=text[:60]):
+                self.assertIn(" ".join(EN[text].split()), shown)
+                if EN[text] != text:
+                    self.assertNotIn(f" {' '.join(text.split())} ", shown)
+        # The stylesheet is not text: no entities in it.
+        self.assertIn("font-family: 'Segoe UI'", page)
 
 
 if __name__ == "__main__":

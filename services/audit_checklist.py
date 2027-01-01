@@ -12,6 +12,7 @@ Gestisce:
 - Integrazione AI assist per suggerimento valutazioni
 """
 
+import html
 import json
 import logging
 import os
@@ -1147,11 +1148,18 @@ def add_evidence(
 
 # --- GENERAZIONE RELAZIONE HTML ---------------------------------------------
 
+def _escaped(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: html.escape(v) if isinstance(v, str) else v for k, v in row.items()}
+
+
 def generate_audit_relazione(engagement_id: int) -> str:
     """Genera la relazione HTML completa per l'audit specificato."""
     eng = get_engagement(engagement_id)
     if not eng:
         raise ValueError(f"Engagement {engagement_id} non trovato")
+    # The only place where values become HTML: everything below is text.
+    eng = _escaped(eng)
+    eng["items"] = [_escaped(i) for i in eng["items"]]
 
     # Controlla se i prerequisiti sono non conformi o da verificare. Il flag e'
     # letto dal template (modificabile dagli amministratori), non da una lista

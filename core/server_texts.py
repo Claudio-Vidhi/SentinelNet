@@ -12,6 +12,7 @@ for a script that calls the API, nothing changes.
 languages. A message with no entry here is left as it is:
 ``scripts/check_i18n_coverage.py --strict`` fails when one is missing.
 """
+import html
 import re
 from contextvars import ContextVar
 from functools import lru_cache
@@ -96,8 +97,10 @@ def localize_html(page: str) -> str:
 
     def one(m):
         text = m.group(1)
-        core = " ".join(text.split())
-        return ">" + (text.replace(text.strip(), to_english(core)) if core else text) + "<"
+        core = " ".join(html.unescape(text).split())
+        english = to_english(core)
+        # Untranslated text stays byte for byte: a stylesheet has no entities.
+        return m.group() if english == core else ">" + text.replace(text.strip(), html.escape(english)) + "<"
     return re.sub(r">([^<>]+)<", one, page).replace('<html lang="it">', '<html lang="en">')
 
 
