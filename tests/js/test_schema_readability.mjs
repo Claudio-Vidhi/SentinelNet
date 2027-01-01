@@ -271,7 +271,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
     let xml = '';
     new Function('networkInstance', 'capture', `
         const topoZone = () => ({ key: 'z', label: 'tenant-a' }), shortIface = s => s.replace('GigabitEthernet', 'Gi');
-        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', alert = () => {}, tr = k => k;
+        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', uiAlert = () => {}, tr = k => k;
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };
@@ -335,7 +335,7 @@ assert.deepEqual(schemaUplinkGroups(bundles, ids, levelOf, id => {
     let xml = '';
     new Function('networkInstance', 'capture', `
         const topoZone = () => ({ key: 'z', label: 'tenant-a' }), shortIface = s => s;
-        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', alert = () => {}, tr = k => k;
+        const pcEnds = () => ({}), PC_COPPER = '#B45309', lastMapGroup = 'tenant-a', mapPageTitle = () => '', uiAlert = () => {}, tr = k => k;
         const Blob = function (parts) { capture(parts.join('')); };
         const URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
         const document = { createElement: () => ({ click() {} }), getElementById: () => null };

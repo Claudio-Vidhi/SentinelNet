@@ -33,7 +33,7 @@
 
     async function setTenantSnmp(tenant) {
         const L = i18n[currentLang];
-        const value = prompt(L.promptTenantSnmp, '');
+        const value = await uiPrompt(L.promptTenantSnmp, '');
         if (value === null) return;               // annullato: non toccare nulla
         const res = await apiFetch('/api/settings/snmp-defaults', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -165,14 +165,14 @@
 
     async function deleteLocation(locId) {
         const loc = locationById(locId);
-        if (!loc || !confirm(tr('confirmDeleteLocation', { name: loc.name }))) return;
+        if (!loc || !await uiConfirm(tr('confirmDeleteLocation', { name: loc.name }))) return;
         const res = await apiFetch('/api/locations/delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: locId }),
         });
         if (res && res.ok) { refreshInventory(); return; }
         // The server's refusal carries the device count: show it as is.
         const err = res ? await res.json().catch(() => ({})) : {};
-        alert(err.detail || tr('uiError'));
+        uiAlert(err.detail || tr('uiError'));
     }
 
     document.getElementById('btnSaveLocation')?.addEventListener('click', saveLocation);
@@ -783,7 +783,12 @@
         let devTransports = null;
         try { devTransports = dev.Transports ? JSON.parse(dev.Transports) : null; } catch (e) { devTransports = null; }
         setTransportsForm(devTransports, dev['SSH Port']);
-        document.getElementById('devVendor').value = (dev.Vendor || '').toLowerCase();
+        // A vendor no longer in the list would leave the field empty, and saving
+        // would drop it: keep it as its own entry.
+        const vendorSel = /** @type {HTMLSelectElement} */ (document.getElementById('devVendor'));
+        const vendor = (dev.Vendor || '').toLowerCase();
+        if (vendor && ![...vendorSel.options].some(o => o.value === vendor)) vendorSel.add(new Option(vendor, vendor));
+        vendorSel.value = vendor;
         const purdueSelEdit = document.getElementById('devPurdueLevel');
         if (purdueSelEdit) purdueSelEdit.value = dev['Purdue Level'] || '';
         const critSelEdit = document.getElementById('devProcessCriticality');
@@ -929,7 +934,7 @@
     }
 
     async function deleteDevice(ip, tenant) {
-        if(confirm(tr('confirmDeleteDevice').replace("{ip}", ip))) {
+        if(await uiConfirm(tr('confirmDeleteDevice').replace("{ip}", ip))) {
             const res = await apiFetch('/api/delete-device', { 
                 method: 'POST', 
                 headers: {'Content-Type': 'application/json'}, 
@@ -948,7 +953,7 @@
         const dev = findDevice(ip, tenant);
         const current = dev ? (dev.Hostname || '') : '';
         const label = tr('promptRenameDevice').replace("{ip}", ip);
-        const name = prompt(label, current);
+        const name = await uiPrompt(label, current);
         if (name === null) return;                 // annullato
         if (name.trim() === (current || '').trim()) return;  // nessuna modifica
         const res = await apiFetch('/api/rename-device', {
@@ -959,7 +964,7 @@
         if (res && res.ok) {
             refreshInventory();
         } else if (res) {
-            alert(tr('alertRenameDeviceError'));
+            uiAlert(tr('alertRenameDeviceError'));
         }
     }
 
@@ -998,12 +1003,12 @@
             if (_onTenantCreated) await _onTenantCreated(name);
         } else if (res) {
             const e = await res.json().catch(() => ({}));
-            alert(typeof e.detail === 'string' ? e.detail : tr('alertGroupCreateError'));
+            uiAlert(typeof e.detail === 'string' ? e.detail : tr('alertGroupCreateError'));
         }
     });
 
     async function deleteGroup(name) {
-        if(confirm(tr('confirmDeleteGroup').replace("{name}", orgLabel(name)))) {
+        if(await uiConfirm(tr('confirmDeleteGroup').replace("{name}", orgLabel(name)))) {
             const res = await apiFetch('/api/groups/delete', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
@@ -1013,7 +1018,7 @@
                 refreshInventory().then(loadSnmpDefaults);
             } else if (res) {
                 const e = await res.json().catch(() => ({}));
-                alert(e.detail || tr('alertGroupDeleteError'));
+                uiAlert(e.detail || tr('alertGroupDeleteError'));
             }
         }
     }
@@ -1021,7 +1026,7 @@
     async function renameGroup(oldName) {
         // oldName is the key and stays the key: only the display name changes.
         const current = orgLabel(oldName);
-        const newName = prompt(tr('devNewNameForTenant', {oldName: current}), current);
+        const newName = await uiPrompt(tr('devNewNameForTenant', {oldName: current}), current);
         if (newName === null) return;
         const trimmed = newName.trim();
         if (!trimmed || trimmed === current) return;
@@ -1034,7 +1039,7 @@
             refreshInventory().then(loadSnmpDefaults);
         } else {
             const e = res ? await res.json().catch(()=>({})) : {};
-            alert(e.detail || (tr('devRenameFailed')));
+            uiAlert(e.detail || (tr('devRenameFailed')));
         }
     }
 
@@ -1058,7 +1063,7 @@
     async function addVendor() {
         const name = document.getElementById('newVendorName').value.trim().toLowerCase();
         const drv  = document.getElementById('newVendorDriver').value;
-        if (!name) { alert(tr('alertVendorRequired')); return; }
+        if (!name) { uiAlert(tr('alertVendorRequired')); return; }
         const res = await apiFetch('/api/vendors', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({name, driver: drv})
@@ -1074,7 +1079,7 @@
 
     async function deleteVendor(name) {
         const key = globalVendors[name]?.overridden ? 'confirmRestoreVendor' : 'confirmDeleteVendor';
-        if (!confirm(tr(key).replace("{name}", name))) return;
+        if (!await uiConfirm(tr(key).replace("{name}", name))) return;
         const res = await apiFetch('/api/vendors/delete', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({name})
@@ -1120,7 +1125,7 @@
         if (strangers) showToast(tr('netStrangers', { n: strangers }), 'error');
         if (found.length === 1) {
             const g = found[0];
-            if (!confirm(tr('netOne', { org: orgLabel(g), n: tenants[g] }))) return;
+            if (!await uiConfirm(tr('netOne', { org: orgLabel(g), n: tenants[g] }))) return;
             const filter = document.getElementById('filterGroupSelect');
             if (filter) { filter.value = g; renderDeviceTable(); }
             startGroupTriage(g);
@@ -1128,7 +1133,7 @@
             showToast(tr('netMany', { orgs: found.map(orgLabel).join(', ') }), 'info');
             openTriageScopeModal(found);
         } else {
-            alert(asked ? tr('netNone', { n: asked }) : tr('netNoKeys'));
+            uiAlert(asked ? tr('netNone', { n: asked }) : tr('netNoKeys'));
         }
     }
 
@@ -1854,7 +1859,7 @@
         try {
             const res = await apiFetch(`/api/download-backup/${ip}${tenantQuery(tenant)}`);
             if (!res || !res.ok) {
-                alert(tr('alertDownloadError'));
+                uiAlert(tr('alertDownloadError'));
                 return;
             }
             const blob = await res.blob();
@@ -1878,7 +1883,7 @@
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
         } catch (err) {
-            alert(tr('alertNetworkDownloadError'));
+            uiAlert(tr('alertNetworkDownloadError'));
         }
     }
 
@@ -2005,7 +2010,7 @@
         if (!exportColumns.length) {
             const res = await apiFetch("/api/export/devices/columns");
             if (!res || !res.ok) {
-                alert(tr('alertExportError'));
+                uiAlert(tr('alertExportError'));
                 return;
             }
             const data = await res.json();
@@ -2044,7 +2049,7 @@
             columns: checkedValues('exportColumnList'),
         };
         if (!prefs.columns.length) {
-            alert(tr('alertExportNoColumns'));
+            uiAlert(tr('alertExportNoColumns'));
             return;
         }
         localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify(prefs));
@@ -2053,7 +2058,7 @@
 
         const res = await apiFetch("/api/export/devices?" + qs.toString());
         if (!res || !res.ok) {
-            alert(tr('alertExportError'));
+            uiAlert(tr('alertExportError'));
             return;
         }
         const blob = await res.blob();
@@ -2097,7 +2102,7 @@
             } else {
                 selectEl.value = previous;
                 const e = res ? await res.json() : {};
-                alert((tr('uiError')) + (e.detail || ''));
+                uiAlert((tr('uiError')) + (e.detail || ''));
             }
         } finally {
             selectEl.disabled = false;
@@ -2123,11 +2128,11 @@
             } else {
                 const err = res ? await res.json() : null;
                 const errDetail = err?.detail || (tr('devUnknownError'));
-                alert(`${tr('alertReassignmentError')}${errDetail}`);
+                uiAlert(`${tr('alertReassignmentError')}${errDetail}`);
                 selectEl.value = original;
             }
         } catch (err) {
-            alert(tr('alertNetworkReassignmentError'));
+            uiAlert(tr('alertNetworkReassignmentError'));
             selectEl.value = original;
         }
         selectEl.disabled = false;
@@ -2171,10 +2176,10 @@
     async function confirmDeviceIdentity(ip, tenant, data) {
         const org = tenant ? orgLabel(tenant) : '';
         if (data.code === 'serial_changed') {
-            return confirm(tr('triageConfirmSerial', { msg: data.message, org }));
+            return uiConfirm(tr('triageConfirmSerial', { msg: data.message, org }));
         }
         if (data.code !== 'host_key_new' && data.code !== 'host_key_changed') return false;
-        if (!confirm(tr('triageConfirmKey', { msg: data.message, org }))) return false;
+        if (!await uiConfirm(tr('triageConfirmKey', { msg: data.message, org }))) return false;
         const res = await apiFetch(`/api/triage/${ip}/confirm-host-key`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2224,7 +2229,7 @@
             }
             return;
         }
-        if (failure) alert(`${tr('alertTriageFailed')}${failure}`);
+        if (failure) uiAlert(`${tr('alertTriageFailed')}${failure}`);
     }
 
     // devices: the bulk selection ({ip, tenant}); omitted = every device of the tenant in the filter.
@@ -2250,7 +2255,7 @@
                 const data = await res.json();
                 applyPingResultsToTable(data.results);
             } else {
-                alert(tr('alertPingError'));
+                uiAlert(tr('alertPingError'));
             }
         } catch (err) {
             console.error("Ping check error:", err);
@@ -2632,7 +2637,7 @@
     async function saveScheduleForm() {
         const name = (document.getElementById('schedNameInput')?.value || '').trim();
         if (!name) {
-            alert(tr('lblSchedName'));
+            uiAlert(tr('lblSchedName'));
             return;
         }
         const tenant = document.getElementById('schedTenantSelect')?.value;
@@ -2674,10 +2679,10 @@
                 }
             } else {
                 const err = await res.json().catch(() => ({}));
-                alert(err.detail || tr('devUnknownError'));
+                uiAlert(err.detail || tr('devUnknownError'));
             }
         } catch {
-            alert(tr('devUnknownError'));
+            uiAlert(tr('devUnknownError'));
         }
     }
 
@@ -2717,17 +2722,17 @@
                 await loadAndRenderSchedules();
             } else {
                 const err = await res.json().catch(() => ({}));
-                alert(err.detail || tr('devUnknownError'));
+                uiAlert(err.detail || tr('devUnknownError'));
             }
         } catch {
-            alert(tr('devUnknownError'));
+            uiAlert(tr('devUnknownError'));
         }
     }
 
     async function deleteScheduleItem(id) {
         const sched = _schedulesCache.find(s => s.id === id);
         const name = sched ? sched.name : String(id);
-        if (!confirm(tr('schedConfirmDelete', { name }))) return;
+        if (!await uiConfirm(tr('schedConfirmDelete', { name }))) return;
 
         try {
             const res = await apiFetch(`/api/triage/schedules/${id}`, { method: 'DELETE' });
@@ -2736,10 +2741,10 @@
                 await loadAndRenderSchedules();
             } else {
                 const err = await res.json().catch(() => ({}));
-                alert(err.detail || tr('devUnknownError'));
+                uiAlert(err.detail || tr('devUnknownError'));
             }
         } catch {
-            alert(tr('devUnknownError'));
+            uiAlert(tr('devUnknownError'));
         }
     }
 

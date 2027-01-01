@@ -435,7 +435,7 @@
     }
 
     async function regenProbeToken(id) {
-        if (!confirm(tr('setRegenerateTheTokenFor', {id: id}))) return;
+        if (!await uiConfirm(tr('setRegenerateTheTokenFor', {id: id}))) return;
         const res = await apiFetch('/api/probes/regenerate-token', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id })
@@ -444,7 +444,7 @@
             const data = await res.json();
             showProbeEnrollment(id, data.token);
             loadProbes();
-        } else if (res) { const e = await res.json(); alert((tr('uiError')) + (e.detail || '')); }
+        } else if (res) { const e = await res.json(); uiAlert((tr('uiError')) + (e.detail || '')); }
     }
 
     async function setProbeJumpIdentity(id, identityId) {
@@ -457,7 +457,7 @@
         });
         if (res && !res.ok) {
             const e = await res.json();
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
         loadProbes();
     }
@@ -469,7 +469,7 @@
         });
         if (res && !res.ok) {
             const e = await res.json();
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
             loadProbes();
         }
     }
@@ -481,7 +481,7 @@
         });
         if (res && !res.ok) {
             const e = await res.json();
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
         loadProbes();
     }
@@ -522,13 +522,13 @@
     }
 
     async function deleteProbe(id) {
-        if (!confirm(tr('setDeleteProbe', {id: id}))) return;
+        if (!await uiConfirm(tr('setDeleteProbe', {id: id}))) return;
         const res = await apiFetch('/api/probes/delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id })
         });
         if (res && res.ok) loadProbes();
-        else if (res) { const e = await res.json(); alert((tr('uiError')) + (e.detail || '')); }
+        else if (res) { const e = await res.json(); uiAlert((tr('uiError')) + (e.detail || '')); }
     }
 
     // --- TAB MCP SERVER (guida + selezione tool esposti ai client LLM) ---
@@ -870,7 +870,7 @@
     }
 
     async function revokeMcpGrant(id) {
-        if (!confirm(tr('mcpGrantRevokeConfirm'))) return;
+        if (!await uiConfirm(tr('mcpGrantRevokeConfirm'))) return;
         const res = await apiFetch('/api/mcp/grants/revoke', { method: 'POST', body: JSON.stringify({ id }) });
         if (!res || !res.ok) showToast(tr('mcpGrantRevokeFailed'), 'error');
         loadMcpGrants();
@@ -1139,7 +1139,7 @@
             loadUsers();   // aggiorna il riepilogo
         } else if (res) {
             const e = await res.json();
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
     }
 
@@ -1170,7 +1170,7 @@
             loadUsers();
         } else if (res) {
             const e = await res.json();
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
     }
 
@@ -1343,7 +1343,7 @@
         const msg = isSelf
             ? (tr('setDeleteYourOwnAccount', {username: username}))
             : (tr('setDeleteUser', {username: username}));
-        if (!confirm(msg)) return;
+        if (!await uiConfirm(msg)) return;
         const res = await apiFetch('/api/users/delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username })
@@ -1351,7 +1351,7 @@
         // Cancellato il proprio account la sessione non vale più: si esce subito,
         // invece di lasciare che sia la prima chiamata a fallire con un 401.
         if (res && res.ok) { if (isSelf) logout(); else loadUsers(); }
-        else if (res) { const e = await res.json(); alert((tr('uiError')) + (e.detail || '')); }
+        else if (res) { const e = await res.json(); uiAlert((tr('uiError')) + (e.detail || '')); }
     }
 
     async function approveUser(username) {
@@ -1388,7 +1388,7 @@
             body: JSON.stringify({ username, disabled: !currentlyDisabled })
         });
         if (res && res.ok) loadUsers();
-        else if (res) { const e = await res.json(); alert((tr('uiError')) + (e.detail || '')); }
+        else if (res) { const e = await res.json(); uiAlert((tr('uiError')) + (e.detail || '')); }
     }
 
     async function changeUserRole(username, role) {
@@ -1398,7 +1398,7 @@
         });
         if (!res || !res.ok) {
             const e = res ? await res.json() : null;
-            alert((tr('uiError')) + ((e && e.detail) || ''));
+            uiAlert((tr('uiError')) + ((e && e.detail) || ''));
             loadUsers(); // ripristina la selezione corretta
         }
     }
@@ -1668,7 +1668,7 @@
         if (!res || !res.ok) {
             const e = res ? await res.json() : null;
             const msg = (e && e.detail) || (tr('uiSaveError'));
-            if (errEl) errEl.textContent = msg; else alert(msg);
+            if (errEl) errEl.textContent = msg; else uiAlert(msg);
             return;
         }
         const banner = document.getElementById('appAdvRestartBanner');
@@ -1694,7 +1694,7 @@
         });
         if (!res || !res.ok) {
             const e = res ? await res.json() : null;
-            alert((tr('uiError')) + ((e && e.detail) || ''));
+            uiAlert((tr('uiError')) + ((e && e.detail) || ''));
             cb.checked = !cb.checked; // ripristina lo stato precedente
             return;
         }
@@ -1773,7 +1773,7 @@
     // --- RIAVVIO DELL'APPLICAZIONE (solo admin) ---
 
     async function updateApplication() {
-        if (!confirm(tr('msgConfirmUpdateApp'))) return;
+        if (!await uiConfirm(tr('msgConfirmUpdateApp'))) return;
         const statusEl = document.getElementById('restartAppStatus');
         if (statusEl) statusEl.textContent = tr('msgUpdateRunning');
         const res = await apiFetch('/api/settings/update', { method: 'POST' });
@@ -1878,7 +1878,7 @@
     }
 
     async function restartApplication() {
-        if (!confirm(tr('msgConfirmRestartApp'))) return;
+        if (!await uiConfirm(tr('msgConfirmRestartApp'))) return;
         const statusEl = document.getElementById('restartAppStatus');
         const res = await apiFetch('/api/settings/restart', { method: 'POST' });
         if (!res || !res.ok) {

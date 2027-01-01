@@ -87,8 +87,8 @@ async function startBulkCommand() {
     const mode = document.getElementById('bulkMode').value;
     const save = document.getElementById('bulkSave').checked;
 
-    if (devices.length === 0) { alert(tr('bulkSelectAtLeastOne')); return; }
-    if (!commands.trim()) { alert(tr('bulkEnterAtLeastOne')); return; }
+    if (devices.length === 0) { uiAlert(tr('bulkSelectAtLeastOne')); return; }
+    if (!commands.trim()) { uiAlert(tr('bulkEnterAtLeastOne')); return; }
 
     const btn = document.getElementById('btnBulkRun');
     btn.disabled = true;

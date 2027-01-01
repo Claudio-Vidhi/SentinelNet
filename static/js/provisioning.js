@@ -111,11 +111,11 @@ async function editIdentity(id) {
 }
 
 async function deleteIdentity(id) {
-    if (!confirm(tr('confirmDeleteIdentity'))) return;
+    if (!await uiConfirm(tr('confirmDeleteIdentity'))) return;
     const res = await apiFetch('/api/identities/' + id, { method: 'DELETE' });
     if (res && res.status === 409) {
         const err = await res.json();
-        alert(tr('alertIdentityInUse') + '\n' + (err.detail.devices || []).join(', '));
+        uiAlert(tr('alertIdentityInUse') + '\n' + (err.detail.devices || []).join(', '));
         return;
     }
     await renderIdentitiesPanel();
@@ -140,7 +140,7 @@ document.getElementById('btnSaveIdentity').addEventListener('click', async () =>
     if (chkSpecific && chkSpecific.checked) {
         const selectedCbs = Array.from(document.querySelectorAll('.identTenantCb:checked')).map(cb => cb.value);
         if (!selectedCbs.length) {
-            alert(tr('alertSelectTenant') || 'Seleziona almeno un tenant.');
+            uiAlert(tr('alertSelectTenant') || 'Seleziona almeno un tenant.');
             return;
         }
         tenantPayload = selectedCbs.length === 1 ? selectedCbs[0] : selectedCbs;
@@ -158,7 +158,7 @@ document.getElementById('btnSaveIdentity').addEventListener('click', async () =>
         enable_secret: secretEl ? secretEl.value : '',
     };
     if (!payload.name || !payload.username || (!id && !payload.password)) {
-        alert(tr('alertIdentityFields')); return;
+        uiAlert(tr('alertIdentityFields')); return;
     }
     const res = await apiFetch(id ? '/api/identities/' + id : '/api/identities', {
         method: id ? 'PUT' : 'POST',
@@ -176,7 +176,7 @@ document.getElementById('btnSaveIdentity').addEventListener('click', async () =>
         if (window.refreshProbeIdentitySelects) await window.refreshProbeIdentitySelects();
     } else if (res) {
         const err = await res.json();
-        alert(err.detail || tr('cbErrGeneric'));
+        uiAlert(err.detail || tr('cbErrGeneric'));
     }
 });
 
@@ -379,9 +379,9 @@ function provInitToggles() {
             const data = await res.json();
             if (data.ports && data.ports.length) {
                 document.getElementById('provComPort').value = data.ports[0].device;
-                alert(data.ports.map(p => `${p.device} — ${p.description}`).join('\n'));
+                uiAlert(data.ports.map(p => `${p.device} — ${p.description}`).join('\n'));
             } else {
-                alert(tr('provNoSerialPortDetected'));
+                uiAlert(tr('provNoSerialPortDetected'));
             }
         }
     });
@@ -572,7 +572,7 @@ function assignIdentityToDevices(identityId) {
     });
     document.getElementById('btnConfirmAssignIdentity').addEventListener('click', async () => {
         const ips = Array.from(document.querySelectorAll('.assignDevCb:checked')).map(cb => cb.value);
-        if (!ips.length) { alert(L.alertSelectDevices || 'Seleziona almeno un dispositivo.'); return; }
+        if (!ips.length) { uiAlert(L.alertSelectDevices || 'Seleziona almeno un dispositivo.'); return; }
         const res = await apiFetch(`/api/identities/${identityId}/assign`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -582,11 +582,11 @@ function assignIdentityToDevices(identityId) {
             const data = await res.json();
             closeAssignIdentityModal();
             await renderIdentitiesPanel();
-            alert((L.assignSuccess || 'Identità assegnata a {n} dispositivi.').replace('{n}', data.assigned.length)
+            uiAlert((L.assignSuccess || 'Identità assegnata a {n} dispositivi.').replace('{n}', data.assigned.length)
                 + ((data.skipped || []).length ? '\n' + tr('assignSkipped', { list: data.skipped.map(s => s.ip).join(', ') }) : ''));
         } else if (res) {
             const err = await res.json();
-            alert(err.detail || tr('cbErrGeneric'));
+            uiAlert(err.detail || tr('cbErrGeneric'));
         }
     });
 }

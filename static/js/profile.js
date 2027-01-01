@@ -70,7 +70,7 @@ async function loadProfileMcpGrants() {
 }
 
 async function revokeProfileMcpGrant(id) {
-    if (!confirm(tr('mcpGrantRevokeConfirm'))) return;
+    if (!await uiConfirm(tr('mcpGrantRevokeConfirm'))) return;
     const res = await apiFetch('/api/mcp/my-grants/revoke', { method: 'POST', body: JSON.stringify({ id }) });
     if (!res || !res.ok) profileMsg(tr('mcpGrantRevokeFailed'), false);
     loadProfileMcpGrants();
@@ -114,7 +114,7 @@ async function profileChangeEmail() {
 }
 
 async function profileLogoutAll() {
-    if (!confirm(tr('profLogoutAllConfirm'))) return;
+    if (!await uiConfirm(tr('profLogoutAllConfirm'))) return;
     const res = await apiFetch('/api/auth/logout-all', { method: 'POST' });
     closeModal('profileModal');
     if (res && res.ok) logout();

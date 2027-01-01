@@ -246,7 +246,7 @@ class TestHistoryUi(unittest.TestCase):
     def test_delete_asks_first(self):
         body = self.js[self.js.index("function deleteAuditRun"):]
         body = body[:body.index("\n}") + 2]
-        self.assertIn("confirm(", body)
+        self.assertIn("await uiConfirm(", body)
 
     def test_zero_days_keeps_everything(self):
         from services.netsec_audit import history

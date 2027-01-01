@@ -81,6 +81,12 @@
                 title="${escapeHtml(L.dsBtnPdf)}" data-action="ca-pdf-summary" data-ip="${escapeHtml(dev.ip)}" data-tenant="${escapeHtml(dev.tenant || '')}"><i class="fa-solid fa-file-pdf"></i> ${escapeHtml(L.dsBtnPdf)}</button>`;
     }
 
+    // Beside the <summary>, not in it: a button inside the row that opens the
+    // card is not announced by a screen reader.
+    function caCardActions(dev, L) {
+        return `<div class="ca-card-acts">${caPdfButton(dev, L)}${caTriageButton(dev, L)}</div>`;
+    }
+
     // Il bottone vive dentro <summary>: senza preventDefault il click aprirebbe
     // e chiuderebbe anche l'accordion.
     async function caTriageDevice(ip, btnEl, ev) {
@@ -201,16 +207,15 @@
                        : caView === 'routing' ? caRenderRouting(dev, L, en, idx)
                        : caView === 'acl' ? caRenderAcls(dev, L, en)
                        : caRenderIfaces(dev, L, en);
-            return `<details class="mac-switch" data-ca-idx="${idx}" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
+            return `<div class="ca-card"><details class="mac-switch" data-ca-idx="${idx}" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
                 <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenant}
                     <span style="margin-left:auto; color:var(--text-muted); font-size:12px;">${count}</span>
-                    ${caPdfButton(dev, L)}${caTriageButton(dev, L)}
                 </summary>
                 <div style="padding:0 14px 14px;">${body}</div>
-            </details>`;
+            </details>${caCardActions(dev, L)}</div>`;
         }).join('');
         caApplyFocus();
     }
@@ -848,16 +853,15 @@
         if (dev.config_type === 'fortios' || dev.config_type === 'wlc-aireos') {
             const mv = caRenderMvValidationBody(dev, L, en);
             const tenantMv = dev.tenant ? ` <span class="badge" style="font-size:10px;">${escapeHtml(dev.tenant)}</span>` : '';
-            return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
+            return `<div class="ca-card"><details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
                 <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenantMv}
                     <span style="margin-left:auto; color:var(--text-muted); font-size:12px;">${mv.total}</span>
-                    ${caPdfButton(dev, L)}${caTriageButton(dev, L)}
                 </summary>
                 <div style="padding:0 14px 14px;">${mv.body}</div>
-            </details>`;
+            </details>${caCardActions(dev, L)}</div>`;
         }
         const v = dev.validation || {};
         const unusedAcls = v.unused_acls || [];
@@ -887,16 +891,15 @@
             if (routeAclRefs.length) sections.push(`<h4 style="font-size:12px; margin:10px 0 4px; color:var(--primary);">${L.titleCaRouteAclRefs}</h4><div>${routeAclRefs.map(r => `<span class="ca-chip">${escapeHtml(r.context)} → ${escapeHtml(r.acl)}</span>`).join('')}</div>`);
             body = sections.join('');
         }
-        return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
+        return `<div class="ca-card"><details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
             <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                 <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                 <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                 ${tenant}
                 <span style="margin-left:auto; color:var(--text-muted); font-size:12px;">${total}</span>
-                ${caPdfButton(dev, L)}${caTriageButton(dev, L)}
             </summary>
             <div style="padding:0 14px 14px;">${body}</div>
-        </details>`;
+        </details>${caCardActions(dev, L)}</div>`;
     }
 
     // ===== Config Analyzer: rendering multivendor (FortiOS / Cisco WLC) =====
@@ -1042,15 +1045,14 @@
                 const sec = sections.find(s => s.id === activeId);
                 inner = sec ? caRenderFwSection(sec, L) : caMvEmpty();
             }
-            return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
+            return `<div class="ca-card"><details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
                 <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenant}
-                    <span style="margin-left:auto;">${caPdfButton(dev, L)}${caTriageButton(dev, L)}</span>
                 </summary>
                 <div style="padding:0 14px 14px;">${inner}</div>
-            </details>`;
+            </details>${caCardActions(dev, L)}</div>`;
         }).join('');
         return { view: activeId, html: subBar + helpBar + body };
     }

@@ -620,12 +620,19 @@ labels above the field. A placeholder that is only an example value
 carries no "e.g." and needs no translation; any word goes through
 `data-i18n-placeholder`. **Checkboxes and radios are excluded from these rules by
 explicit `:not()` selectors**, pinned by a regression test, and stand to the left of
-their label.
+their label, which is a sentence in prose and not a field label.
 
 ### Dialogs
 
 Square plate with a relief title strip. A dialog never leaves the screen: when it is
-taller than the window it scrolls, and the title and the X stay in sight.
+taller than the window it scrolls, and the title and the X stay in sight. It starts
+from the first field or the safest button, never from the X. A preview of a document
+is the same dialog at full height (`.modal-doc`).
+
+**The No Browser Box Rule.** A notice, a question or a one-line input is `uiAlert()`,
+`uiConfirm()` or `uiPrompt()` (`static/js/ui-modal.js`), never `alert()`, `confirm()` or
+`prompt()`. A question starts on Cancel, and its answer is awaited:
+`tests/test_ui_modal.py` fails on a browser box and on a missing `await`.
 
 ### Schedules (tables)
 

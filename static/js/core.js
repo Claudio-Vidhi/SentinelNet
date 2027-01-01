@@ -272,7 +272,7 @@ function pickLocation(org) {
     const locs = globalLocations.filter(l => l.org === org);
     if (locs.length === 1) return Promise.resolve(locs[0].id);
     if (!locs.length) {
-        alert(tr('alertOrgHasNoLocations', { org: orgLabel(org) }));
+        uiAlert(tr('alertOrgHasNoLocations', { org: orgLabel(org) }));
         return Promise.resolve(null);
     }
     const sel = document.getElementById('locPickSelect');
@@ -1305,8 +1305,8 @@ document.getElementById('btnRegisterAdmin').addEventListener('click', async () =
     const user = document.getElementById('wizUser').value.trim();
     const pass = document.getElementById('wizPass').value.trim();
 
-    if (!user || !pass) { alert(tr('alertFirstSetupFill')); return; }
-    if (pass.length < 8) { alert(tr('alertPassTooShort')); return; }
+    if (!user || !pass) { uiAlert(tr('alertFirstSetupFill')); return; }
+    if (pass.length < 8) { uiAlert(tr('alertPassTooShort')); return; }
 
     const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -1329,12 +1329,12 @@ document.getElementById('btnRegisterAdmin').addEventListener('click', async () =
             appInit();
         } else {
             // Fallback improbabile: account creato ma login fallito.
-            alert(tr('alertFirstSetupSuccess'));
+            uiAlert(tr('alertFirstSetupSuccess'));
             checkAuthRequirements();
         }
     } else {
         const err = await res.json();
-        alert(tr('alertFirstSetupError') + (err.detail || "Impossibile creare l'account."));
+        uiAlert(tr('alertFirstSetupError') + (err.detail || "Impossibile creare l'account."));
     }
 });
 

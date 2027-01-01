@@ -171,7 +171,7 @@ async function fgtKillSessions() {
     const shown = [src && `src=${src}`, dst && `dst=${dst}`, port && `dport=${port}`]
         .filter(Boolean).join(', ');
     const question = tr('fgtKillTheSessionsMatching', {shown: shown, ip: ip});
-    if (!confirm(question)) return;
+    if (!await uiConfirm(question)) return;
     const body = {};
     if (src) body.src_ip = src;
     if (dst) body.dst_ip = dst;
@@ -1374,7 +1374,7 @@ async function saveFgtPrevToken() {
 async function removeFgtPrevToken() {
     const ip = document.getElementById('fgtPrevTokenDevice').value.trim();
     if (!ip) { showToast(tr('fgtSelectAFortigateDevice'), 'warning'); return; }
-    if (!confirm(tr('fgtRemoveTheApiToken', {ip: ip}))) return;
+    if (!await uiConfirm(tr('fgtRemoveTheApiToken', {ip: ip}))) return;
 
     const res = await apiFetch('/api/fortigate/token', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1687,7 +1687,7 @@ async function testFgtMgrTarget(ip, btn) {
 
 async function deleteFgtMgrTarget(ip) {
     const L = (typeof i18n !== 'undefined' && i18n[currentLang]) || {};
-    if (!confirm(L.confirmFgtTargetDelete || 'Rimuovere questo target FortiGate?')) return;
+    if (!await uiConfirm(L.confirmFgtTargetDelete || 'Rimuovere questo target FortiGate?')) return;
     const res = await apiFetch('/api/fortigate/token', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ip, token: '', port: 443, verify_tls: false })

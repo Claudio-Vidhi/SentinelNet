@@ -58,7 +58,7 @@ function onDiagGatewaySelectChange() {
 async function detectGatewayTracerouteUI() {
     const target = ((document.getElementById('diagClientInput') || {}).value || (document.getElementById('diagDestInput') || {}).value || '').trim();
     if (!target) {
-        alert(tr('diagEnterAClientOr'));
+        uiAlert(tr('diagEnterAClientOr'));
         return;
     }
     const input = document.getElementById('diagGatewayInput');
@@ -73,9 +73,9 @@ async function detectGatewayTracerouteUI() {
             const data = await res.json();
             if (data.known && data.gateway_ip) {
                 if (input) input.value = data.gateway_ip;
-                alert(tr('diagGatewayDetectedViaTraceroute', {gateway_ip: data.gateway_ip}));
+                uiAlert(tr('diagGatewayDetectedViaTraceroute', {gateway_ip: data.gateway_ip}));
             } else {
-                alert(data.reason || (tr('diagNoGatewayHopDetected')));
+                uiAlert(data.reason || (tr('diagNoGatewayHopDetected')));
             }
         }
     } catch (e) {

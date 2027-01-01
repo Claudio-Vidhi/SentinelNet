@@ -193,12 +193,12 @@ const _EP_COLS = ['mac', 'oui_vendor', 'tenant', 'probe', 'ips', 'switch_ip',
                   'first_seen', 'last_seen', 'seen_count', 'access_port_count',
                   'flags'];
 
-function endpointsExport(format) {
+async function endpointsExport(format) {
     const L = i18n[currentLang];
     if (!_epRows.length) return;
     // Se l'elenco e' tagliato lo si dice PRIMA di scaricare: un inventario
     // parziale spacciato per intero e' peggio di un export rifiutato.
-    if (_epTruncated && !confirm(L.epExportPartial)) return;
+    if (_epTruncated && !await uiConfirm(L.epExportPartial)) return;
 
     const stamp = new Date().toISOString().slice(0, 10);
     let blob, name;

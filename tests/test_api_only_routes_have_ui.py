@@ -66,7 +66,7 @@ class TestSessionKillIsReachable(unittest.TestCase):
         body = self.js[self.js.index("async function fgtKillSessions"):]
         body = body[:body.index("\nasync function ")]
         self.assertIn("!src && !dst && !port", body)
-        self.assertIn("confirm(", body)
+        self.assertIn("await uiConfirm(", body)
         self.assertIn("method: 'DELETE'", body)
 
 
@@ -91,7 +91,7 @@ class TestObservabilityHealthAndPruneAreReachable(unittest.TestCase):
         # per tornare indietro.
         body = self.js[self.js.index("async function pruneObsLogs"):]
         body = body[:body.index("\n    }") + 6]
-        self.assertIn("confirm(", body)
+        self.assertIn("await uiConfirm(", body)
         self.assertIn("/api/observability/prune-logs", body)
         self.assertIn("days", body)
 

@@ -68,6 +68,29 @@ class TestModalManager(unittest.TestCase):
         self.assertNotRegex(src, r"zIndex\s*=[^;]*:\s*''")
         self.assertIn("dataset.baseZ", src)
 
+    def test_no_module_uses_the_browser_boxes(self):
+        # 152 of them ignored the theme and the language of the interface.
+        # report-paginate.js runs inside the exported report, without the app.
+        native = re.compile(r"(?<![.\w'\"`])(?:window\.)?(?:alert|confirm|prompt)\(")
+        bad = [f"{p.name}:{no}" for p in sorted(JS_DIR.glob("*.js")) if p.name not in ("report-paginate.js", "i18n.js")
+               for no, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+               if not line.lstrip().startswith(("//", "*", "/*")) and native.search(line.split(" // ")[0])]
+        self.assertEqual([], bad)
+
+    def test_every_question_waits_for_its_answer(self):
+        # uiConfirm() returns a promise, and a promise is always true: without
+        # await the deletion would start before anyone answered.
+        asks = re.compile(r"(?<![\w.])(uiConfirm|uiPrompt|clsMayLeave|confirmDeviceIdentity)\(")
+        bad = []
+        for p in sorted(JS_DIR.glob("*.js")):
+            for no, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                for m in asks.finditer(line):
+                    before = line[:m.start()].rstrip()
+                    if line.lstrip().startswith(("//", "*", "/*")) or before.endswith(("await", "return", "function")):
+                        continue
+                    bad.append(f"{p.name}:{no}")
+        self.assertEqual([], bad)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -888,7 +888,7 @@
     $('btnBpDraftReview').addEventListener('click', () => openDraftModal(false));
     $('btnBpDraftApply').addEventListener('click', () => openDraftModal(true));
     $('btnBpDraftDiscard').addEventListener('click', async () => {
-        if (!confirm(tr('bpConfirmDiscard'))) return;
+        if (!await uiConfirm(tr('bpConfirmDiscard'))) return;
         const res = await send('/draft/discard', 'POST', {});
         if (!res || !res.ok) { showToast(await errorText(res), 'error'); return; }
         await reloadBlueprint();
@@ -974,13 +974,13 @@
         else if (b.dataset.bpStep === 'observe') observe();
         else $('bpFindings').scrollIntoView({ behavior: 'smooth' });
     });
-    $('bpLocationsBody').addEventListener('click', (e) => {
+    $('bpLocationsBody').addEventListener('click', async (e) => {
         const b = e.target.closest('[data-action]');
         if (!b) return;
         const id = b.dataset.id;
         const act = b.dataset.action;
         if (act === 'bp-edit-loc') editLocation(id);
-        else if (act === 'bp-del-loc' && confirm(tr('bpConfirmDeleteLoc', { name: locName(id) }))) {
+        else if (act === 'bp-del-loc' && await uiConfirm(tr('bpConfirmDeleteLoc', { name: locName(id) }))) {
             addOps([{ op: 'delete_location', id }]);
         } else if (act === 'bp-draft-op-edit') editDraftOpAt(+id);
         else if (act === 'bp-draft-op-del') removeDraftOpAt(+id);

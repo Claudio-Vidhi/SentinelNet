@@ -2320,7 +2320,7 @@ class TestShellChrome(unittest.TestCase):
         self.assertEqual(len(groups), 6)
         for g in groups:
             self.assertIn(f'aria-controls="navItems-{g}"', html)
-            self.assertIn(f'<div class="nav-group-items" id="navItems-{g}">', html)
+            self.assertIn(f'<div class="nav-group-items" id="navItems-{g}" role="tablist"', html)
         src = frontend_source()
         # a tab opened from the palette or a deep link must not land inside a closed group
         start = src.index('async function switchTab(')
@@ -2437,8 +2437,9 @@ class TestCaTriageButton(unittest.TestCase):
         # Un data-ca-ip per ogni <details> di apparato: accordion per-vista,
         # envelope firewall/server, e le due schede di validazione.
         self.assertEqual(4, js.count('data-ca-ip="${escapeHtml(dev.ip)}"'))
-        # Solo le interpolazioni: la definizione della funzione non e' un uso.
-        self.assertEqual(4, js.count("${caTriageButton(dev, L)}"))
+        # The commands stand beside the <details>, once per card.
+        self.assertEqual(4, js.count("</details>${caCardActions(dev, L)}</div>"))
+        self.assertIn("${caTriageButton(dev, L)}", js)
 
     def test_the_button_matches_the_inventory_control(self):
         js = self._js()

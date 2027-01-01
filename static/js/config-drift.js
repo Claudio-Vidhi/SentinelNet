@@ -171,7 +171,7 @@
             const active = d.ip === driftSelectedIp && driftView === 'device';
             const flagged = driftFocusRule && driftDeviceFails(d, driftFocusRule);
             return `
-            <button type="button" role="listitem" class="drift-device-item${active ? ' is-active' : ''}${flagged ? ' is-flagged' : ''}"
+            <button type="button" class="drift-device-item${active ? ' is-active' : ''}${flagged ? ' is-flagged' : ''}"
                 data-action="drift-select-device" data-ip="${escapeHtml(d.ip)}" aria-current="${active ? 'true' : 'false'}">
                 <span class="led ${st.led}" aria-hidden="true"></span>
                 <span class="drift-device-item-main">
@@ -675,7 +675,7 @@
         }
     }
 
-    document.addEventListener('click', e => {
+    document.addEventListener('click', async e => {
         const row = e.target.closest('[data-action="drift-select-device"]');
         if (row) { onDriftDeviceSelected(row.getAttribute('data-ip')); return; }
 
@@ -684,7 +684,7 @@
 
         const profileBtn = e.target.closest('[data-action="drift-select-profile"]');
         if (profileBtn) {
-            if (profileBtn.dataset.profile !== driftProfile && driftBaselineDirty() && !confirm(tr('driftDiscardEdits'))) return;
+            if (profileBtn.dataset.profile !== driftProfile && driftBaselineDirty() && !await uiConfirm(tr('driftDiscardEdits'))) return;
             selectDriftProfile(profileBtn.dataset.profile);
             return;
         }

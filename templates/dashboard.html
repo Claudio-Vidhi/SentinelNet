@@ -265,20 +265,20 @@
       </button>
     </div>
 
-    <nav class="sidenav" role="tablist" aria-orientation="vertical">
+    <nav class="sidenav">
       <!-- Favorites: shortcuts to tabs the user starred, rendered by renderNavFavorites() -->
       <div id="navFavorites" class="nav-group nav-favs" role="presentation" hidden>
         <h3><span class="nav-group-toggle nav-favs-head"><span class="nav-group-label" data-i18n="navFavorites">Preferiti</span><i class="fa-solid fa-star" aria-hidden="true"></i></span></h3>
-        <div id="navFavItems" class="nav-group-items" role="presentation"></div>
+        <div id="navFavItems" class="nav-group-items" role="tablist" aria-orientation="vertical"></div>
       </div>
-      <div class="nav-home">
+      <div class="nav-home" role="tablist">
         <button class="nav-item active" data-tab="tab-home" role="tab" aria-controls="tab-home" aria-selected="true">
           <span class="nav-left" data-i18n="tabHome"><i class="fa-solid fa-gauge-high"></i> Situazione</span>
         </button>
       </div>
       <div class="nav-group" data-nav-group="monitor">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-monitor"><span class="nav-group-label" data-i18n="navMonitor">Monitora</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-monitor">
+        <div class="nav-group-items" id="navItems-monitor" role="tablist" aria-orientation="vertical">
         <button class="nav-item" data-tabs="tab-flows" data-tab="tab-flows" role="tab" aria-controls="tab-flows" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabTrafficGroup"><i class="fa-solid fa-wave-square"></i> Traffico</span>
         </button>
@@ -292,7 +292,7 @@
       </div>
       <div class="nav-group" data-nav-group="network">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-network"><span class="nav-group-label" data-i18n="navNetwork">Rete</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-network">
+        <div class="nav-group-items" id="navItems-network" role="tablist" aria-orientation="vertical">
         <button class="nav-item" data-tabs="tab-devices tab-device-history" data-tab="tab-devices" role="tab" aria-controls="tab-devices" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabInventory"><i class="fa-solid fa-list-check"></i> Network Inventory</span>
         </button>
@@ -312,7 +312,7 @@
       </div>
       <div class="nav-group" data-nav-group="security">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-security"><span class="nav-group-label" data-i18n="navSecurity">Sicurezza e conformità</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-security">
+        <div class="nav-group-items" id="navItems-security" role="tablist" aria-orientation="vertical">
         <button class="nav-item" data-tab="tab-security" role="tab" aria-controls="tab-security" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabSecurity"><i class="fa-solid fa-shield-virus"></i> Threat Intel (NVD NIST)</span>
         </button>
@@ -332,7 +332,7 @@
       </div>
       <div class="nav-group" data-nav-group="devices">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-devices"><span class="nav-group-label" data-i18n="navDevices">Apparati</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-devices">
+        <div class="nav-group-items" id="navItems-devices" role="tablist" aria-orientation="vertical">
         <button id="navFortigate" class="nav-item" data-tab="tab-fortigate" role="tab" aria-controls="tab-fortigate" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabFgtManagement"><i class="fa-solid fa-shield-halved"></i> Fortigate Management</span>
         </button>
@@ -343,7 +343,7 @@
       </div>
       <div class="nav-group" data-nav-group="operations">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-operations"><span class="nav-group-label" data-i18n="navOperations">Operazioni</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-operations">
+        <div class="nav-group-items" id="navItems-operations" role="tablist" aria-orientation="vertical">
         <button class="nav-item requires-write" data-tab="tab-provisioner" role="tab" aria-controls="tab-provisioner" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabProvisioner"><i class="fa-solid fa-screwdriver-wrench"></i> Nuova configurazione</span>
         </button>
@@ -351,7 +351,7 @@
       </div>
       <div class="nav-group" data-nav-group="admin">
         <h3><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navItems-admin"><span class="nav-group-label" data-i18n="navAdminister">Amministra</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></h3>
-        <div class="nav-group-items" id="navItems-admin">
+        <div class="nav-group-items" id="navItems-admin" role="tablist" aria-orientation="vertical">
         <button class="nav-item requires-admin" data-tab="tab-users" role="tab" aria-controls="tab-users" aria-selected="false" tabindex="-1">
           <span class="nav-left" data-i18n="tabUsers"><i class="fa-solid fa-users-gear"></i> Utenti</span>
         </button>
@@ -802,8 +802,10 @@
           <div class="form-group"><label for="identUser">Username</label><input id="identUser" type="text"></div>
           <div class="form-group"><label for="identPass" data-i18n="lblPass">Password</label><input id="identPass" type="password"></div>
           <div class="form-group"><label for="identSecret" data-i18n="lblSecret">Enable Secret</label><input id="identSecret" type="password"></div>
-          <button class="btn btn-primary" id="btnSaveIdentity" data-i18n="btnSaveIdentity"><i class="fa-solid fa-floppy-disk"></i> Salva Identità</button>
-          <button class="btn btn-secondary" id="btnCancelIdentity" data-i18n="btnCancelIdentity"><i class="fa-solid fa-xmark"></i> Annulla</button>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="btnCancelIdentity" data-i18n="btnCancelIdentity"><i class="fa-solid fa-xmark"></i> Annulla</button>
+            <button class="btn btn-primary" id="btnSaveIdentity" data-i18n="btnSaveIdentity"><i class="fa-solid fa-floppy-disk"></i> Salva Identità</button>
+          </div>
         </div>
         <button class="btn btn-secondary" id="btnNewIdentity" style="margin-top:10px; width:auto;" data-i18n="btnNewIdentity"><i class="fa-solid fa-plus"></i> Nuova Identità</button>
       </article>
@@ -2171,18 +2173,18 @@
     </div>
 
     <!-- Modal: Diagnostica Client WLC -->
-    <div id="wlcDiagModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:var(--scrim); z-index:10050; align-items:center; justify-content:center;">
-      <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:90%; max-width:650px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden;">
-        <div style="padding:14px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
-          <h3 style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;" data-i18n="titleWlcDiagModal">
+    <div id="wlcDiagModal" class="modal-overlay">
+      <div class="modal" style="width:650px;">
+        <div class="modal-header">
+          <h3 data-i18n="titleWlcDiagModal">
             <i class="fa-solid fa-stethoscope" style="color:var(--primary);"></i> Diagnostica Client Wireless WLC
           </h3>
-          <button id="btnCloseWlcDiagModal" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+          <button type="button" class="modal-close" id="btnCloseWlcDiagModal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <div id="wlcDiagModalBody" style="padding:18px; overflow-y:auto;">
+        <div id="wlcDiagModalBody" style="overflow-y:auto;">
           <!-- Telemetria diagnostica dinamica -->
         </div>
-        <div style="padding:12px 18px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end;">
+        <div class="modal-actions">
           <button id="btnFooterCloseWlcDiagModal" class="btn btn-secondary" style="width:auto;" data-i18n="btnClose">Chiudi</button>
         </div>
       </div>
@@ -2511,8 +2513,8 @@
       <div class="panel">
       <h3><i class="fa-solid fa-rocket" style="color:var(--primary); margin-right:8px;"></i><span data-i18n="provPanelDeploy">Genera & consegna</span></h3>
       <div style="margin-top:0; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-        <button class="btn btn-primary" id="btnProvGenerate"><i class="fa-solid fa-file-code"></i> <span data-i18n="btnProvGenerate">Genera Config</span></button>
-        <button class="btn" id="btnProvDownload"><i class="fa-solid fa-download"></i> <span data-i18n="btnProvDownload">Scarica .txt</span></button>
+        <button class="btn btn-primary" id="btnProvGenerate" style="width:auto;"><i class="fa-solid fa-file-code"></i> <span data-i18n="btnProvGenerate">Genera Config</span></button>
+        <button class="btn btn-secondary" id="btnProvDownload" style="width:auto;"><i class="fa-solid fa-download"></i> <span data-i18n="btnProvDownload">Scarica .txt</span></button>
         <select id="provDeliveryMode" aria-label="Modo di consegna della configurazione" data-i18n-aria-label="ariaProvDelivery">
           <option value="view" data-i18n="optProvView">Solo visualizzazione</option>
           <option value="ssh" data-i18n="optProvSsh">Push via SSH</option>
@@ -2537,7 +2539,7 @@
         <div class="form-group"><label data-i18n="lblProvComPort">Porta COM</label>
           <div style="display:flex; gap:8px;">
             <input id="provComPort" type="text" placeholder="COM3 / /dev/ttyUSB0" style="flex:1;" aria-label="Porta COM" data-i18n-aria-label="ariaProvComPort">
-            <button class="btn" id="btnProvRefreshPorts" title="Aggiorna elenco porte" data-i18n-title="titleBtnRefreshPorts"><i class="fa-solid fa-rotate"></i></button>
+            <button class="btn btn-secondary" id="btnProvRefreshPorts" title="Aggiorna elenco porte" data-i18n-title="titleBtnRefreshPorts"><i class="fa-solid fa-rotate"></i></button>
           </div>
         </div>
         <div class="form-group"><label for="provBaudrate">Baud rate</label><select id="provBaudrate">
@@ -2734,7 +2736,7 @@
           <p class="set-desc" data-i18n="descMcpClientConfig">
             Comando e percorsi sono quelli di questa installazione: validi se il client gira su questa macchina, altrimenti adattali.
           </p>
-          <pre id="mcpConfigSnippet" class="code-block"></pre>
+          <pre id="mcpConfigSnippet" class="code-block" tabindex="0"></pre>
           <div class="panel-head" style="margin-top:14px;">
             <h4 style="font-size:13px; margin:0;" data-i18n="mcpLoginNowTitle">Autorizza adesso, da terminale</h4>
             <button class="btn btn-secondary btn-small" id="btnCopyMcpLogin" style="width:auto;">
@@ -2742,7 +2744,7 @@
             </button>
           </div>
           <p class="set-desc" data-i18n="mcpLoginNowDesc">Senza aspettare il client: esegui questo comando in PowerShell sulla macchina del client, approva nella pagina che si apre, poi avvia il client.</p>
-          <pre id="mcpLoginCommand" class="code-block"></pre>
+          <pre id="mcpLoginCommand" class="code-block" tabindex="0"></pre>
         </section>
 
         <!-- 3. Tool esposti & Governance permessi -->
@@ -4213,23 +4215,26 @@
       </div>
 
       <!-- New customer audit modal -->
-      <div id="newAuditModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:var(--scrim); z-index:9999; justify-content:center; align-items:center;">
-        <div class="panel" style="width:100%; max-width:480px; background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:20px; box-shadow:var(--shadow-float);">
-          <h3 data-i18n="titleNewAudit"><i class="fa-solid fa-clipboard-check" style="color:var(--primary);"></i> Nuovo Audit Cliente</h3>
+      <div id="newAuditModal" class="modal-overlay">
+        <div class="modal" style="width:480px;">
+          <div class="modal-header">
+            <h3 data-i18n="titleNewAudit"><i class="fa-solid fa-clipboard-check" style="color:var(--primary);"></i> Nuovo Audit Cliente</h3>
+            <button type="button" class="modal-close" data-close-modal="newAuditModal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
           <form id="formNewAudit">
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="auditCustomerName" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditCustomerName">Nome Cliente / Azienda *</label><input id="auditCustomerName" type="text" required style="width:100%;" placeholder="Es. ACME Corp S.p.A." data-i18n-placeholder="phAuditCustomerName">
+              <label for="auditCustomerName" data-i18n="lblAuditCustomerName">Nome Cliente / Azienda *</label><input id="auditCustomerName" type="text" required style="width:100%;" placeholder="Es. ACME Corp S.p.A." data-i18n-placeholder="phAuditCustomerName">
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="auditModality" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditModality">Modalità Audit</label><select id="auditModality" style="width:100%;">
+              <label for="auditModality" data-i18n="lblAuditModality">Modalità Audit</label><select id="auditModality" style="width:100%;">
                 <option value="onsite" data-i18n="optAuditOnsite">On-Site (Presenza presso sede cliente)</option>
                 <option value="remote" data-i18n="optAuditRemote">Remoto (Interview / Config Review)</option>
               </select>
             </div>
             <div class="form-group" style="margin-bottom:18px;">
-              <label for="auditInterviewee" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblAuditInterviewee">Referente Intervistato (Opzionale)</label><input id="auditInterviewee" type="text" style="width:100%;" placeholder="Es. Mario Rossi (IT Manager)" data-i18n-placeholder="phAuditInterviewee">
+              <label for="auditInterviewee" data-i18n="lblAuditInterviewee">Referente Intervistato (Opzionale)</label><input id="auditInterviewee" type="text" style="width:100%;" placeholder="Es. Mario Rossi (IT Manager)" data-i18n-placeholder="phAuditInterviewee">
             </div>
-            <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <div class="modal-actions">
               <button type="button" id="btnCancelNewAudit" class="btn btn-secondary" style="width:auto; margin:0;" data-i18n="btnCancel">Annulla</button>
               <button type="submit" class="btn btn-primary" style="width:auto; margin:0;" data-i18n="btnCreateAudit"><i class="fa-solid fa-check"></i> Crea Audit</button>
             </div>
@@ -4238,40 +4243,43 @@
       </div>
 
       <!-- Template question modal -->
-      <div id="templateItemModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:var(--scrim); z-index:9999; justify-content:center; align-items:center;">
-        <div class="panel" style="width:100%; max-width:620px; max-height:90vh; overflow:auto; background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:20px; box-shadow:var(--shadow-float);">
-          <h3 id="tplItemModalTitle" data-i18n="titleTplItemNew" style="margin-top:0; margin-bottom:15px; font-size:17px;"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Nuova Domanda</h3>
+      <div id="templateItemModal" class="modal-overlay">
+        <div class="modal" style="width:620px;">
+          <div class="modal-header">
+            <h3 id="tplItemModalTitle" data-i18n="titleTplItemNew"><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Nuova Domanda</h3>
+            <button type="button" class="modal-close" data-close-modal="templateItemModal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
           <form id="formTemplateItem">
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label for="tplItemRef" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemRef">Riferimento *</label><input id="tplItemRef" type="text" required style="width:100%;" placeholder="Es. 4.7" data-i18n-placeholder="phTplItemRef">
+              <div class="form-group">
+                <label for="tplItemRef" data-i18n="lblTplItemRef">Riferimento *</label><input id="tplItemRef" type="text" required style="width:100%;" placeholder="Es. 4.7" data-i18n-placeholder="phTplItemRef">
               </div>
-              <div>
-                <label for="tplItemSectionNo" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSectionNo">Sezione n. *</label><input id="tplItemSectionNo" type="number" min="1" required style="width:100%;">
+              <div class="form-group">
+                <label for="tplItemSectionNo" data-i18n="lblTplItemSectionNo">Sezione n. *</label><input id="tplItemSectionNo" type="number" min="1" required style="width:100%;">
               </div>
-              <div>
-                <label for="tplItemSortOrder" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSortOrder">Ordine</label><input id="tplItemSortOrder" type="number" min="0" step="10" style="width:100%;">
+              <div class="form-group">
+                <label for="tplItemSortOrder" data-i18n="lblTplItemSortOrder">Ordine</label><input id="tplItemSortOrder" type="number" min="0" step="10" style="width:100%;">
               </div>
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemSectionTitle" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSectionTitle">Titolo Sezione *</label><input id="tplItemSectionTitle" type="text" required list="tplSectionTitles" style="width:100%;">
+              <label for="tplItemSectionTitle" data-i18n="lblTplItemSectionTitle">Titolo Sezione *</label><input id="tplItemSectionTitle" type="text" required list="tplSectionTitles" style="width:100%;">
               <datalist id="tplSectionTitles"></datalist>
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemTitle" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemTitle">Domanda / Controllo *</label><input id="tplItemTitle" type="text" required style="width:100%;">
+              <label for="tplItemTitle" data-i18n="lblTplItemTitle">Domanda / Controllo *</label><input id="tplItemTitle" type="text" required style="width:100%;">
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemWhy" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemWhy">Perché è importante</label><textarea id="tplItemWhy" rows="2" style="width:100%;"></textarea>
+              <label for="tplItemWhy" data-i18n="lblTplItemWhy">Perché è importante</label><textarea id="tplItemWhy" rows="2" style="width:100%;"></textarea>
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemGood" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemGood">Cosa cercare</label><textarea id="tplItemGood" rows="2" style="width:100%;"></textarea>
+              <label for="tplItemGood" data-i18n="lblTplItemGood">Cosa cercare</label><textarea id="tplItemGood" rows="2" style="width:100%;"></textarea>
             </div>
             <div class="form-group" style="margin-bottom:12px;">
-              <label for="tplItemHow" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemHow">Come verificarlo</label><textarea id="tplItemHow" rows="2" style="width:100%;"></textarea>
+              <label for="tplItemHow" data-i18n="lblTplItemHow">Come verificarlo</label><textarea id="tplItemHow" rows="2" style="width:100%;"></textarea>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
-              <div>
-                <label for="tplItemSeverity" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemSeverity">Gravità di default</label><select id="tplItemSeverity" style="width:100%;">
+              <div class="form-group">
+                <label for="tplItemSeverity" data-i18n="lblTplItemSeverity">Gravità di default</label><select id="tplItemSeverity" style="width:100%;">
                   <option value="critica" data-i18n="optTplSevCritica">Critica</option>
                   <option value="alta" data-i18n="optTplSevAlta">Alta</option>
                   <option value="media" selected data-i18n="optTplSevMedia">Media</option>
@@ -4279,8 +4287,8 @@
                   <option value="osservazione" data-i18n="optTplSevOsservazione">Osservazione</option>
                 </select>
               </div>
-              <div>
-                <label for="tplItemCheckKind" style="display:block; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="lblTplItemCheckKind">Tipo di verifica</label><select id="tplItemCheckKind" style="width:100%;">
+              <div class="form-group">
+                <label for="tplItemCheckKind" data-i18n="lblTplItemCheckKind">Tipo di verifica</label><select id="tplItemCheckKind" style="width:100%;">
                   <option value="manual" data-i18n="optTplCheckManual">Manuale</option>
                   <option value="semi" data-i18n="optTplCheckSemi">Semi-automatica</option>
                   <option value="auto" data-i18n="optTplCheckAuto">Automatica</option>
@@ -4295,7 +4303,7 @@
                 <input id="tplItemEvidence" type="checkbox"> <span data-i18n="lblTplItemEvidence">Evidenza richiesta</span>
               </label>
             </div>
-            <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <div class="modal-actions">
               <button type="button" id="btnCancelTemplateItem" class="btn btn-secondary" style="width:auto; margin:0;" data-i18n="btnCancel">Annulla</button>
               <button type="submit" class="btn btn-primary" style="width:auto; margin:0;" data-i18n="btnSaveTemplateItem"><i class="fa-solid fa-check"></i> Salva</button>
             </div>
@@ -4456,7 +4464,7 @@
     <div id="rtViewMatrix" class="rt-view-pane">
       <div id="rtSplit" class="rt-split" data-drawer="closed">
         <div class="rt-matrix-stage">
-          <div class="table-container rt-mx-wrap">
+          <div class="table-container rt-mx-wrap" tabindex="0">
             <table class="rt-mx rt-mx-b rt-regular" id="rtMxTable" data-no-colpicker>
               <thead id="rtMxHead"></thead>
               <tbody id="rtMxBody"></tbody>
@@ -5207,7 +5215,7 @@
           <i class="fa-solid fa-magnifying-glass"></i>
           <input type="search" id="driftDeviceFilter" autocomplete="off" placeholder="Filtra..." aria-label="Filtra dispositivi" data-i18n-placeholder="driftFilterPlaceholder" data-i18n-aria-label="ariaDriftFilter">
         </div>
-        <div id="driftDeviceList" class="drift-device-list" role="list"></div>
+        <div id="driftDeviceList" class="drift-device-list"></div>
       </div>
 
       <section class="drift-detail">
@@ -5649,12 +5657,12 @@
         <section data-step="source">
           <p class="set-desc" data-i18n="addDevIntro">Da dove arrivano gli apparati?</p>
           <div class="add-sources" role="radiogroup" aria-labelledby="adwTitle">
-            <button type="button" class="add-source" role="radio" data-adw-source="addr"><i class="fa-solid fa-list-ol" aria-hidden="true"></i><b data-i18n="adwSrcAddr">Indirizzi</b><span data-i18n="adwSrcAddrDesc">Uno o più IP, intervalli o subnet. Verifica riga per riga prima di aggiungere</span></button>
-            <button type="button" class="add-source" role="radio" data-adw-source="csv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i><b data-i18n="adwSrcCsv">File CSV</b><span data-i18n="adwSrcCsvDesc">Con credenziali e sede per riga, anteprima prima di importare</span></button>
-            <button type="button" class="add-source" role="radio" data-adw-source="scan"><i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i><b data-i18n="addSrcScan">Scansione rete</b><span data-i18n="addSrcScanDesc">Cerca gli host vivi in una subnet e aggiungi quelli verificati</span></button>
-            <button type="button" class="add-source" role="radio" data-adw-source="nbr"><i class="fa-solid fa-shapes" aria-hidden="true"></i><b data-i18n="addSrcNbr">Vicini scoperti</b><span data-i18n="addSrcNbrDesc">Apparati visti via CDP/LLDP: selezionali e portali in inventario</span></button>
-            <button type="button" class="add-source" role="radio" data-adw-source="manual"><span class="add-source-tag" data-i18n="adwTagOther">Procedura a parte</span><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i><b data-i18n="addSrcManual">Senza accesso</b><span data-i18n="addSrcManualDesc">Un apparato che SentinelNet non raggiunge: carichi tu la sua config</span></button>
-            <button type="button" class="add-source" role="radio" data-adw-source="ztp"><span class="add-source-tag" data-i18n="adwTagOther">Procedura a parte</span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><b data-i18n="addSrcZtp">Nuova configurazione</b><span data-i18n="addSrcZtpDesc">Configurazione day-0 di uno switch Cisco nuovo</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="addr" aria-checked="false"><i class="fa-solid fa-list-ol" aria-hidden="true"></i><b data-i18n="adwSrcAddr">Indirizzi</b><span data-i18n="adwSrcAddrDesc">Uno o più IP, intervalli o subnet. Verifica riga per riga prima di aggiungere</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="csv" aria-checked="false"><i class="fa-solid fa-file-csv" aria-hidden="true"></i><b data-i18n="adwSrcCsv">File CSV</b><span data-i18n="adwSrcCsvDesc">Con credenziali e sede per riga, anteprima prima di importare</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="scan" aria-checked="false"><i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i><b data-i18n="addSrcScan">Scansione rete</b><span data-i18n="addSrcScanDesc">Cerca gli host vivi in una subnet e aggiungi quelli verificati</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="nbr" aria-checked="false"><i class="fa-solid fa-shapes" aria-hidden="true"></i><b data-i18n="addSrcNbr">Vicini scoperti</b><span data-i18n="addSrcNbrDesc">Apparati visti via CDP/LLDP: selezionali e portali in inventario</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="manual" aria-checked="false"><span class="add-source-tag" data-i18n="adwTagOther">Procedura a parte</span><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i><b data-i18n="addSrcManual">Senza accesso</b><span data-i18n="addSrcManualDesc">Un apparato che SentinelNet non raggiunge: carichi tu la sua config</span></button>
+            <button type="button" class="add-source" role="radio" data-adw-source="ztp" aria-checked="false"><span class="add-source-tag" data-i18n="adwTagOther">Procedura a parte</span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><b data-i18n="addSrcZtp">Nuova configurazione</b><span data-i18n="addSrcZtpDesc">Configurazione day-0 di uno switch Cisco nuovo</span></button>
           </div>
         </section>
         <section data-step="addresses" hidden>
@@ -5743,10 +5751,10 @@
       <div class="form-group">
         <label for="scanPortsInput" data-i18n="lblScanPorts">Porte TCP da verificare</label><input id="scanPortsInput" type="text" value="22" placeholder="22,443" style="width: 100%; box-sizing: border-box; transition: var(--transition);">
         <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="22" style="margin:0; width:auto;">SSH 22</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="23" style="margin:0; width:auto;">Telnet 23</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="443" style="margin:0; width:auto;">HTTPS 443</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="8443" style="margin:0; width:auto;">8443</button>
+          <button type="button" class="btn btn-secondary btn-small" data-action="add-scan-port" data-port="22" style="margin:0; width:auto;">SSH 22</button>
+          <button type="button" class="btn btn-secondary btn-small" data-action="add-scan-port" data-port="23" style="margin:0; width:auto;">Telnet 23</button>
+          <button type="button" class="btn btn-secondary btn-small" data-action="add-scan-port" data-port="443" style="margin:0; width:auto;">HTTPS 443</button>
+          <button type="button" class="btn btn-secondary btn-small" data-action="add-scan-port" data-port="8443" style="margin:0; width:auto;">8443</button>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;"
              data-i18n="hintScanPorts">Vuoto = solo ping. Massimo 16 porte.</div>
@@ -5783,8 +5791,8 @@
                  data-i18n="lblScanIdentity">Identità</label><select id="scanIdentitySelect" style="cursor: pointer;"></select>
           <label for="scanVerifyVendorSelect" style="font-size: 12px; color: var(--text-muted);"
                  data-i18n="lblVendor">Vendor</label><select id="scanVerifyVendorSelect" style="cursor: pointer;"></select>
-          <button class="btn btn-small" id="btnScanVerify" style="margin:0; width:auto;" disabled></button>
-          <button class="btn btn-small" id="btnScanSelectVerified" style="display:none; margin:0; width:auto;"></button>
+          <button class="btn btn-secondary btn-small" id="btnScanVerify" style="margin:0; width:auto;" disabled></button>
+          <button class="btn btn-secondary btn-small" id="btnScanSelectVerified" style="display:none; margin:0; width:auto;"></button>
           <button class="btn btn-primary btn-small" id="btnScanAddSelected" style="margin:0; width:auto;" disabled></button>
         </div>
       </div>
@@ -7000,50 +7008,50 @@
   </div>
 
   <!-- Modal: Gestione Remota Agente (Checkmk Style Control Plane) -->
-  <div id="agentControlModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:color-mix(in srgb, var(--bg) 82%, transparent); z-index:10050; align-items:center; justify-content:center;">
-    <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:92%; max-width:680px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-float);">
-      <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
-        <h3 id="agentControlTitle" style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+  <div id="agentControlModal" class="modal-overlay">
+    <div class="modal" style="width:680px;">
+      <div class="modal-header">
+        <h3 id="agentControlTitle">
           <i class="fa-solid fa-gears" style="color:var(--primary);"></i>
           <span data-i18n="titleAgentControlModal">Gestione Remota Agente Sonda</span>
         </h3>
-        <button data-action="close-agent-control-modal" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="modal-close" data-action="close-agent-control-modal" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
-      <div id="agentControlBody" style="padding:20px; overflow-y:auto; font-size:13px; line-height:1.6;">
+      <div id="agentControlBody" style="font-size:13px; line-height:1.6;">
         <!-- Dynamic Agent Telemetry & Remote Control Buttons -->
       </div>
-      <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end;">
-        <button class="btn" style="width:auto;" data-action="close-agent-control-modal" data-i18n="btnClose">Chiudi</button>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" style="width:auto;" data-action="close-agent-control-modal" data-i18n="btnClose">Chiudi</button>
       </div>
     </div>
   </div>
 
   <!-- Modal: Nuova / Modifica Regola di Notifica -->
-  <div id="modalNotifyRule" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:color-mix(in srgb, var(--bg) 82%, transparent); z-index:10050; align-items:center; justify-content:center;">
-    <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:92%; max-width:640px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-float);">
-      <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
-        <h3 id="modalNotifyRuleTitle" style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+  <div id="modalNotifyRule" class="modal-overlay">
+    <div class="modal" style="width:640px;">
+      <div class="modal-header">
+        <h3 id="modalNotifyRuleTitle">
           <i class="fa-solid fa-bell" style="color:var(--primary);"></i>
           <span data-i18n="notifyBtnNewRule">Regola di Notifica</span>
         </h3>
-        <button type="button" data-action="close-modal-notify-rule" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="modal-close" data-action="close-modal-notify-rule" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
-      <form id="formNotifyRule" style="padding:20px; overflow-y:auto; font-size:13px; display:flex; flex-direction:column; gap:14px; margin:0;">
+      <form id="formNotifyRule" style="font-size:13px; display:flex; flex-direction:column; gap:14px; margin:0;">
         <input type="hidden" id="notifyRuleEditId" value="">
-        <div>
-          <label for="notifyRuleName" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyRuleName">Nome regola:</label>
+        <div class="form-group" style="margin:0;">
+          <label for="notifyRuleName" data-i18n="notifyRuleName">Nome regola:</label>
           <input type="text" id="notifyRuleName" class="form-control" required style="width:100%;" placeholder="Security SOC">
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <input type="checkbox" id="notifyRuleEnabled" checked>
           <label for="notifyRuleEnabled" style="font-weight:600; cursor:pointer;" data-i18n="notifyRuleActive">Regola attiva</label>
         </div>
-        <div>
-          <label for="notifyRuleRecipients" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyRuleRecipients">Destinatari (separati da virgola):</label>
+        <div class="form-group" style="margin:0;">
+          <label for="notifyRuleRecipients" data-i18n="notifyRuleRecipients">Destinatari (separati da virgola):</label>
           <input type="text" id="notifyRuleRecipients" class="form-control" required style="width:100%;" placeholder="soc@example.com, oncall@example.com">
         </div>
         <div>
-          <span style="display:block; font-weight:600; margin-bottom:6px;" data-i18n="notifyEventKinds">Tipi di evento:</span>
+          <span class="form-label" style="display:block; margin-bottom:6px;" data-i18n="notifyEventKinds">Tipi di evento:</span>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="siem.alert" checked><span data-i18n="notifyKindSiem">SIEM</span></label>
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" class="notify-rule-kind" value="device.down" checked><span data-i18n="notifyKindDeviceDown">Device down</span></label>
@@ -7052,8 +7060,8 @@
           </div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-          <div>
-            <label for="notifyRuleMinSeverity" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyMinSeverity">Severità minima:</label>
+          <div class="form-group" style="margin:0;">
+            <label for="notifyRuleMinSeverity" data-i18n="notifyMinSeverity">Severità minima:</label>
             <select id="notifyRuleMinSeverity" class="form-control" style="width:100%;">
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -7061,16 +7069,16 @@
               <option value="critical">Critical</option>
             </select>
           </div>
-          <div>
-            <label for="notifyRuleMode" style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyDeliveryMode">Modalità:</label>
+          <div class="form-group" style="margin:0;">
+            <label for="notifyRuleMode" data-i18n="notifyDeliveryMode">Modalità:</label>
             <select id="notifyRuleMode" class="form-control" style="width:100%;">
               <option value="immediate" data-i18n="notifyModeImmediateShort">Immediato</option>
               <option value="digest" data-i18n="optNotifyDigest">Digest (raggruppato)</option>
             </select>
           </div>
         </div>
-        <div>
-          <label style="display:block; font-weight:600; margin-bottom:4px;" data-i18n="notifyQuietHours">Orari silenziosi:</label>
+        <div class="form-group" style="margin:0;">
+          <label data-i18n="notifyQuietHours">Orari silenziosi:</label>
           <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
             <span data-i18n="notifyQuietFrom">Dalle:</span>
             <input type="time" id="notifyRuleQuietStart" class="form-control" style="width:auto;" aria-label="Inizio orari silenziosi regola" data-i18n-aria-label="notifyQuietStartAria">
@@ -7083,7 +7091,7 @@
           </div>
         </div>
       </form>
-      <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end; gap:10px;">
+      <div class="modal-actions">
         <button type="button" class="btn btn-secondary" data-action="close-modal-notify-rule" style="width:auto; margin:0;" data-i18n="btnCancel">Annulla</button>
         <button type="button" id="btnSubmitNotifyRule" class="btn btn-primary" style="width:auto; margin:0;" data-i18n="btnSave">Salva</button>
       </div>
@@ -7101,16 +7109,16 @@
   </div>
 
   <!-- Modal: Create Redundancy Group Modal -->
-  <div id="createRedundancyModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:color-mix(in srgb, var(--bg) 82%, transparent); z-index:10050; align-items:center; justify-content:center;">
-    <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:92%; max-width:520px; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-float);">
-      <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
-        <h3 style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+  <div id="createRedundancyModal" class="modal-overlay">
+    <div class="modal" style="width:520px;">
+      <div class="modal-header">
+        <h3>
           <i class="fa-solid fa-layer-group" style="color:var(--primary);"></i>
           <span data-i18n="titleModalCreateHa">Crea Gruppo di Ridondanza / HA</span>
         </h3>
-        <button data-action="close-create-redundancy" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="modal-close" data-action="close-create-redundancy" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
-      <div style="padding:20px; display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group" style="margin:0;">
           <label for="haGroupName" data-i18n="lblHaGroupName">Nome Gruppo</label><input type="text" id="haGroupName" placeholder="es. Core-HSRP-VLAN10" data-i18n-placeholder="phHaGroupName">
         </div>
@@ -7130,9 +7138,9 @@
           <label for="haTenant">Tenant</label><input type="text" id="haTenant" value="default">
         </div>
       </div>
-      <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end; gap:8px;">
+      <div class="modal-actions">
         <button class="btn btn-secondary" data-action="close-create-redundancy" style="width:auto;" data-i18n="btnCancel">Annulla</button>
-        <button class="btn btn-primary" id="btnSubmitCreateRedundancy" style="width:auto; background:var(--cta); color:var(--cta-text);" data-i18n="btnSubmitCreateHa">
+        <button class="btn btn-primary" id="btnSubmitCreateRedundancy" style="width:auto;" data-i18n="btnSubmitCreateHa">
           <i class="fa-solid fa-plus"></i> Crea Gruppo
         </button>
       </div>
@@ -7140,41 +7148,41 @@
   </div>
 
   <!-- Modal: Anteprima Report Compliance In-App -->
-  <div id="auditReportModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:color-mix(in srgb, var(--bg) 85%, transparent); z-index:10060; align-items:center; justify-content:center; padding:15px; backdrop-filter:blur(4px);">
-    <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:100%; max-width:1150px; height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-float);">
-      <div style="padding:12px 18px; border-bottom:1px solid var(--border); background:var(--surface-2); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <h3 id="auditReportModalTitle" style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+  <div id="auditReportModal" class="modal-overlay">
+    <div class="modal modal-doc" style="width:1150px;">
+      <div class="modal-header">
+        <h3 id="auditReportModalTitle">
           <i class="fa-solid fa-file-shield" style="color:var(--primary);"></i>
           <span data-i18n="titleAuditModalPreview">SentinelNet — Anteprima Report Compliance</span>
         </h3>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button id="auditModalBtnPdf" class="btn btn-small btn-primary" style="width:auto; margin:0; cursor:pointer;" title="Scarica PDF" data-i18n-title="titleBtnDownloadPdf"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">Scarica PDF</span></button>
-          <button id="auditModalBtnDoc" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica Documento Microsoft Word (.docx)" data-i18n-title="titleDownloadDocx"><i class="fa-solid fa-file-word"></i> <span data-i18n="btnDocx">Scarica DOCX</span></button>
-          <button id="auditModalBtnPrint" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Stampa o Salva in PDF Vettoriale" data-i18n-title="titlePrintVector"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrintVector">Stampa / PDF Vettoriale</span></button>
-          <button id="auditModalBtnHtml" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica HTML" data-i18n-title="titleDownloadHtml"><i class="fa-solid fa-code"></i> <span data-i18n="btnHtml">Scarica HTML</span></button>
-          <button id="auditModalBtnClose" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer; padding:4px 8px; margin-left:6px;"><i class="fa-solid fa-xmark"></i></button>
+          <button id="auditModalBtnDoc" class="btn btn-secondary btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica Documento Microsoft Word (.docx)" data-i18n-title="titleDownloadDocx"><i class="fa-solid fa-file-word"></i> <span data-i18n="btnDocx">Scarica DOCX</span></button>
+          <button id="auditModalBtnPrint" class="btn btn-secondary btn-small" style="width:auto; margin:0; cursor:pointer;" title="Stampa o Salva in PDF Vettoriale" data-i18n-title="titlePrintVector"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrintVector">Stampa / PDF Vettoriale</span></button>
+          <button id="auditModalBtnHtml" class="btn btn-secondary btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica HTML" data-i18n-title="titleDownloadHtml"><i class="fa-solid fa-code"></i> <span data-i18n="btnHtml">Scarica HTML</span></button>
+          <button type="button" class="modal-close" id="auditModalBtnClose" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>
-      <div style="flex:1; overflow:hidden; position:relative; background:#ffffff;">
-        <iframe id="auditReportFrame" style="width:100%; height:100%; border:none; display:block; background:#ffffff;"></iframe>
+      <div class="modal-frame">
+        <iframe id="auditReportFrame" title="Anteprima Report Compliance" data-i18n-title="titleAuditModalPreview" style="width:100%; height:100%; border:none; display:block; background:#ffffff;"></iframe>
       </div>
     </div>
   </div>
 
   <!-- Device PDF summary (device-summary-pdf.js): preview of exactly what gets printed -->
-  <div id="devSummaryModal" class="modal-backdrop" style="display:none; position:fixed; inset:0; background:color-mix(in srgb, var(--bg) 85%, transparent); z-index:10060; align-items:center; justify-content:center; padding:15px; backdrop-filter:blur(4px);">
-    <div style="background:var(--surface-1); border:1px solid var(--border); border-radius:0; width:100%; max-width:1000px; height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-float);">
-      <div style="padding:12px 18px; border-bottom:1px solid var(--border); background:var(--surface-2); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <h3 style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+  <div id="devSummaryModal" class="modal-overlay">
+    <div class="modal modal-doc" style="width:1000px;">
+      <div class="modal-header">
+        <h3>
           <i class="fa-solid fa-file-pdf" style="color:var(--primary);"></i>
           <span data-i18n="dsModalTitle">Riepilogo apparato</span>
         </h3>
         <div style="display:flex; align-items:center; gap:8px;">
           <button id="devSummaryBtnPdf" type="button" class="btn btn-small btn-primary" style="width:auto; margin:0;"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">Scarica PDF</span></button>
-          <button id="devSummaryBtnClose" type="button" class="btn btn-small" style="width:auto; margin:0;" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark"></i></button>
+          <button type="button" class="modal-close" id="devSummaryBtnClose" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>
-      <div style="flex:1; overflow:hidden; background:#ffffff;">
+      <div class="modal-frame">
         <iframe id="devSummaryFrame" sandbox="" title="Riepilogo apparato" data-i18n-title="dsModalTitle" style="width:100%; height:100%; border:none; display:block; background:#ffffff;"></iframe>
       </div>
     </div>
@@ -7197,11 +7205,11 @@
   </div>
 
   <!-- Modale Scorciatoie da Tastiera (?) -->
-  <div id="shortcutsModal" style="position:fixed; top:0; left:0; width:100vw; height:100vh; background:var(--scrim); backdrop-filter:blur(4px); z-index:10000; display:none; align-items:center; justify-content:center;">
-    <div style="background:var(--surface); border:1px solid var(--border-strong); box-shadow:var(--shadow-float); width:90%; max-width:500px; padding:20px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-        <h3 style="margin:0; font-size:17px;"><i class="fa-solid fa-keyboard" style="color:var(--primary); margin-right:8px;"></i> <span data-i18n="titleShortcutsModal">Scorciatoie da tastiera</span></h3>
-        <button type="button" id="btnCloseShortcuts" style="background:none; border:none; color:var(--text-muted); font-size:17px; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+  <div id="shortcutsModal" class="modal-overlay">
+    <div class="modal" style="width:500px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-keyboard" style="color:var(--primary); margin-right:8px;"></i> <span data-i18n="titleShortcutsModal">Scorciatoie da tastiera</span></h3>
+        <button type="button" class="modal-close" id="btnCloseShortcuts" aria-label="Chiudi" data-i18n-aria-label="btnClose"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
       <div style="display:grid; grid-template-columns:1fr auto; gap:10px; font-size:13px; align-items:center;">
         <span data-i18n="scOpenPalette">Apri Command Palette</span> <kbd style="font-family:var(--font-code); padding:2px 6px; background:var(--surface-2); border:1px solid var(--border);">Ctrl+K / ⌘K</kbd>

@@ -144,3 +144,43 @@ document.addEventListener('click', (e) => {
     const closer = e.target.closest('[data-close-modal]');
     if (closer) closeModal(closer.dataset.closeModal);
 });
+
+// --- Notices, questions and one-line inputs --------------------------------
+// The browser's own alert/confirm/prompt ignore the theme, the language of the
+// interface and the page below. These look like every other dialog and answer
+// with a promise: a question without `await` is always true, which is why
+// tests/test_ui_modal.py looks for it.
+function _uiAsk(titleKey, message, { ask = true, value = null } = {}) {
+    return new Promise(resolve => {
+        const el = document.createElement('div');
+        el.className = 'modal-overlay ui-ask';
+        el.innerHTML = `<form class="modal">
+            <div class="modal-header"><h3>${escapeHtml(tr(titleKey))}</h3>
+              <button type="button" class="modal-close" aria-label="${escapeHtml(tr('btnClose'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <label class="ui-ask-text"${value === null ? '' : ' for="uiAskInput"'}></label>
+            ${value === null ? '' : '<input id="uiAskInput" type="text" autocomplete="off">'}
+            <div class="modal-actions">${ask ? `<button type="button" class="btn btn-secondary" data-ui-ask-cancel>${escapeHtml(tr('btnCancel'))}</button>` : ''}
+              <button type="submit" class="btn btn-primary">${escapeHtml(tr('uiAskOk'))}</button></div></form>`;
+        /** @type {HTMLElement} */ (el.querySelector('.ui-ask-text')).textContent = String(message);
+        const input = /** @type {HTMLInputElement|null} */ (el.querySelector('input'));
+        const done = ok => {
+            closeModal(el);
+            el.remove();
+            resolve(value === null ? ok : (ok && input ? input.value : null));
+        };
+        if (input) input.value = value;
+        el.querySelector('form').addEventListener('submit', e => { e.preventDefault(); done(true); });
+        el.querySelector('.modal-close').addEventListener('click', () => done(false));
+        el.querySelector('[data-ui-ask-cancel]')?.addEventListener('click', () => done(false));
+        document.body.appendChild(el);
+        openModal(el, () => done(false));
+        input?.select();
+    });
+}
+
+/** Something to read, closed with OK. */
+function uiAlert(message) { return _uiAsk('uiAskNotice', message, { ask: false }); }
+/** A question. Resolves to true only when confirmed. */
+function uiConfirm(message) { return _uiAsk('uiAskConfirm', message); }
+/** One line of text. Resolves to null when cancelled. */
+function uiPrompt(message, value = '') { return _uiAsk('uiAskInput', message, { value: String(value ?? '') }); }

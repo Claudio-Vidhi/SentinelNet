@@ -31,6 +31,13 @@ happened — `git log --grep="chore(release)"` is the record for those.
   green for a viewer with no listener, and for an administrator after Pause and Resume.
 - Without a connected FortiGate, who is not an administrator is told to ask one, not to
   use a button they do not have.
+- On the map the Export menu is no longer covered by the open sections of the side panel.
+- Editing a device whose vendor is not in the list keeps the vendor instead of showing
+  an empty field.
+- The state of a high availability group follows the language. Vendor Watch shows no
+  empty table before the first search.
+- Screen readers: the commands of a Config analysis card are outside the row that opens
+  it, each menu group is a list of its own, and code boxes scroll from the keyboard.
 - In the dark theme, critical CVE pills, links in the Blueprint checks and the numbers
   of the MCP guide are readable.
 - With the interface in English, the audit checklist, the probe agent panel,
@@ -70,6 +77,10 @@ happened — `git log --grep="chore(release)"` is the record for those.
   page: 36px, one corner, one ground, one font. There were 62 variants. Filters, small
   buttons and menus follow their own single shape too, and the commands of
   Organizations, Users, Probes and Vendors are buttons, no longer text links.
+- Notices, confirmations and one-line inputs appear in the app's own dialog, in its theme
+  and language, no longer in the browser's box. A confirmation starts on Cancel.
+- Notification rule, new audit, new question, high availability group, keyboard shortcuts
+  and the report previews look like every other dialog.
 - Vulnerabilities, Traffic, Config analysis and Config Drift have the same page title
   as the others, without a box around it.
 - Sections that open show a chevron on the right of the row instead of the

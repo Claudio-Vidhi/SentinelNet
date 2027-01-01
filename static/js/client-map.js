@@ -271,7 +271,7 @@ document.getElementById('locCollectGo')?.addEventListener('click', runCollect);
         const ip = val('macOvDevice');
         const command = (val('macOvCommand') || '').trim();
         const fmt = val('macOvFmt') || 'generic';
-        if (!ip || !command) { alert(tr('cmapSelectADeviceAnd')); return; }
+        if (!ip || !command) { uiAlert(tr('cmapSelectADeviceAnd')); return; }
         const res = await apiFetch('/api/mac/overrides', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({ ip, command, fmt })
@@ -281,7 +281,7 @@ document.getElementById('locCollectGo')?.addEventListener('click', runCollect);
             loadMacOverrides();
         } else if (res) {
             const e = await res.json().catch(() => ({}));
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
     }
 
@@ -479,18 +479,18 @@ document.getElementById('locCollectGo')?.addEventListener('click', runCollect);
 
     async function saveMacRetention() {
         const days = parseInt(document.getElementById('macRetentionDays') ? document.getElementById('macRetentionDays').value : '', 10);
-        if (!days || days < 1) { alert(tr('cmapEnterAValidNumber')); return; }
+        if (!days || days < 1) { uiAlert(tr('cmapEnterAValidNumber')); return; }
         const res = await apiFetch('/api/mac/settings', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({ days })
         });
         if (res && res.ok) {
             const d = await res.json();
-            alert((tr('cmapRetentionSetTo')) + d.retention_days + (tr('cmapDays')));
+            uiAlert((tr('cmapRetentionSetTo')) + d.retention_days + (tr('cmapDays')));
             refreshMacStats(false);
         } else if (res) {
             const e = await res.json().catch(() => ({}));
-            alert((tr('uiError')) + (e.detail || ''));
+            uiAlert((tr('uiError')) + (e.detail || ''));
         }
     }
 

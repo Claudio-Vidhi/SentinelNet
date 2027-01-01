@@ -341,7 +341,7 @@
                 localStorage.removeItem('sentinel_tut_' + id);
             });
             renderTutorialsHubCards();
-            alert(tr('tutResetPromptsDone'));
+            uiAlert(tr('tutResetPromptsDone'));
         } catch (_) {}
     }
 

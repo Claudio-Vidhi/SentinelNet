@@ -2874,7 +2874,7 @@
     }
     async function deleteSegment(id) {
         const s = (mapSegments.segments || []).find(x => x.id === id);
-        if (!s || !confirm(tr('mapSegDeleteConfirm', { name: s.name }))) return;
+        if (!s || !await uiConfirm(tr('mapSegDeleteConfirm', { name: s.name }))) return;
         if (!(await segPost('/api/segments/delete', { org: mapSegmentsOrg, id }))) return;
         await loadMapSegments(mapSegmentsOrg, true);
         redrawInteractiveMap();
@@ -7514,8 +7514,8 @@
           </select>`);
     }
 
-    function openClsDrawer(id) {
-        if (id && id !== clsSelected && !clsMayLeave()) return;
+    async function openClsDrawer(id) {
+        if (id && id !== clsSelected && !await clsMayLeave()) return;
         if (id) clsSelected = id;
         clsDrawerOpen = true;
         renderClsInspector();
@@ -7523,9 +7523,9 @@
             r.setAttribute('aria-current', String(r.getAttribute('data-node-id') === clsSelected)));
     }
 
-    function closeClsDrawer() {
+    async function closeClsDrawer() {
         if (!clsDrawerOpen) return;
-        if (!clsMayLeave()) return;
+        if (!await clsMayLeave()) return;
         clsDirty = false;
         clsDrawerOpen = false;
         renderClsInspector();
@@ -7792,7 +7792,7 @@
     }
 
     async function runClsAiSuggest() {
-        if (!clsMayLeave()) return;
+        if (!await clsMayLeave()) return;
         const btn = /** @type {HTMLButtonElement|null} */ (document.getElementById('btnClsAiSuggest'));
         const label = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(tr('clsAiRunning'))}`; }
@@ -7885,10 +7885,10 @@
         document.querySelector('#clsInspector .cls-foot')?.classList.toggle('is-dirty', on);
     }
 
-    function clsMayLeave() {
+    async function clsMayLeave() {
         if (!clsDirty) return true;
         const n = categoriesData.nodes.find(x => x.id === clsSelected);
-        return confirm(tr('clsDiscardConfirm', { name: n ? n.label : '' }));
+        return uiConfirm(tr('clsDiscardConfirm', { name: n ? n.label : '' }));
     }
 
     async function saveCategoryEdits() {
@@ -7914,7 +7914,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body)
         });
-        if (!(res && res.ok)) { alert(tr('clsSaveFailed')); return; }
+        if (!(res && res.ok)) { uiAlert(tr('clsSaveFailed')); return; }
         clsDirty = false;
         clsDrawerOpen = false;
         await loadCategoriesData();
@@ -7936,13 +7936,13 @@
             body: JSON.stringify({ node_id: n.id, name: btn.dataset.name, version: btn.dataset.ver || '' })
         });
         if (res && res.ok) loadCategoriesData();
-        else alert(tr('topoFailedToResolveConflict'));
+        else uiAlert(tr('topoFailedToResolveConflict'));
     }
 
-    document.getElementById('clsKpiBar')?.addEventListener('click', (e) => {
+    document.getElementById('clsKpiBar')?.addEventListener('click', async (e) => {
         const btn = /** @type {HTMLElement} */ (e.target).closest('[data-action="cls-scope"]');
         if (!(btn instanceof HTMLElement)) return;
-        if (!clsMayLeave()) return;
+        if (!await clsMayLeave()) return;
         clsDirty = false;
         clsDrawerOpen = false;
         clsScope = btn.dataset.scope || 'all';
@@ -7951,12 +7951,12 @@
         renderCategoriesPanel();
     });
 
-    document.getElementById('clsRail')?.addEventListener('click', (e) => {
+    document.getElementById('clsRail')?.addEventListener('click', async (e) => {
         const el = /** @type {HTMLElement} */ (e.target).closest('[data-action]');
         if (!(el instanceof HTMLElement)) return;
         const act = el.dataset.action;
         if (act === 'cls-view') {
-            if (!clsMayLeave()) return;
+            if (!await clsMayLeave()) return;
             clsDirty = false;
             clsCatFilter = el.dataset.view || 'all';
             clsPicked.clear();
@@ -8104,7 +8104,8 @@
     });
 
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || !clsDrawerOpen) return;
+        // defaultPrevented: this Esc has just closed a dialog on top of the panel.
+        if (e.key !== 'Escape' || e.defaultPrevented || !clsDrawerOpen) return;
         const tab = document.getElementById('tab-categories');
         if (!tab || !tab.classList.contains('active')) return;
         if (document.querySelector('.modal-overlay[style*="flex"], .modal-backdrop[style*="flex"]')) return;
@@ -8122,7 +8123,7 @@
             })
         });
         if (!(res && res.ok)) {
-            alert(tr('topoStackSaveFailed'));
+            uiAlert(tr('topoStackSaveFailed'));
             return false;
         }
         await loadCategoriesData();
@@ -8150,18 +8151,18 @@
     async function removeStack(nodeId) {
         const n = categoriesData.nodes.find(x => x.id === nodeId);
         if (!n || !n.stack) return;
-        if (!confirm(tr('topoRemoveTheStackGroup', {label: n.label}))) return;
+        if (!await uiConfirm(tr('topoRemoveTheStackGroup', {label: n.label}))) return;
         const res = await apiFetch(`/api/redundancy/groups/${n.stack.group_id}`, { method: 'DELETE' });
-        if (!(res && res.ok)) { alert(tr('topoDeleteFailed')); return; }
+        if (!(res && res.ok)) { uiAlert(tr('topoDeleteFailed')); return; }
         await loadCategoriesData();
     }
 
     async function markAsStack(nodeId) {
         const n = categoriesData.nodes.find(x => x.id === nodeId);
         if (!n) return;
-        const count = parseInt(prompt(tr('topoNumberOfUnitsIn'), '2') || '', 10);
+        const count = parseInt((await uiPrompt(tr('topoNumberOfUnitsIn'), '2')) || '', 10);
         if (!(count >= 2)) return;
-        const model = (prompt(tr('topoUnitModel'), n.model || '') || '').trim();
+        const model = ((await uiPrompt(tr('topoUnitModel'), n.model || '')) || '').trim();
         const members = Array.from({ length: count }, (_, i) => ({
             role: i === 0 ? 'master' : 'member',
             model: model || null, state: 'ready', device_ip: n.id, mgmt_ip: n.id,
@@ -8171,22 +8172,22 @@
 
     async function promoteDevice(nodeId) {
         const n = categoriesData.nodes.find(x => x.id === nodeId);
-        if (!n || !n.display_ip) { alert(tr('topoNoAnnouncedIpAvailable')); return; }
+        if (!n || !n.display_ip) { uiAlert(tr('topoNoAnnouncedIpAvailable')); return; }
         const msg = tr('topoPromoteToManagedIn', {label: n.label, display_ip: n.display_ip, group: n.group});
-        if (!confirm(msg)) return;
+        if (!await uiConfirm(msg)) return;
         const failed = await promoteNodes([n]);
-        if (failed && failed.length) alert(failed[0]);
+        if (failed && failed.length) uiAlert(failed[0]);
     }
 
     async function promotePicked() {
         const nodes = clsPickedPromotable();
-        if (!nodes.length || !confirm(tr('clsBulkPromoteConfirm', { n: nodes.length }))) return;
+        if (!nodes.length || !await uiConfirm(tr('clsBulkPromoteConfirm', { n: nodes.length }))) return;
         const failed = await promoteNodes(nodes);
         if (!failed) return;
         clsPicked.clear();
         renderCategoriesPanel();
         showToast(tr('clsBulkPromoted', { n: nodes.length - failed.length }), failed.length ? 'error' : 'info');
-        if (failed.length) alert(failed.join('\n'));
+        if (failed.length) uiAlert(failed.join('\n'));
     }
 
     async function promoteNodes(nodes) {
@@ -8230,7 +8231,7 @@
         const key = document.getElementById("newCatKey").value.trim();
         const label = document.getElementById("newCatLabel").value.trim();
         const sub = document.getElementById("newSubcat").value.trim();
-        if (!key) { alert(tr('topoCategoryKeyRequired')); return; }
+        if (!key) { uiAlert(tr('topoCategoryKeyRequired')); return; }
         const res = await apiFetch("/api/device-categories", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -8242,30 +8243,30 @@
             document.getElementById("newSubcat").value = "";
             loadCategoriesData();
         } else {
-            alert(tr('topoFailedToCreateCategory'));
+            uiAlert(tr('topoFailedToCreateCategory'));
         }
     }
 
     async function deleteCategory(key) {
-        if (!confirm(tr('topoDeleteCategoryConfirm', {key: key}))) return;
+        if (!await uiConfirm(tr('topoDeleteCategoryConfirm', {key: key}))) return;
         const res = await apiFetch("/api/device-categories/delete", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ key })
         });
         if (res && res.ok) loadCategoriesData();
-        else alert(tr('topoCannotDeleteThisCategory'));
+        else uiAlert(tr('topoCannotDeleteThisCategory'));
     }
 
     async function deleteSubcategory(key, sub) {
-        if (!confirm(tr('topoRemoveSubcategoryConfirm', {sub: sub}))) return;
+        if (!await uiConfirm(tr('topoRemoveSubcategoryConfirm', {sub: sub}))) return;
         const res = await apiFetch("/api/device-categories/delete-subcategory", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ key, subcategory: sub })
         });
         if (res && res.ok) loadCategoriesData();
-        else alert(tr('topoCannotRemoveSubcategory'));
+        else uiAlert(tr('topoCannotRemoveSubcategory'));
     }
 
     function updateTopologyMapNodeStatus(ip, newStatus) {
@@ -8318,7 +8319,7 @@
         const overview = mapOverviewOn() && mapOverviewCanvas();
         if (overview) { cb(overview); return; }
         if (!networkInstance) {
-            alert(tr('alertNoTopology'));
+            uiAlert(tr('alertNoTopology'));
             return;
         }
 
@@ -8715,7 +8716,7 @@
             input.value = '';
             tbLoadLogo().then(tbRenderPreviews);
         };
-        img.onerror = () => { URL.revokeObjectURL(url); alert(tr('tbLogoInvalid')); };
+        img.onerror = () => { URL.revokeObjectURL(url); uiAlert(tr('tbLogoInvalid')); };
         img.src = url;
     });
     document.getElementById('btnTbRemoveLogo')?.addEventListener('click', () => {
@@ -8840,7 +8841,7 @@
             return;
         }
         if (!networkInstance) {
-            alert(tr('alertNoTopology'));
+            uiAlert(tr('alertNoTopology'));
             return;
         }
         const positions = networkInstance.getPositions();
@@ -8940,7 +8941,7 @@
             body: JSON.stringify({ pages })
         });
         if (!res || !res.ok) {
-            alert(tr('alertVisioExportError'));
+            uiAlert(tr('alertVisioExportError'));
             return;
         }
         const blob = await res.blob();
@@ -9035,7 +9036,7 @@
             saveDrawio(cells, esc);
             return;
         }
-        if (!networkInstance) { alert(tr('alertNoTopology')); return; }
+        if (!networkInstance) { uiAlert(tr('alertNoTopology')); return; }
         const pos = networkInstance.getPositions();
         const ds = networkInstance.body.data.nodes;
         const ACCENT = { switch: '#0EA5E9', router: '#22C55E', firewall: '#EF4444', wlc: '#8B5CF6', ap: '#3B82F6',
@@ -9186,11 +9187,11 @@
     }
 
     async function resetTopology() {
-        if (!confirm(tr('confirmReset'))) return;
+        if (!await uiConfirm(tr('confirmReset'))) return;
 
         const res = await apiFetch('/api/topology/reset', { method: 'POST' });
         if (!res || !res.ok) {
-            alert(tr('alertTopologyResetError'));
+            uiAlert(tr('alertTopologyResetError'));
             return;
         }
 
@@ -9598,7 +9599,7 @@
     async function openClassificationExportModal() {
         if (!clsExportColumns.length) {
             const res = await apiFetch('/api/export/classification/columns');
-            if (!res || !res.ok) { alert(tr('alertExportError')); return; }
+            if (!res || !res.ok) { uiAlert(tr('alertExportError')); return; }
             const data = await res.json();
             clsExportColumns = data.columns;
             clsDefaultColumns = data.default;
@@ -9651,7 +9652,7 @@
 
     async function runClassificationExport() {
         const qs = clsQuery();
-        if (!clsChecked('clsColumnList').length) { alert(tr('alertExportNoColumns')); return; }
+        if (!clsChecked('clsColumnList').length) { uiAlert(tr('alertExportNoColumns')); return; }
         try {
             localStorage.setItem(CLS_EXPORT_PREFS_KEY, JSON.stringify({
                 scenario: clsCurrentScenario(),
@@ -9664,7 +9665,7 @@
             }));
         } catch (e) { /* private window: the export still works */ }
         const res = await apiFetch('/api/export/classification?' + qs.toString());
-        if (!res || !res.ok) { alert(tr('alertExportError')); return; }
+        if (!res || !res.ok) { uiAlert(tr('alertExportError')); return; }
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

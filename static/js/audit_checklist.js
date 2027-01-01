@@ -148,7 +148,7 @@
                 })
             });
             if (!res || !res.ok) {
-                alert(tr('ackAuditCreateError'));
+                uiAlert(tr('ackAuditCreateError'));
                 return;
             }
             const newEng = await res.json();
@@ -157,7 +157,7 @@
             openAuditWorkspace(newEng.id);
         } catch (err) {
             console.error("Errore creazione audit:", err);
-            alert(tr('ackAuditCreateNetworkError'));
+            uiAlert(tr('ackAuditCreateNetworkError'));
         }
     }
 
@@ -295,13 +295,13 @@
                 })
             });
             if (!res || !res.ok) {
-                alert(tr('ackItemSaveError'));
+                uiAlert(tr('ackItemSaveError'));
                 return;
             }
-            alert(tr('ackItemSaved', {itemRef: itemRef}));
+            uiAlert(tr('ackItemSaved', {itemRef: itemRef}));
         } catch (e) {
             console.error("Errore salvataggio item audit:", e);
-            alert(tr('ackSaveCommError'));
+            uiAlert(tr('ackSaveCommError'));
         }
     }
 
@@ -314,7 +314,7 @@
         try {
             const res = await apiFetch(`/api/audit-checklist/engagements/${engId}/report`);
             if (!res || !res.ok) {
-                alert(tr('ackReportLoadError'));
+                uiAlert(tr('ackReportLoadError'));
                 return;
             }
             const html = await res.text();
@@ -481,7 +481,7 @@
             });
             if (!res || !res.ok) {
                 const err = res ? await res.json().catch(() => ({})) : {};
-                alert(err.detail || tr('audQuestionSaveFailed'));
+                uiAlert(err.detail || tr('audQuestionSaveFailed'));
                 return;
             }
             closeTemplateItemModal();
@@ -491,13 +491,13 @@
             if (currentAuditEngagementId) await openAuditWorkspace(currentAuditEngagementId);
         } catch (err) {
             console.error("Errore salvataggio domanda template:", err);
-            alert(tr('ackQuestionSaveError'));
+            uiAlert(tr('ackQuestionSaveError'));
         }
     }
 
     async function deleteTemplateItem(ref) {
         if (!currentTemplate) return;
-        if (!confirm(tr('ackDeleteQuestion', {ref: ref}))) return;
+        if (!await uiConfirm(tr('ackDeleteQuestion', {ref: ref}))) return;
         try {
             const res = await apiFetch(
                 `/api/audit-checklist/templates/${currentTemplate.id}/items/${encodeURIComponent(ref)}`,
@@ -505,7 +505,7 @@
             );
             if (!res || !res.ok) {
                 const err = res ? await res.json().catch(() => ({})) : {};
-                alert(err.detail || tr('audQuestionDeleteFailed'));
+                uiAlert(err.detail || tr('audQuestionDeleteFailed'));
                 return;
             }
             await loadAuditTemplate();
@@ -513,7 +513,7 @@
             if (currentAuditEngagementId) await openAuditWorkspace(currentAuditEngagementId);
         } catch (e) {
             console.error("Errore eliminazione domanda template:", e);
-            alert(tr('ackQuestionDeleteError'));
+            uiAlert(tr('ackQuestionDeleteError'));
         }
     }
 

@@ -1829,7 +1829,7 @@ ${pagesHtml}
 
     async function deleteAuditRun(id) {
         const msg = tr('nsaPermanentlyDeleteThisAudit');
-        if (!confirm(msg)) return;
+        if (!await uiConfirm(msg)) return;
         try {
             const res = await apiFetch(`/api/netsec-audit/history/${id}`, { method: 'DELETE' });
             if (res && res.ok) {

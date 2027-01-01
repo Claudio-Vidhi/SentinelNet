@@ -226,37 +226,37 @@
     }
 
     async function triggerAgentSelfUpdate(probeId) {
-        if (!confirm(tr('agtConfirmUpdate', {probeId: probeId}))) return;
+        if (!await uiConfirm(tr('agtConfirmUpdate', {probeId: probeId}))) return;
         const res = await apiFetch(`/api/probes/${probeId}/agent/update`, { method: 'POST' });
         if (res && res.ok) {
-            alert(tr('agtUpdateQueued', {probeId: probeId}));
+            uiAlert(tr('agtUpdateQueued', {probeId: probeId}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtUpdateQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtUpdateQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
     async function triggerAgentRestart(probeId) {
-        if (!confirm(tr('agtConfirmRestart', {probeId: probeId}))) return;
+        if (!await uiConfirm(tr('agtConfirmRestart', {probeId: probeId}))) return;
         const res = await apiFetch(`/api/probes/${probeId}/agent/restart`, { method: 'POST' });
         if (res && res.ok) {
-            alert(tr('agtRestartQueued', {probeId: probeId}));
+            uiAlert(tr('agtRestartQueued', {probeId: probeId}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtRestartQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtRestartQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
     async function triggerAgentLogs(probeId) {
         const res = await apiFetch(`/api/probes/${probeId}/agent/logs`, { method: 'POST' });
         if (res && res.ok) {
-            alert(tr('agtLogsQueued', {probeId: probeId}));
+            uiAlert(tr('agtLogsQueued', {probeId: probeId}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtLogsQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtLogsQueueError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
@@ -277,39 +277,39 @@
                                    syslog_enabled: syslogEnabled })
         });
         if (res && res.ok) {
-            alert(tr('agtConfigQueued', {probeId: probeId, port: port, interval: interval}));
+            uiAlert(tr('agtConfigQueued', {probeId: probeId, port: port, interval: interval}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtConfigSaveError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtConfigSaveError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
     async function fetchAgentInventory(probeId) {
         const res = await apiFetch(`/api/probes/${probeId}/agent/inventory/get`, { method: 'POST' });
         if (res && res.ok) {
-            alert(tr('agtInventoryReadQueued', {probeId: probeId}));
+            uiAlert(tr('agtInventoryReadQueued', {probeId: probeId}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtInventoryReadError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtInventoryReadError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
     async function saveAgentInventory(probeId) {
         const content = document.getElementById('agentInventoryTextarea').value;
-        if (!content.trim()) { alert(tr('agtInventoryCsvRequired')); return; }
+        if (!content.trim()) { uiAlert(tr('agtInventoryCsvRequired')); return; }
         const res = await apiFetch(`/api/probes/${probeId}/agent/inventory/save`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ content: content })
         });
         if (res && res.ok) {
-            alert(tr('agtInventorySaveQueued', {probeId: probeId}));
+            uiAlert(tr('agtInventorySaveQueued', {probeId: probeId}));
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtInventorySaveError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtInventorySaveError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 
@@ -320,7 +320,7 @@
 
     async function toggleAgentDataFlow(probeId, newActiveState) {
         const actionName = newActiveState ? tr('agtFlowActStart') : tr('agtFlowActStop');
-        if (!confirm(tr('agtConfirmFlowAction', {actionName: actionName, probeId: probeId}))) return;
+        if (!await uiConfirm(tr('agtConfirmFlowAction', {actionName: actionName, probeId: probeId}))) return;
         const res = await apiFetch(`/api/probes/${probeId}/agent/flow-control`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -330,7 +330,7 @@
             openAgentControlModal(probeId);
         } else {
             const err = res ? await res.json() : null;
-            alert(tr('agtFlowActionError', {detail: err ? err.detail : tr('agtUnknownError')}));
+            uiAlert(tr('agtFlowActionError', {detail: err ? err.detail : tr('agtUnknownError')}));
         }
     }
 

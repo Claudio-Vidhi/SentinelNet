@@ -19,7 +19,7 @@ async function run(res) {
         tr: (k, p) => k + (p ? ':' + p.name : ''),
         showToast: m => out.toasts.push(m),
         toastApiError: async () => { out.apiErrors++; },
-        alert: m => out.alerts.push(m),
+        uiAlert: m => out.alerts.push(m),
     };
     const fn = new Function(...Object.keys(deps), `${body}; return triageSingleDevice;`)(...Object.values(deps));
     await fn('192.0.2.10', {}, 't1');

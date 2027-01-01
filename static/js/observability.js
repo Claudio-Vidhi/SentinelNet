@@ -132,7 +132,7 @@
             return;
         }
         const question = tr('obsPermanentlyDeleteSyslogEvents', {days: days});
-        if (!confirm(question)) return;
+        if (!await uiConfirm(question)) return;
         const res = await apiFetch('/api/observability/prune-logs', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ days })
@@ -167,7 +167,7 @@
         if (!res || !res.ok) {
             const e = res ? await res.json() : null;
             const msg = (e && e.detail) || (tr('uiSaveError'));
-            if (errEl) errEl.textContent = msg; else alert(msg);
+            if (errEl) errEl.textContent = msg; else uiAlert(msg);
             return;
         }
         const data = await res.json();

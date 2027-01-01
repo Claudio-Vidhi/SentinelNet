@@ -38,7 +38,7 @@ FLAG_DECL_RE = re.compile(r"const\s+en\s*=\s*currentLang\s*===\s*'en'")
 # the whole file. Heuristic on purpose — a false positive costs a look, a
 # missed string costs a monolingual tab in production.
 ITALIAN_RE = re.compile(
-    r"\b(?:alert|confirm)\s*\(\s*[`'\"`][^`'\"\n]*?"
+    r"\b(?:alert|confirm|uiAlert|uiConfirm|uiPrompt)\s*\(\s*[`'\"`][^`'\"\n]*?"
     r"(?:[àèéìòù]|[Ee]rrore|[Ii]mpossibile|salvat[oa]|eliminazione|"
     r"[Aa]ttenzione|[Cc]onferma|[Nn]essun[oa]|[Oo]perazione|riuscit[oa])"
 )
@@ -61,7 +61,7 @@ JS_VISIBLE_RE = re.compile(
     r""">([^<>`${}=;]*[^\W\d_][^<>`${}=;]*)(?=<|\$\{|$)"""
     r"""|\b(?:title|placeholder|aria-label)="([^"$]+)"""
     r"""|(?:textContent|innerText|innerHTML)\s*=\s*['"`]([^'"`<]+)"""
-    r"""|\b(?:showToast|alert|confirm)\(\s*['"`]([^'"`]+)""")
+    r"""|\b(?:showToast|alert|confirm|uiAlert|uiConfirm|uiPrompt)\(\s*['"`]([^'"`]+)""")
 # Served inside the exported report, where the dictionary does not exist.
 STANDALONE = {"report-paginate.js"}
 VOID_TAGS = {"input", "br", "img", "hr", "meta", "link", "source", "col", "wbr"}

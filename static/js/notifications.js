@@ -412,7 +412,7 @@ async function _testNotifyRule(ruleId) {
 }
 
 async function _deleteNotifyRule(ruleId) {
-    if (!confirm(tr('notifyConfirmDeleteRule'))) return;
+    if (!await uiConfirm(tr('notifyConfirmDeleteRule'))) return;
     const res = await apiFetch(`/api/notifications/rules/${ruleId}`, { method: 'DELETE' });
     if (res && res.ok) {
         showToast(tr('notifyRuleDeleted'));

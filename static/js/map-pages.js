@@ -891,7 +891,7 @@ async function mpSubmit(kind) {
 async function mpAct(act) {
     const id = mpBase(mpPage), n = mpTree[id];
     if (act === 'delete') {
-        if (!confirm(tr('mpDeleteAsk', { name: n.name }))) return;
+        if (!await uiConfirm(tr('mpDeleteAsk', { name: n.name }))) return;
         const up = n.parent;
         if (!await mpPost('/delete', { id: id.slice(2) })) return;
         mpPage = up;

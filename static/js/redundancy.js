@@ -145,8 +145,8 @@
         const isHealthy = health === 'healthy' || health === 'ok';
         const isDegraded = health === 'degraded' || health === 'warning';
         const healthBadge = isHealthy ?
-            `<span class="status ok"><span class="led led-success"></span>HEALTHY</span>` :
-            (isDegraded ? `<span class="status warn"><span class="led led-warning"></span>DEGRADED</span>` : `<span class="status bad"><span class="led led-danger"></span>CRITICAL</span>`);
+            `<span class="status ok"><span class="led led-success"></span>${escapeHtml(tr('haStateHealthy'))}</span>` :
+            (isDegraded ? `<span class="status warn"><span class="led led-warning"></span>${escapeHtml(tr('haStateDegraded'))}</span>` : `<span class="status bad"><span class="led led-danger"></span>${escapeHtml(tr('haStateCritical'))}</span>`);
 
         const isStack = g.group_type === 'stack' || (g.protocol || '').toLowerCase().includes('stack');
         const protoLabel = g.protocol || (isStack ? 'Cisco StackWise'
@@ -297,7 +297,7 @@
     }
 
     async function deleteRedundancyGroup(id) {
-        if (!confirm(tr('haConfirmDelete', {id: id}))) return;
+        if (!await uiConfirm(tr('haConfirmDelete', {id: id}))) return;
 
         try {
             const res = await apiFetch(`/api/redundancy/groups/${id}`, { method: 'DELETE' });
