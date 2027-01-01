@@ -407,8 +407,8 @@
                                 <div style="color:var(--text-muted); font-size:11px; margin-top:2px;">${escapeHtml(i.guidance_why || '')}</div>
                             </td>
                             <td style="padding:8px 14px; text-align:right; white-space:nowrap;">
-                                <button class="btn btn-secondary btn-small" style="width:auto; margin:0 3px;" data-action="edit-tpl-item" data-ref="${escapeHtml(i.ref)}"><i class="fa-solid fa-pen"></i></button>
-                                <button class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-action="delete-tpl-item" data-ref="${escapeHtml(i.ref)}"><i class="fa-solid fa-trash"></i></button>
+                                <button type="button" class="inv-icon-btn" data-action="edit-tpl-item" data-ref="${escapeHtml(i.ref)}" title="${tr('uiEdit')}" aria-label="${escapeHtml(`${tr('uiEdit')} ${i.ref}`)}"><i class="fa-solid fa-pen"></i></button>
+                                <button type="button" class="inv-icon-btn danger" data-action="delete-tpl-item" data-ref="${escapeHtml(i.ref)}" title="${tr('uiDelete')}" aria-label="${escapeHtml(`${tr('uiDelete')} ${i.ref}`)}"><i class="fa-solid fa-trash"></i></button>
                             </td>
                         </tr>
                     `).join("")}

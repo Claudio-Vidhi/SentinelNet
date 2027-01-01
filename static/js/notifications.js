@@ -25,6 +25,8 @@ async function loadNotificationsTab() {
 }
 
 async function _checkSmtpStatus() {
+    // Only an administrator may read, and fix, the mail settings.
+    if (!isAdminRole(currentRole)) return;
     try {
         const res = await apiFetch('/api/settings/smtp');
         if (res && res.ok) {
@@ -141,7 +143,7 @@ async function _loadNotifyPrefs() {
     const badge = document.getElementById('notifyUserEmailBadge');
     if (badge) {
         if (hasEmail) {
-            badge.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; font-size:12px;"><i class="fa-solid fa-circle" style="font-size:7px; color:var(--success);"></i> <span style="color:var(--text-muted);">Destinazione:</span> <b style="font-family:var(--font-code); color:var(--text);">${escapeHtml(email)}</b></span>`;
+            badge.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; background:var(--surface-2); border:1px solid var(--border); border-radius:16px; font-size:12px;"><i class="fa-solid fa-circle" style="font-size:7px; color:var(--success);"></i> <span style="color:var(--text-muted);">${escapeHtml(tr('notifyEmailTo'))}</span> <b style="font-family:var(--font-code); color:var(--text);">${escapeHtml(email)}</b></span>`;
         } else {
             badge.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; background:color-mix(in srgb, var(--warning) 12%, transparent); border:1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius:16px; font-size:12px; color:var(--warning);"><i class="fa-solid fa-triangle-exclamation"></i> <span>${escapeHtml(tr('notifyNoEmailWarn'))}</span> <a href="#" id="btnNotifyOpenProfile" style="margin-left:4px; font-weight:600; text-decoration:underline;">${escapeHtml(tr('notifySetEmail'))}</a></span>`;
             document.getElementById('btnNotifyOpenProfile')?.addEventListener('click', (e) => {
@@ -166,17 +168,15 @@ async function _loadNotifyPrefs() {
     // Gruppi/Tenant consentiti
     const grpContainer = document.getElementById('notifyPrefGroupsContainer');
     if (grpContainer) {
-        const userGroups = Array.isArray(globalGroups) && globalGroups.length
-            ? globalGroups.map(g => g.name || g.Name || g)
-            : [];
+        const userGroups = Object.keys(globalGroups || {}).sort();
         const prefGroups = new Set(prefs.groups || []);
         if (!userGroups.length) {
             grpContainer.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">${escapeHtml(tr('notifyGroupsAll'))}</span>`;
         } else {
             grpContainer.innerHTML = userGroups.map(g => `
-                <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
-                    <input type="checkbox" class="notify-pref-group" value="${escapeHtml(g)}" ${prefGroups.has(g) ? 'checked' : ''} aria-label="${escapeHtml(g)}">
-                    <span>${escapeHtml(g)}</span>
+                <label>
+                    <input type="checkbox" class="notify-pref-group" value="${escapeHtml(g)}" ${prefGroups.has(g) ? 'checked' : ''}>
+                    <span>${escapeHtml(orgLabel(g))}</span>
                 </label>
             `).join('');
         }

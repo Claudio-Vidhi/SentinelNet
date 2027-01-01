@@ -597,13 +597,14 @@ in `static/css/dashboard.css` (section 9) and reaches every field with no class.
 
 | Property | Value |
 |---|---|
-| Height | 36px, 44px on touch; a text area grows from there |
+| Height | 36px, 44px on touch; a text area grows from there, a dropdown too when its choice needs more lines |
 | Corner | 6px (`--radius`) |
 | Ground | recess (`--surface-2`), inner shadow |
 | Border | 1px score (`--border`), soft ink on hover |
 | Text | data face, 13px, regular, as typed |
 | Padding | 10px; 30px on the left only when there is an icon in the field |
-| Dropdown | the same field, chevron on the right |
+| Dropdown | the same field, chevron on the right; a long choice goes to a second line, never an ellipsis |
+| List of tick boxes | `.check-list`: the ground, border and corner of a field around the boxes; it scrolls past 220px |
 | Focus | solid 2px blue outline inset by 1px plus a blue border, never a glow |
 | Disabled | 60% opacity |
 
@@ -642,7 +643,8 @@ arrow (↑ ↓), not the chevron that means open. Cells in the data face at
 unsaved edits takes a caution wash and a 1px caution border-left; a disabled row
 drops to 55% opacity with a neutral rule. Wrapped in a scored container that
 scrolls on its own. On a desktop the commands of an inventory row stay fixed on the
-right while the rest scrolls. A column of commands has no sort arrow.
+right while the rest scrolls. Up to 1300px they stand four to a line, so that the table
+fits its frame down to about 1150px. A column of commands has no sort arrow.
 
 ### Lamps and status pills
 

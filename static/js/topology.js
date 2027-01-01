@@ -9579,7 +9579,7 @@
                 return;
             }
             container.innerHTML = `
-                <table style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
+                <table data-no-colpicker style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
                   <thead>
                     <tr style="position:sticky; top:0; background:var(--surface-3); border-bottom:1px solid var(--border); z-index:1;">
                       ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}

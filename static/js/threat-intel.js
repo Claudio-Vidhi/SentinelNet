@@ -379,7 +379,7 @@
                 : `<div>${escapeHtml(r)}</div>`).join('')
             : '<div style="color:var(--text-muted);">—</div>';
         drawer.innerHTML = `
-            <button class="btn btn-secondary btn-small" style="width:auto; margin-bottom:14px;" data-action="vw-close-drawer"><i class="fa-solid fa-xmark"></i></button>
+            <button class="btn btn-secondary btn-small" style="width:auto; margin-bottom:14px;" data-action="vw-close-drawer" aria-label="${escapeHtml(tr('btnClose'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             <h3 style="margin:0 0 6px; font-family:var(--font-code);">${escapeHtml(item.cve)}</h3>
             <div style="margin-bottom:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <span class="severity-pill severity-${item.severity}">${item.severity}</span>
@@ -791,7 +791,7 @@
                                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
                                     <div style="display:flex; align-items:center; gap:8px;">
                                         <strong style="color:var(--primary);">${escapeHtml(cveId)}</strong>${otherModel}
-                                        <button data-action="toggle-vuln-desc" data-target="${descId}"
+                                        <button type="button" data-action="toggle-vuln-desc" data-target="${descId}" aria-label="${escapeHtml(`${tr('clsDetails')} ${cveId}`)}"
                                             style="padding:2px 7px; border-radius:0; border:1px solid var(--border); background:transparent; color:var(--text-muted); font-size:11px; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">
                                             <i class="fa-solid fa-chevron-up"></i>
                                         </button>
@@ -1760,7 +1760,7 @@
                     <code style="margin-left:6px; font-size:11px;">${escapeHtml(k.key_id || '')}</code>
                     <span style="margin-left:6px; font-size:11px; color:var(--text-muted);">${escapeHtml((k.added_at || '').slice(0, 10))}</span>
                 </div>
-                ${admin ? `<button type="button" class="btn btn-secondary btn-small" data-action="ot-remove-key" data-key-id="${escapeHtml(k.key_id || '')}" style="width:auto; color:var(--danger);"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                ${admin ? `<button type="button" class="btn btn-secondary btn-small" data-action="ot-remove-key" data-key-id="${escapeHtml(k.key_id || '')}" aria-label="${escapeHtml(`${tr('uiDelete')} ${k.label || k.key_id}`)}" style="width:auto; color:var(--danger);"><i class="fa-solid fa-trash-can"></i></button>` : ''}
             </div>`).join('');
     }
 

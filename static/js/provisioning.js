@@ -55,8 +55,8 @@ async function populateIdentTenantOptions(selected) {
     const cbContainer = document.getElementById('identTenantCheckboxes');
     if (cbContainer) {
         cbContainer.innerHTML = allTenants.map(t => `
-          <label style="font-size:12px; font-weight:normal; cursor:pointer; display:flex; align-items:center; gap:8px;">
-            <input type="checkbox" class="identTenantCb" value="${escapeHtml(t)}" style="width:auto; margin:0;">
+          <label>
+            <input type="checkbox" class="identTenantCb" value="${escapeHtml(t)}">
             <span>${escapeHtml(t)}</span>
           </label>
         `).join('');

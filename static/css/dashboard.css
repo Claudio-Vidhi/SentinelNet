@@ -904,6 +904,23 @@ textarea { padding: 8px 10px; line-height: 1.5; }
 }
 :is(input, select, textarea):disabled { opacity: 0.6; cursor: not-allowed; }
 
+/* Several values ticked in one list: the ground and the frame of a field around it. */
+.check-list {
+  box-sizing: border-box;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 2px 12px; align-content: start;
+  max-height: 220px; overflow-y: auto;
+  padding: 8px 10px;
+  border: var(--seam) solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--surface-2);
+  box-shadow: inset 0 1px 2px var(--engrave-lo);
+}
+.check-list label {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 0; cursor: pointer;
+  font: 400 13px/1.45 var(--font-prose); letter-spacing: 0; text-transform: none; color: var(--text);
+}
+.check-list input { flex: none; margin: 0; }
+
 /* Search box injected above device dropdowns by ui-select-search.js */
 /* It is a sibling of the select, so in flex rows (.ep-field, .page-head-actions)
    it must stay a compact item; full width only in column forms. */
@@ -926,10 +943,15 @@ textarea { padding: 8px 10px; line-height: 1.5; }
 /* A count, a tick box or a tag beside those fields. */
 .row-text { display: inline-flex; align-items: center; min-height: 36px; }
 
-/* A dropdown is the same field with a chevron. */
+/* A dropdown is the same field with a chevron. A choice too long for its width goes
+   to a second line and the field grows: an ellipsis would hide what was chosen, and
+   on a phone there is no pointer to read the rest. */
 select {
-  height: 36px;
+  height: auto;
+  padding-block: 4px;
   padding-right: 28px;
+  white-space: normal;
+  text-wrap: balance;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
@@ -937,7 +959,6 @@ select {
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 12px;
-  text-overflow: ellipsis;
   vertical-align: middle;
 }
 :root[data-theme="dark"] select,
@@ -1188,7 +1209,7 @@ details[open] > div[id*="Menu"],
   border-bottom: var(--seam) solid var(--border);
 }
 .cls-rail > #clsRail {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 300px; min-width: 0;
 }
 .cls-rail-row { position: relative; display: inline-flex; align-items: center; }
 .cls-rail-label { white-space: nowrap; }
@@ -1310,7 +1331,7 @@ details[open] > div[id*="Menu"],
 .cls-seen-cell { font-size: 12px; }
 .cls-seen-port { font-family: var(--font-data); font-size: 11.5px; color: var(--text-soft); }
 .cls-cat-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cls-inline-cat { width: auto; min-width: 128px; }
+.cls-inline-cat { width: 180px; }
 .cls-ai-pill {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 8px;
@@ -2985,10 +3006,10 @@ body.is-demo [data-settings-jump="setSecDemo"] { display: none !important; }
 
 .inv-host { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .inv-host-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
-.inv-host-where { display: flex; align-items: center; gap: 4px; font-family: var(--font-prose); font-size: 11.5px; color: var(--text-soft); white-space: nowrap; }
+.inv-host-where { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-family: var(--font-prose); font-size: 11.5px; color: var(--text-soft); white-space: nowrap; }
 /* The one dropdown that is not a field: a value inside a table row, plain text until used. */
 .inv-inline-select {
-  field-sizing: content; height: 24px; min-height: 0; max-width: 130px; padding: 0 16px 0 0; margin: 0;
+  field-sizing: content; height: 24px; min-height: 0; white-space: nowrap; text-overflow: ellipsis; max-width: 130px; padding: 0 16px 0 0; margin: 0;
   border: 0; background-color: transparent; background-position: right 2px center; box-shadow: none;
   font: 500 11.5px var(--font-prose); color: var(--text-soft);
 }
@@ -3026,6 +3047,7 @@ tr:hover .inv-rename, .inv-rename:focus-visible { opacity: 1; }
 .inv-icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .inv-icon-btn.danger:hover { color: var(--lamp-fault-ink); }
 .inv-icon-btn:disabled { opacity: 0.6; cursor: progress; }
+.inv-tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .inv-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .inv-panel > .filterbar select, .inv-panel > .filterbar input[type="search"] { margin: 0; }
 .inv-panel > .filterbar input[type="search"] { width: 100%; }
@@ -4524,12 +4546,6 @@ span.map-nav-twist { cursor: default; }
 .uw-access { border: 0; margin: 0 0 16px; padding: 0; }
 .uw-access legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .uw-radio { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
-.uw-check-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px;
-  margin-top: 8px; padding: 8px; max-height: 220px; overflow: auto;
-  border: var(--seam) solid var(--border); background: var(--surface-3);
-}
-.uw-check-list label { display: flex; gap: 6px; align-items: center; font-size: var(--font-size-sm); cursor: pointer; }
 .uw-sub { margin: 16px 0 6px; font-size: var(--font-size-md); }
 .uw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .uw-chips-muted .chip { color: var(--text-muted); }
@@ -4897,8 +4913,9 @@ table[data-col-resized="1"] td { overflow: hidden; text-overflow: ellipsis; }
 
 /* Column picker (core.js makeTableColumnPicker). */
 caption.col-picker-cap { caption-side: top; text-align: right; position: relative; padding: 2px 4px; }
+/* Sticky: on a table wider than its frame the button stays in sight. */
 .col-picker-btn {
-  min-width: 28px; min-height: 28px; padding: 2px 6px;
+  position: sticky; right: 4px; min-width: 28px; min-height: 28px; padding: 2px 6px;
   border: var(--seam) solid transparent; border-radius: var(--radius);
   background: transparent; color: var(--text-muted); font-size: 12px; cursor: pointer;
 }
@@ -4996,7 +5013,7 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 #tab-netsec-audit .nsa-reqs #auditBenchmarkReqsBody { padding: 0 12px 12px; }
 #tab-netsec-audit .nsa-setup-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 18px; border-top: var(--seam) solid var(--border); background: var(--surface-2); }
 #tab-netsec-audit .nsa-save { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; cursor: pointer; text-transform: none; letter-spacing: normal; font-family: inherit; color: var(--text); }
-#tab-netsec-audit .nsa-runname input { width: 280px; max-width: 100%; }
+#tab-netsec-audit .nsa-runname input { width: 312px; max-width: 100%; }
 #tab-netsec-audit .nsa-summary { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 16px; margin-bottom: 16px; }
 #tab-netsec-audit .nsa-score-card { padding: 16px 18px; margin: 0; }
 #tab-netsec-audit .nsa-score-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -5901,7 +5918,6 @@ details[open] > summary .mac-caret { transform: rotate(180deg); }
 .cls-x-check:has(input:disabled) { opacity: 0.5; cursor: default; }
 .cls-x-columns summary { cursor: pointer; font-size: 12px; font-weight: 700; padding: 4px 0; }
 .cls-x-muted { color: var(--text-muted); font-weight: 400; }
-.cls-x-columnlist { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); background: var(--surface-2); padding: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); column-gap: 12px; }
 .cls-x-sentence-part { display: inline-flex; align-items: center; gap: 8px; }
 
 /* FortiGate advisor: severity chips + master-detail (list by policy, detail
@@ -6281,6 +6297,12 @@ td > .btn-small + .btn-small { margin-left: 6px; }
   tr:hover > :is(td.sticky-actions, .inv-panel td:has(> .inv-row-actions)) { background-color: var(--surface-3); }
   :is(th.sticky-actions, .inv-panel th[data-i18n="thActions"]) { z-index: 3; }
 }
+/* A narrow desktop: commands four to a line and tighter cells, so that the fixed column
+   has nothing to cover. */
+@media (min-width: 1001px) and (max-width: 1300px) {
+  .inv-row-actions { flex-wrap: wrap; width: 118px; margin-left: auto; }
+  .inv-panel :is(th, td) { padding-inline: 8px; }
+}
 
 /* A numeric column sets its values in the data face, not its title. */
 .ident-table th.ident-num, .if-table th.if-col-num { font-family: var(--font-legend); }
@@ -6291,7 +6313,7 @@ td > .btn-small + .btn-small { margin-left: 6px; }
 .page-head h2 > i { display: none; }
 
 /* A tick box speaks in sentences, not in the capitals of a field label. */
-.form-group label:has(> :is(input[type="checkbox"], input[type="radio"])),
+.form-group :not(.seg) > label:has(> :is(input[type="checkbox"], input[type="radio"])), .form-group > label:has(> :is(input[type="checkbox"], input[type="radio"])),
 .form-group :is(input[type="checkbox"], input[type="radio"]) + label {
   font: 400 13px/1.45 var(--font-prose); letter-spacing: 0; text-transform: none; color: var(--text);
 }

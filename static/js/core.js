@@ -2094,6 +2094,7 @@ async function switchTab(tabId, clickedBtn, opts = {}) {
     } else if (tabId === 'tab-map') loadTopology();
     else if (tabId === 'tab-map-interactive') loadInteractiveMap();
     else if (tabId === 'tab-categories') loadCategoriesData();
+    else if (tabId === 'tab-provisioner') window.populateGenCfgTenants();
     // No appLoading guard: a reload on #tab-security reaches this only through
     // the address restore, and the post-login fallback skips that case.
     else if (tabId === 'tab-security') {

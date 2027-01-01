@@ -12,6 +12,19 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Fixed
 
+- Notifications: the tenants can be chosen. The list was always empty, so the scope
+  could only be all of them.
+- New configuration: the tenant of the AI proposal is filled in when the page opens.
+  It stayed empty until Credentials had been visited.
+- A long choice in a dropdown goes to a second line instead of ending with an ellipsis.
+- The inventory fits its frame down to a window of about 1150px: the commands no longer
+  cover the *Tools* column. On narrow tables the button that picks the columns stays in
+  sight.
+- The SSH terminal starts on the keyboard, and its first lines no longer show `\r\n`.
+- Every list of tick boxes has the frame of a field. The export, scan and bulk command
+  dialogs have a *Cancel* button, and the commands of a checklist question have a name
+  for screen readers.
+- On a phone the category filters of Discovered devices stand side by side.
 - Security: what people type in a firewall audit (customer, interviewee, findings,
   recommendations, questions) appears in its report as plain text, never as HTML. In
   English, guidance with an apostrophe or a symbol is still translated.

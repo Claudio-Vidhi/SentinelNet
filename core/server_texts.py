@@ -1270,7 +1270,7 @@ EN: dict[str, str] = {
     "\r\n[Errore Autenticazione] Credenziali non valide per l'utente '{}'.\r\n":
         "\r\n[Authentication error] Invalid credentials for user '{}'.\r\n",
     "Inserisci la password per {}@{}: ":
-        "Enter the password for {}@{}:",
+        "Enter the password for {}@{}: ",
     "\r\n[Errore Connessione] {}\r\n":
         "\r\n[Connection error] {}\r\n",
     "errore agente":

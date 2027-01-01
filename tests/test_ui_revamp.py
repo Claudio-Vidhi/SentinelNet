@@ -2626,6 +2626,14 @@ class TestGlobalsAreNotReadOffWindow(unittest.TestCase):
     modal. Writing them onto window instead creates a second variable the normal
     readers never see."""
 
+    def test_global_groups_is_read_as_a_dictionary(self):
+        # {id: {...}}, not a list: an Array.isArray() on it is always false and the
+        # notification scope never showed a tenant.
+        self.assertNotRegex(frontend_source(), r"Array\.isArray\(globalGroups\)|globalGroups\.(?:map|forEach|length)\b")
+
+    def test_the_new_configuration_page_fills_its_tenant(self):
+        self.assertIn("tab-provisioner') window.populateGenCfgTenants()", frontend_source())
+
     def test_no_module_reads_or_writes_core_globals_through_window(self):
         base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         js_dir = os.path.join(base, "static", "js")
@@ -2749,8 +2757,30 @@ class FieldsShareOneShape(unittest.TestCase):
                 bad.append(sel)
         self.assertEqual([], bad)
 
+    def test_a_dropdown_never_cuts_its_choice(self):
+        body = re.search(r"\nselect \{([^}]*)\}", _css()).group(1)
+        self.assertIn("white-space: normal", body)
+        self.assertNotIn("ellipsis", body)
+
+    def test_a_list_of_tick_boxes_has_no_frame_of_its_own(self):
+        # The JS fills these: the frame comes from .check-list only.
+        for box in ("notifyPrefGroupsContainer", "identTenantCheckboxes", "exportFilterGroups",
+                    "exportColumnList", "clsColumnList", "bulkTargetList", "uwTenantList"):
+            tag = re.search(r'<div id="%s"[^>]*>' % box, frontend_source()).group()
+            self.assertIn('class="check-list"', tag)
+            self.assertNotIn("border", tag)
+
 
 class ButtonsShareOneShape(unittest.TestCase):
+    def test_a_button_with_only_an_icon_has_a_name(self):
+        bad = [m.group(1)[:120] for m in re.finditer(
+            r"<button\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>\s*<i\b[^>]*></i>\s*</button>", frontend_source())
+            if "aria-label" not in m.group(1) and "title=" not in m.group(1)]
+        self.assertEqual([], bad)
+
+    def test_a_dialog_ends_with_the_shared_footer(self):
+        self.assertNotIn("modal-footer", frontend_source())
+
     def test_no_button_sets_its_own_size(self):
         # 40 buttons carried their own padding or font size, so neighbours on one
         # row were 19 to 36px tall. The size comes from .btn / .btn-small only.

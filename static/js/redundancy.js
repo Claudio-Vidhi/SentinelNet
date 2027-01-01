@@ -96,7 +96,7 @@
                     <i class="fa-solid fa-layer-group" style="font-size:var(--font-size-4xl); color:var(--text-muted); margin-bottom:12px;"></i>
                     <h3 style="margin-bottom:8px; font-size:var(--font-size-lg);">${escapeHtml(tr('haEmptyTitle'))}</h3>
                     <p style="color:var(--text-muted); font-size:13px; max-width:500px; margin:0 auto 16px;">
-                        ${escapeHtml(tr('haEmptyHint'))}
+                        ${escapeHtml(tr(isAdminRole(currentRole) ? 'haEmptyHint' : 'haEmptyAskAdmin'))}
                     </p>
                     ${typeof currentRole !== 'undefined' && isAdminRole(currentRole) ? `
                     <button class="btn btn-primary" data-action="open-create-redundancy" style="width:auto; margin:0 auto;">

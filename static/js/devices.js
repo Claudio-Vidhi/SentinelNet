@@ -299,13 +299,13 @@
         if (!v) return '<span style="color:var(--text-muted)">—</span>';
         const chips = [];
         if (v === 'fortinet') {
-            chips.push(`<button class="chip" data-action="open-facet" data-facet="fortigate" data-ip="${escapeHtml(d.IP)}" style="font-size:11px; padding:2px 8px; cursor:pointer; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text); font-family:inherit;">FortiGate</button>`);
-            chips.push(`<button class="chip" data-action="open-facet" data-facet="redundancy" data-ip="${escapeHtml(d.IP)}" style="font-size:11px; padding:2px 8px; cursor:pointer; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text); font-family:inherit;">HA</button>`);
+            chips.push(`<button type="button" class="btn btn-secondary btn-small" data-action="open-facet" data-facet="fortigate" data-ip="${escapeHtml(d.IP)}">FortiGate</button>`);
+            chips.push(`<button type="button" class="btn btn-secondary btn-small" data-action="open-facet" data-facet="redundancy" data-ip="${escapeHtml(d.IP)}">HA</button>`);
         }
         if (v === 'cisco_wlc' || v === 'cisco_9800') {
-            chips.push(`<button class="chip" data-action="open-facet" data-facet="wlc" data-ip="${escapeHtml(d.IP)}" style="font-size:11px; padding:2px 8px; cursor:pointer; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text); font-family:inherit;">WLC</button>`);
+            chips.push(`<button type="button" class="btn btn-secondary btn-small" data-action="open-facet" data-facet="wlc" data-ip="${escapeHtml(d.IP)}">WLC</button>`);
         }
-        return chips.length ? chips.join(' ') : '<span style="color:var(--text-muted)">—</span>';
+        return chips.length ? `<div class="inv-tools">${chips.join('')}</div>` : '<span style="color:var(--text-muted)">—</span>';
     }
 
     // Decommissioned rows: no live status, no row actions, only what the
@@ -452,7 +452,7 @@
                     <code>${escapeHtml(versionText)}</code>
                   </div>
                 </td>
-                <td style="white-space:nowrap;">${_renderDeviceChips(d)}</td>
+                <td>${_renderDeviceChips(d)}</td>
                 <td><div class="inv-row-actions">
                     ${isViewer ? '<span class="inv-muted">—</span>' : (d.manual ? [
                         // No ping/triage/CLI/edit: nothing connects to it, and the
@@ -1908,9 +1908,8 @@
         const box = document.getElementById(containerId);
         const want = new Set(checked || []);
         box.innerHTML = values.map(v => `
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding:2px 0; cursor:pointer;">
-              <input type="checkbox" value="${escapeHtml(v.value)}" ${want.has(v.value) ? 'checked' : ''}
-                     style="width:14px; height:14px; accent-color:var(--primary); cursor:pointer;">
+            <label>
+              <input type="checkbox" value="${escapeHtml(v.value)}" ${want.has(v.value) ? 'checked' : ''}>
               <span>${escapeHtml(v.label)}</span>
             </label>`).join('');
     }
@@ -1946,7 +1945,7 @@
             return;
         }
         container.innerHTML = `
-            <table style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
+            <table data-no-colpicker style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
               <thead>
                 <tr style="position:sticky; top:0; background:var(--surface-3); border-bottom:1px solid var(--border); z-index:1;">
                   ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}

@@ -795,8 +795,8 @@
             <div id="identTenantSingleWrap">
               <select id="identTenant" aria-label="Tenant riservato all identita" data-i18n-aria-label="ariaIdentityTenant"></select>
             </div>
-            <div id="identTenantMultiWrap" style="display:none; border:1px solid var(--border); padding:8px; max-height:140px; overflow-y:auto; background:var(--surface-2);">
-              <div id="identTenantCheckboxes" style="display:flex; flex-direction:column; gap:4px;"></div>
+            <div id="identTenantMultiWrap" style="display:none;">
+              <div id="identTenantCheckboxes" class="check-list"></div>
             </div>
           </div>
           <div class="form-group"><label for="identUser">Username</label><input id="identUser" type="text"></div>
@@ -3165,8 +3165,9 @@
 
             <!-- Scope Tenant -->
             <div style="border-top:1px solid var(--border); padding-top:12px; margin-top:14px;">
-              <h4 style="font-size:12px; font-weight:600; margin-bottom:6px;" data-i18n="notifyGroupsScope">Ambito / Tenant</h4>
-              <div id="notifyPrefGroupsContainer" style="display:flex; flex-direction:column; gap:4px; max-height:100px; overflow-y:auto; border:1px solid var(--border); padding:6px 8px; background:var(--surface-2); border-radius:4px;"></div>
+              <h4 id="notifyPrefGroupsTitle" style="font-size:12px; font-weight:600; margin-bottom:6px;" data-i18n="notifyGroupsScope">Ambito / Tenant</h4>
+              <div id="notifyPrefGroupsContainer" class="check-list" role="group" aria-labelledby="notifyPrefGroupsTitle"></div>
+              <p style="margin:6px 0 0; font-size:11px; color:var(--text-muted);" data-i18n="notifyGroupsHint">Nessuna casella spuntata: tutti i tenant consentiti.</p>
             </div>
           </div>
         </div>
@@ -5767,6 +5768,7 @@
       </div>
 
       <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close-modal="subnetScanModal" data-i18n="btnCancel">Annulla</button>
       <button class="btn btn-primary" id="btnAvviaScan"
               data-i18n="btnStartScan">
         <i class="fa-solid fa-satellite-dish"></i> Avvia Scansione
@@ -5950,13 +5952,13 @@
             <legend data-i18n="uwTenantsLegend">Tenant visibili</legend>
             <label class="uw-radio"><input type="radio" name="uwTenantMode" value="all"> <span data-i18n="uwTenantsAll">Tutti i tenant</span></label>
             <label class="uw-radio"><input type="radio" name="uwTenantMode" value="custom"> <span data-i18n="uwTenantsCustom">Solo quelli scelti</span></label>
-            <div id="uwTenantList" class="uw-check-list" hidden></div>
+            <div id="uwTenantList" class="check-list" hidden></div>
           </fieldset>
           <fieldset class="uw-access">
             <legend data-i18n="uwTabsLegend">Tab visibili</legend>
             <label class="uw-radio"><input type="radio" name="uwTabMode" value="all"> <span data-i18n="uwTabsAll">Tutte quelle del ruolo</span></label>
             <label class="uw-radio"><input type="radio" name="uwTabMode" value="custom"> <span data-i18n="uwTabsCustom">Solo quelle scelte</span></label>
-            <div id="uwTabList" class="uw-check-list" hidden></div>
+            <div id="uwTabList" class="check-list" hidden></div>
           </fieldset>
           <p id="uwScopeHint" class="form-hint" data-i18n="uwScopeHint" hidden>Il tuo account è limitato: puoi concedere solo tenant e tab che hai anche tu.</p>
         </section>
@@ -6781,7 +6783,7 @@
             <input type="checkbox" id="bulkSelectAll" style="width:15px; height:15px; accent-color:var(--primary); cursor:pointer;">
             <span data-i18n="bulkSelectAll">Seleziona tutti</span>
           </label>
-          <div id="bulkTargetList" style="max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:0; background:var(--surface-2); padding:6px;"></div>
+          <div id="bulkTargetList" class="check-list" style="grid-template-columns:minmax(0, 1fr);"></div>
         </div>
 
         <!-- Colonna destra: modalità e comandi -->
@@ -6806,6 +6808,7 @@
       </div>
 
       <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close-modal="bulkCommandModal" data-i18n="btnCancel">Annulla</button>
       <button class="btn btn-primary" id="btnBulkRun" data-i18n="btnBulkRun">
         <i class="fa-solid fa-paper-plane"></i> Esegui sui dispositivi
       </button>
@@ -6840,19 +6843,19 @@
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px;">
               <div>
                 <div style="font-size:12px; font-weight:700; margin-bottom:4px;" data-i18n="thGroup">Gruppo</div>
-                <div id="exportFilterGroups" style="max-height:130px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
+                <div id="exportFilterGroups" class="check-list"></div>
               </div>
               <div>
                 <div style="font-size:12px; font-weight:700; margin-bottom:4px;" data-i18n="lblExportProbes">Sonda</div>
-                <div id="exportFilterProbes" style="max-height:130px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
+                <div id="exportFilterProbes" class="check-list"></div>
               </div>
               <div>
                 <div style="font-size:12px; font-weight:700; margin-bottom:4px;" data-i18n="thVendor">Vendor</div>
-                <div id="exportFilterVendors" style="max-height:130px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
+                <div id="exportFilterVendors" class="check-list"></div>
               </div>
               <div>
                 <div style="font-size:12px; font-weight:700; margin-bottom:4px;" data-i18n="lblExportRedundancy">Ridondanza</div>
-                <div id="exportFilterRedundancy" style="max-height:130px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
+                <div id="exportFilterRedundancy" class="check-list"></div>
               </div>
             </div>
           </div>
@@ -6868,7 +6871,7 @@
               <button class="btn btn-secondary btn-small" id="btnExportPresetDevHw" style="width:auto; margin:0;" data-i18n="btnPresetHardware">Hardware &amp; Seriali</button>
               <button class="btn btn-secondary btn-small" id="btnExportPresetDevNet" style="width:auto; margin:0;" data-i18n="btnPresetNetwork">Rete &amp; Sonda</button>
             </div>
-            <div id="exportColumnList" style="max-height:260px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
+            <div id="exportColumnList" class="check-list"></div>
           </div>
         </div>
 
@@ -6886,13 +6889,13 @@
             </div>
             <span id="deviceExportPreviewStatus" style="font-size:11px; color:var(--text-muted);"></span>
           </div>
-          <div id="deviceExportPreviewContainer" style="max-height:160px; overflow:auto; border:1px solid var(--border); background:var(--surface-2); padding:4px;"></div>
+          <div id="deviceExportPreviewContainer" style="max-height:160px; overflow:auto; border:1px solid var(--border); background:var(--surface-2);"></div>
         </div>
       </div>
 
-      <div class="modal-footer" style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn btn-primary" id="btnRunDeviceExport"
-                style="background:var(--cta); color:var(--cta-text); width:auto; margin:0;" data-i18n="btnRunDeviceExport">
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close-modal="deviceExportModal" data-i18n="btnCancel">Annulla</button>
+        <button class="btn btn-primary" id="btnRunDeviceExport" data-i18n="btnRunDeviceExport">
           <i class="fa-solid fa-download"></i> Scarica CSV
         </button>
       </div>
@@ -6948,7 +6951,7 @@
           <div style="display:flex; justify-content:flex-end; margin:6px 0;">
             <button type="button" class="btn btn-secondary btn-small" id="btnClsColsToggle" style="width:auto; margin:0;" data-i18n="btnExportSelectAll">Tutte / nessuna</button>
           </div>
-          <div id="clsColumnList" class="cls-x-columnlist"></div>
+          <div id="clsColumnList" class="check-list"></div>
         </details>
 
         <!-- Live Preview Panel -->
@@ -6961,12 +6964,13 @@
             </div>
             <span id="clsExportPreviewStatus" style="font-size:11px; color:var(--text-muted);"></span>
           </div>
-          <div id="clsExportPreviewContainer" style="max-height:260px; overflow:auto; border:1px solid var(--border); background:var(--surface-2); padding:4px;"></div>
+          <div id="clsExportPreviewContainer" style="max-height:260px; overflow:auto; border:1px solid var(--border); background:var(--surface-2);"></div>
         </div>
       </div>
 
-      <div class="modal-footer" style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn btn-primary" id="btnRunClassificationExport" style="width:auto; margin:0;" data-i18n="btnExportClassification">Esporta CSV</button>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close-modal="classificationExportModal" data-i18n="btnCancel">Annulla</button>
+        <button class="btn btn-primary" id="btnRunClassificationExport" data-i18n="btnExportClassification">Esporta CSV</button>
       </div>
     </div>
   </div>

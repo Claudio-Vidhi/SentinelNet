@@ -35,6 +35,10 @@ def _values(part):
 
 class TestI18nKeys(unittest.TestCase):
 
+    def test_no_text_shows_its_escapes(self):
+        # A doubled backslash reached the terminal as the letters \\r\\n.
+        self.assertNotRegex(I18N.read_text(encoding="utf-8"), r"\\\\[rn]")
+
     def setUp(self):
         self.it, self.en = _dicts()
         src = I18N.read_text(encoding="utf-8")

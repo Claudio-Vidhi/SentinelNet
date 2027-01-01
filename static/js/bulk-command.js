@@ -51,7 +51,7 @@ function renderBulkTargets() {
         .map(d => {
             const isOn = checked.has(selKey(d)) ? 'checked' : '';
             const hn = d.Hostname ? escapeHtml(d.Hostname) : '<span style="color:var(--text-muted)">—</span>';
-            return `<label style="display:flex; align-items:center; gap:8px; padding:5px 6px; font-size:12px; cursor:pointer; border-radius:0;">
+            return `<label>
                 <input type="checkbox" class="bulk-target" value="${escapeHtml(selKey(d))}" ${isOn}>
                 <span style="font-family:var(--font-code); color:var(--primary);">${escapeHtml(d.IP)}</span>
                 <span>${hn}</span>

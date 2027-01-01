@@ -60,6 +60,7 @@ async function openCliModal(ip, tenant) {
         }
     });
     term.open(container);
+    term.focus();
     term.write(tr('cliInitializingTerminalSessionR'));
 
     // Fetch a single-use OTP before opening the WebSocket
