@@ -4733,6 +4733,7 @@ span.map-nav-twist { cursor: default; }
 .settings-sections { min-width: 0; }
 .set-section { scroll-margin-top: 68px; }
 .set-section .panel-head { margin-bottom: 14px; }
+.set-section code { overflow-wrap: anywhere; } /* a folder path has no spaces to wrap at */
 .set-desc { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: var(--text-muted); max-width: 80ch; }
 .set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 14px; }
 .set-grid-wide { grid-column: span 2; }

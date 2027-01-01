@@ -2091,7 +2091,7 @@
             return;
         }
 
-        let html = `<table class="ui-table" style="width:100%; font-size:13px;">
+        let html = `<div class="table-wrap"><table class="ui-table" style="width:100%; font-size:13px;">
             <thead>
                 <tr>
                     <th>${escapeHtml(tr('ttColTenant'))}</th>
@@ -2144,7 +2144,7 @@
             </tr>`;
         }
 
-        html += `</tbody></table>`;
+        html += `</tbody></table></div>`;
         container.innerHTML = html;
     }
 

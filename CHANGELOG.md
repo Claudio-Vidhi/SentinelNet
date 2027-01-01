@@ -25,6 +25,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
   devices, instead of a green OK.
 - Text and buttons on one line sit at the same height: the notice that SMTP is
   disabled, the other notices, and the labels and fields of filter bars.
+- On a phone the Settings page no longer scrolls sideways: the telemetry table
+  scrolls inside its own frame and a long folder path wraps.
 - N/A on the CVE and drift cards is grey, like on the other two, no longer the
   yellow of a warning.
 - Table columns sort from the keyboard (Enter or Space on the header) and tell
