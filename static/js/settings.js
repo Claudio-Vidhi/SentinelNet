@@ -80,20 +80,20 @@
                 // the DEVICE one, so an operator could fix the login the test
                 // does not use and see the same refusal again — with no way to
                 // reach the bastion identity at all after probe creation.
-                actions += `<span style="font-size:10px; color:var(--text-muted); margin-right:3px;">${escapeHtml(L.lblIdentityBastionShort)}</span>`;
+                actions += `<span class="actions-cell"><span style="font-size:10px; color:var(--text-muted);">${escapeHtml(L.lblIdentityBastionShort)}</span>`;
                 // A select whose stored value matches no option silently
                 // displays the FIRST one, which reads as "configured" while
                 // the probe still points at an identity that no longer exists.
                 const jumpKnown = identities.some(i => i.id === s.jump_identity);
                 const jumpMissing = jumpKnown ? '' : `<option value="" selected>${escapeHtml(L.optMissingIdentity)}</option>`;
-                actions += `<select data-action="set-probe-jump-identity" data-probe-id="${escapeHtml(s.id)}" title="${escapeHtml(L.lblJumpIdentity)}" aria-label="${escapeHtml(L.lblJumpIdentity)}" style="margin-right:10px; padding:2px 6px; font-size:12px;">${jumpMissing}${identityOptions(identities, s.jump_identity || '')}</select>`;
-                actions += `<span style="font-size:10px; color:var(--text-muted); margin-right:3px;">${escapeHtml(L.lblIdentityDeviceShort)}</span>`;
-                actions += `<select data-action="set-probe-device-identity" data-probe-id="${escapeHtml(s.id)}" title="${escapeHtml(L.lblDeviceIdentity)}" aria-label="${escapeHtml(L.lblDeviceIdentity)}" style="margin-right:10px; padding:2px 6px; font-size:12px;"><option value="">${escapeHtml(L.optNoDeviceIdentity)}</option>${identityOptions(identities, s.device_identity || '')}</select>`;
-                actions += `<button data-action="test-bastion" data-probe-id="${escapeHtml(s.id)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:10px;"><i class="fa-solid fa-plug-circle-check"></i> ${L.btnTestBastion}</button>`;
+                actions += `<select data-action="set-probe-jump-identity" data-probe-id="${escapeHtml(s.id)}" title="${escapeHtml(L.lblJumpIdentity)}" aria-label="${escapeHtml(L.lblJumpIdentity)}">${jumpMissing}${identityOptions(identities, s.jump_identity || '')}</select>`;
+                actions += `</span><span class="actions-cell"><span style="font-size:10px; color:var(--text-muted);">${escapeHtml(L.lblIdentityDeviceShort)}</span>`;
+                actions += `<select data-action="set-probe-device-identity" data-probe-id="${escapeHtml(s.id)}" title="${escapeHtml(L.lblDeviceIdentity)}" aria-label="${escapeHtml(L.lblDeviceIdentity)}"><option value="">${escapeHtml(L.optNoDeviceIdentity)}</option>${identityOptions(identities, s.device_identity || '')}</select>`;
+                actions += `</span><button type="button" class="btn btn-secondary btn-small" data-action="test-bastion" data-probe-id="${escapeHtml(s.id)}"><i class="fa-solid fa-plug-circle-check"></i> ${L.btnTestBastion}</button>`;
             }
-            const editBtn = `<button data-action="edit-probe" data-probe-id="${escapeHtml(s.id)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:10px;"><i class="fa-solid fa-pen"></i> ${L.btnEditProbe}</button>`;
+            const editBtn = `<button type="button" class="btn btn-secondary btn-small" data-action="edit-probe" data-probe-id="${escapeHtml(s.id)}"><i class="fa-solid fa-pen"></i> ${L.btnEditProbe}</button>`;
             if (!isCentral) {
-                actions += `<button data-action="delete-probe" data-probe-id="${escapeHtml(s.id)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid fa-trash-can"></i> ${L.btnDeleteProbe}</button>`;
+                actions += `<button type="button" class="btn btn-secondary btn-small" data-action="delete-probe" data-probe-id="${escapeHtml(s.id)}" style="color:var(--danger);"><i class="fa-solid fa-trash-can"></i> ${L.btnDeleteProbe}</button>`;
                 actions = editBtn + actions;
             } else {
                 // La sede predefinita non si elimina e non cambia modalita',
@@ -107,7 +107,7 @@
                 <td>${statusCell}</td>
                 <td style="font-size:12px;">${subnets}${unlocated}</td>
                 <td style="font-size:12px; color:var(--text-muted);">${last}</td>
-                <td style="min-width:260px; line-height:2.2;">${actions}</td>
+                <td style="min-width:260px;"><div class="actions-cell" style="flex-wrap:wrap;">${actions}</div></td>
             </tr>`;
         }).join('');
     }
@@ -1038,7 +1038,7 @@
                       <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">${tr('setNoneCheckedAllTabs')}</div>
                       ${tabChecks}
                       <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
-                        <button type="button" class="btn btn-primary btn-small tabs-save-btn" data-action="save-user-tabs" style="display:none; width:auto; margin:0; padding:4px 10px; font-size:12px;">
+                        <button type="button" class="btn btn-primary btn-small tabs-save-btn" data-action="save-user-tabs" style="display:none; width:auto; margin:0;">
                           <i class="fa-solid fa-floppy-disk"></i> ${tr('uiSave')}
                         </button>
                         <span class="tabs-dirty-label" style="display:none; color:var(--warning); font-size:11px;">${tr('setUnsavedChanges')}</span>

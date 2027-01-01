@@ -7556,7 +7556,7 @@
         const conflict = clsHasConflict(n) ? `<div class="cls-conflict">
               <p>${escapeHtml(tr('clsConflictMsg', { ip: n.display_ip || n.id }))}</p>
               <div class="cls-conflict-opts">${n.name_options.map(o =>
-                  `<button type="button" class="chip-choice" data-action="cls-pick-name" data-name="${attrEsc(o.name)}"
+                  `<button type="button" class="chip-choice chip-name" data-action="cls-pick-name" data-name="${attrEsc(o.name)}"
                            data-ver="${attrEsc(o.version || '')}" aria-pressed="${o.name === n.label}"${canWrite ? '' : ' disabled'}>${
                       escapeHtml(o.name)}${o.version ? `<span class="cls-ver">${escapeHtml(o.version)}</span>` : ''}</button>`).join('')}</div>
             </div>` : '';

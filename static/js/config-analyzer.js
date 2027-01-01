@@ -64,8 +64,7 @@
     function caTriageButton(dev, L) {
         return `<span style="display:inline-flex; align-items:center; gap:8px; margin-left:8px;">
             ${backupAgeLabel(dev.backup_ts)}
-            <button type="button" class="btn btn-secondary btn-small requires-write"
-                style="margin:0; padding:4px 8px; color:var(--warning);"
+            <button type="button" class="btn btn-secondary btn-small requires-write" style="margin:0; color:var(--warning);"
                 title="${escapeHtml(L.titleCaTriage)}"
                 data-action="ca-triage" data-ip="${escapeHtml(dev.ip)}" data-tenant="${escapeHtml(dev.tenant || '')}"><i class="fa-solid fa-bolt-lightning"></i></button>
         </span>`;
@@ -78,7 +77,7 @@
     function caPdfButton(dev, L) {
         if (isServerDevice(dev) || dev.config_type === 'wlc-aireos') return '';
         if (isFirewallDevice(dev) && dev.config_type !== 'fortios') return '';
-        return `<button type="button" class="btn btn-secondary btn-small" style="margin:0 0 0 8px; padding:4px 8px; width:auto;"
+        return `<button type="button" class="btn btn-secondary btn-small" style="margin:0 0 0 8px; width:auto;"
                 title="${escapeHtml(L.dsBtnPdf)}" data-action="ca-pdf-summary" data-ip="${escapeHtml(dev.ip)}" data-tenant="${escapeHtml(dev.tenant || '')}"><i class="fa-solid fa-file-pdf"></i> ${escapeHtml(L.dsBtnPdf)}</button>`;
     }
 
@@ -305,7 +304,7 @@
         return `<div style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); padding:16px;">
             <div style="font-weight:600; margin-bottom:12px;"><i class="fa-solid fa-right-left" style="color:var(--primary); margin-right:8px;"></i>${escapeHtml(L.caConvertTitle)}</div>
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-                <select id="caConvDevice" data-device-search aria-label="${escapeHtml(tr('ifThDevice'))}" style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px; min-width:240px;">
+                <select id="caConvDevice" data-device-search aria-label="${escapeHtml(tr('ifThDevice'))}" style="padding:6px 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--surface-3); color:var(--text); font-size:13px; min-width:240px;">
                     ${caDeviceOptions(L, 'caConvDevicePick')}
                 </select>
                 <label for="caConvSource" style="font-size:12px; color:var(--text-muted);">${escapeHtml(L.caConvSource)}</label>
@@ -566,8 +565,8 @@
             </details>`;
         }).join('') : `<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">—</div>`;
         const routeToggle = `<div style="display:flex; gap:6px; margin-bottom:8px;">
-            <button type="button" class="ca-pill ${caRouteGroupMode === 'flat' ? 'active' : ''}" data-action="ca-switch-route-group" data-mode="flat" data-idx="${idx}">${escapeHtml(L.lblCaRouteFlat)}</button>
-            <button type="button" class="ca-pill ${caRouteGroupMode === 'byhop' ? 'active' : ''}" data-action="ca-switch-route-group" data-mode="byhop" data-idx="${idx}">${escapeHtml(L.lblCaRouteByHop)}</button>
+            <button type="button" class="chip-choice" aria-pressed="${caRouteGroupMode === 'flat'}" data-action="ca-switch-route-group" data-mode="flat" data-idx="${idx}">${escapeHtml(L.lblCaRouteFlat)}</button>
+            <button type="button" class="chip-choice" aria-pressed="${caRouteGroupMode === 'byhop'}" data-action="ca-switch-route-group" data-mode="byhop" data-idx="${idx}">${escapeHtml(L.lblCaRouteByHop)}</button>
         </div>`;
         const staticSection = `${routeToggle}${caRouteGroupMode === 'byhop' ? groupedHtml : staticTable}`;
         const protoCards = protocols.length ? protocols.map(p => `
@@ -1016,7 +1015,7 @@
             const lbl = L[sectionMap[id]] || sectionMap[id];
             return `<button class="ca-pill${activeId === id ? ' active' : ''}" data-action="ca-switch-envelope-section" data-fn="${escapeHtml(switchFn)}" data-id="${escapeHtml(id)}">${escapeHtml(lbl)}</button>`;
         }).join('');
-        const subBar = `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">${subPills}</div>`;
+        const subBar = `<div class="subtab-bar">${subPills}</div>`;
         // Riga di aiuto della sezione attiva. La chiave si ricava da quella
         // dell'etichetta (srv.sec.X -> srv.help.X): le sezioni che non hanno un
         // testo non mostrano niente, quindi l'envelope firewall resta invariato

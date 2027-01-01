@@ -2708,5 +2708,28 @@ class CssVariablesExist(unittest.TestCase):
         self.assertEqual(set(), used - defined - {"--x"})
 
 
+class ButtonsShareOneShape(unittest.TestCase):
+    def test_no_button_sets_its_own_size(self):
+        # 40 buttons carried their own padding or font size, so neighbours on one
+        # row were 19 to 36px tall. The size comes from .btn / .btn-small only.
+        size = re.compile(r"(?:^|;)\s*(?:padding|height|min-height|font-size|font-weight|line-height|border-radius)\s*:")
+        bad = []
+        for tag in re.findall(r"<button\b[^>]*>", frontend_source()):
+            cls, style = re.search(r'class="([^"]*)"', tag), re.search(r'style="([^"]*)"', tag)
+            if cls and style and re.match(r"btn(\s|$)", cls.group(1)) and size.search(style.group(1)):
+                bad.append(tag[:160])
+        self.assertEqual([], bad)
+
+    def test_blueprint_commands_are_enabled_where_they_live(self):
+        # The markup starts them disabled and blueprint.js enables them through
+        # their container: moving one without the other leaves them dead.
+        html = _html()
+        start = html.index('id="bpHeadActions"')
+        block = html[start:html.index("</div>", start)]
+        for el in ("btnBpObserve", "btnBpCheck", "btnBpPreset", "btnBpHistory", "btnBpAssistant"):
+            self.assertIn('id="%s"' % el, block)
+        self.assertIn("querySelectorAll('#bpHeadActions button')", frontend_source())
+
+
 if __name__ == "__main__":
     unittest.main()

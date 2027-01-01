@@ -285,7 +285,7 @@
                     <span style="color:var(--text-muted); margin-left:8px;">· ${_ifEsc(r.by || '')}</span>
                 </div>
                 <div>
-                    <button class="btn btn-secondary btn-sm" data-action="remove-declared-supp" data-tenant="${_ifEsc(r.tenant || '')}" data-ip="${_ifEsc(r.device_ip || '')}" data-iface="${_ifEsc(r.interface || '')}" style="padding:2px 6px; font-size:10px;" title="${_ifL('ifBtnClearMaint')}">
+                    <button class="btn btn-secondary btn-sm" data-action="remove-declared-supp" data-tenant="${_ifEsc(r.tenant || '')}" data-ip="${_ifEsc(r.device_ip || '')}" data-iface="${_ifEsc(r.interface || '')}" title="${_ifL('ifBtnClearMaint')}">
                         <i class="fa-solid fa-trash-can"></i>
                     </button>
                 </div>

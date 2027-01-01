@@ -68,7 +68,7 @@ class TheTabIsWired(unittest.TestCase):
         for button in ("btnBpCheck", "btnBpObserve", "btnBpPreset", "btnBpHistory", "btnBpAssistant",
                        "btnBpInstructions"):
             self.assertIn(f'id="{button}" disabled', self.html, button)
-        self.assertIn("document.querySelectorAll('.bp-bar button').forEach((b) => { b.disabled = false; });", self.js)
+        self.assertIn("document.querySelectorAll('#bpHeadActions button').forEach((b) => { b.disabled = false; });", self.js)
 
     def test_review_shows_every_field_of_a_new_location(self):
         # Security review 2026-10-12, A-M1: subnets and gateway were hidden.

@@ -128,7 +128,7 @@
                         <span class="led ${isFlowActive ? 'led-success' : 'led-warning'}"></span>
                         ${isFlowActive ? tr('agtFlowOn') : tr('agtFlowPaused')}
                     </span>
-                    <button class="btn btn-sm ${isFlowActive ? 'btn-secondary' : 'btn-primary'}" data-action="toggle-flow" data-probe-id="${escapeHtml(probeId)}" data-active="${!isFlowActive}" style="padding:4px 10px; font-size:11px;">
+                    <button class="btn btn-sm ${isFlowActive ? 'btn-secondary' : 'btn-primary'}" data-action="toggle-flow" data-probe-id="${escapeHtml(probeId)}" data-active="${!isFlowActive}">
                         <i class="fa-solid ${isFlowActive ? 'fa-pause' : 'fa-play'}"></i> ${isFlowActive ? tr('agtFlowStopBtn') : tr('agtFlowStartBtn')}
                     </button>
                 </div>
@@ -165,7 +165,7 @@
                     <label for="agentCfgSyslogEnabled" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agentSyslogEnabled')}</label>
                     <input id="agentCfgSyslogEnabled" type="checkbox"${syslogOn ? ' checked' : ''} style="accent-color:var(--primary); cursor:pointer;">
                 </div>
-                <button class="btn btn-sm" data-action="save-config" data-probe-id="${escapeHtml(probeId)}" style="padding:6px 14px; background:var(--cta); color:var(--cta-text);">
+                <button class="btn btn-sm" data-action="save-config" data-probe-id="${escapeHtml(probeId)}" style="background:var(--cta); color:var(--cta-text);">
                     <i class="fa-solid fa-floppy-disk"></i> ${tr('agtSaveCfg')}
                 </button>
             </div>
@@ -175,7 +175,7 @@
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
                 <h4 id="agentInventoryTitle" style="margin:0; font-size:13px; color:var(--warning);"><i class="fa-solid fa-file-csv"></i> ${tr('agtInvTitle')}</h4>
-                <button class="btn btn-sm btn-secondary" data-action="fetch-inv" data-probe-id="${escapeHtml(probeId)}" style="padding:4px 10px; font-size:11px;">
+                <button class="btn btn-sm btn-secondary" data-action="fetch-inv" data-probe-id="${escapeHtml(probeId)}">
                     <i class="fa-solid fa-download"></i> ${tr('agtInvRead')}
                 </button>
             </div>
@@ -185,7 +185,7 @@
                 <br>${tr('agtInvSecretsHint')}
             </div>
             <div style="margin-top:8px; display:flex; justify-content:flex-end;">
-                <button class="btn btn-sm" data-action="save-inv" data-probe-id="${escapeHtml(probeId)}" style="padding:6px 14px; background:var(--warning); color:var(--on-lamp); font-weight:700;">
+                <button class="btn btn-sm" data-action="save-inv" data-probe-id="${escapeHtml(probeId)}" style="background:var(--warning); color:var(--on-lamp);">
                     <i class="fa-solid fa-upload"></i> ${tr('agtInvSave')}
                 </button>
             </div>
@@ -194,13 +194,13 @@
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:0; padding:14px; margin-bottom:16px;">
             <h4 style="margin:0 0 10px; font-size:13px; color:var(--primary);"><i class="fa-solid fa-screwdriver-wrench"></i> ${tr('agtActionsTitle')}</h4>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                <button class="btn btn-sm" data-action="self-update" data-probe-id="${escapeHtml(probeId)}" style="background:var(--primary); color:#fff; padding:8px 14px;">
+                <button class="btn btn-sm" data-action="self-update" data-probe-id="${escapeHtml(probeId)}" style="background:var(--primary); color:#fff;">
                     <i class="fa-solid fa-rotate"></i> ${tr('agtUpdateBtn')}
                 </button>
-                <button class="btn btn-sm btn-secondary" data-action="agent-logs" data-probe-id="${escapeHtml(probeId)}" style="padding:8px 14px;">
+                <button class="btn btn-sm btn-secondary" data-action="agent-logs" data-probe-id="${escapeHtml(probeId)}">
                     <i class="fa-solid fa-file-lines"></i> ${escapeHtml(tr('agtBtnLogs'))}
                 </button>
-                <button class="btn btn-sm btn-secondary" data-action="restart-agent" data-probe-id="${escapeHtml(probeId)}" style="padding:8px 14px;">
+                <button class="btn btn-sm btn-secondary" data-action="restart-agent" data-probe-id="${escapeHtml(probeId)}">
                     <i class="fa-solid fa-power-off" style="color:var(--warning);"></i> ${tr('agtRestartBtn')}
                 </button>
             </div>

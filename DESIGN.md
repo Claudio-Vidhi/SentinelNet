@@ -491,8 +491,8 @@ strength stays legible and adjustable.
 ## Shapes
 
 Three radii: 8px on plates (`--radius-lg`, `--card-border-radius`), 6px on controls
-(`--radius`, `--edge`), 0 on fields, tags, modals and the login card. A fourth
-value is drift. `--radius-xl` (12px) is for
+(`--radius`, `--edge`) and on the fields that share a row with them, 0 on tags,
+modals and the login card. A fourth value is drift. `--radius-xl` (12px) is for
 floating map bars and count badges only.
 
 The other curves in the system are the **lamp lens** (a perfect circle) and the
@@ -508,12 +508,28 @@ from the bus, an isolator on the dropper, and a labelled node beneath it.
 
 ### Named Rules
 
-**The Three Radii Rule.** 8 for a plate, 6 for a control, 0 for a field. If a new
+**The Three Radii Rule.** 8 for a plate, 6 for a control or the field beside it, 0
+for the rest. If a new
 element needs another value, it is probably one of those three.
 
 ## Components
 
 ### Controls
+
+One shape per function, whatever page it is on:
+
+| Function | Shape |
+|---|---|
+| Action in a page header or beside a field | `.btn`, 36px like the field |
+| Action in a table row or a panel title | `.btn-small`, 25px, on one line |
+| Change view | the tab: 38px, blue underline, no shadow |
+| Pick one of a few values | `.seg` |
+| Filter on or off | `.chip-choice` |
+| Dialog footer | `.modal-actions`: cancel, then the main action, on the right |
+
+The size comes from the class, never from an inline style
+(`tests/test_ui_revamp.py` checks it). Page commands sit to the right of the title,
+and the tabs of a page come below it.
 
 - **Shape:** 6px radius, full width by default (they were designed for the
   sidebar column); `width: auto` inside a sub-tab bar.

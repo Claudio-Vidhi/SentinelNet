@@ -844,6 +844,13 @@
           <h2 data-i18n="tabBlueprint">Blueprint di rete</h2>
           <p id="bpDesc" data-i18n="descBlueprint">La rete come deve essere, confrontata con quella che SentinelNet osserva.</p>
         </div>
+        <div class="page-head-actions" id="bpHeadActions">
+          <button type="button" class="btn btn-primary btn-small" id="btnBpObserve" disabled data-i18n="btnBpObserve">Aggiorna dai gateway</button>
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpCheck" disabled data-i18n="btnBpCheck">Verifica</button>
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpPreset" disabled data-i18n="btnBpPreset">Preset…</button>
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpHistory" disabled data-i18n="btnBpHistory">Storico</button>
+          <button type="button" class="btn btn-secondary btn-small" id="btnBpAssistant" disabled><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="btnBpAssistant">Assistente</span></button>
+        </div>
       </div>
 
       <div class="panel bp-bar">
@@ -851,13 +858,6 @@
         <select id="bpOrgSelect"></select>
         <span id="bpRevInfo" class="bp-meta"></span>
         <span id="bpObsInfo" class="bp-meta"></span>
-        <span class="bp-bar-actions">
-          <button type="button" class="btn btn-primary btn-small" id="btnBpObserve" disabled data-i18n="btnBpObserve">Aggiorna dai gateway</button>
-          <button type="button" class="btn btn-secondary btn-small" id="btnBpCheck" disabled data-i18n="btnBpCheck">Verifica</button>
-          <button type="button" class="btn btn-secondary btn-small" id="btnBpPreset" disabled data-i18n="btnBpPreset">Preset…</button>
-          <button type="button" class="btn btn-secondary btn-small" id="btnBpHistory" disabled data-i18n="btnBpHistory">Storico</button>
-          <button type="button" class="btn btn-secondary btn-small" id="btnBpAssistant" disabled><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="btnBpAssistant">Assistente</span></button>
-        </span>
       </div>
 
       <div class="subtab-bar bp-subtab-bar" id="bpSubtabBar" role="tablist">
@@ -1658,7 +1658,7 @@
               <input type="checkbox" id="vwExploited" style="accent-color:var(--primary);"> <span data-i18n="vwLblExploited">Solo sfruttate</span></label>
             <div class="form-group" style="margin:0;"><label for="vwFromDate" data-i18n="vwLblFrom">Da</label><input id="vwFromDate" type="date"></div>
             <div class="form-group" style="margin:0;"><label for="vwText" data-i18n="vwLblSearch">Cerca</label><input id="vwText" type="text" placeholder="CVE, prodotto..." data-i18n-placeholder="phVwText" style="padding-left:10px;"></div>
-            <button class="btn btn-primary" id="vwRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
+            <button class="btn btn-secondary" id="vwRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
           </div>
         </div>
         <div class="panel">
@@ -1684,7 +1684,7 @@
               <input type="checkbox" id="cvePrioHideDeferrable" style="accent-color:var(--primary);">
               <span data-i18n="cveHideDeferrable">Nascondi asset in fermo pianificato</span>
             </label>
-            <button class="btn btn-primary" id="cvePrioRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
+            <button class="btn btn-secondary" id="cvePrioRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
           </div>
         </div>
         <div class="panel">
@@ -1713,7 +1713,7 @@
           <label for="cveReportTenant" style="font-size:13px; font-weight:700; color:var(--text-muted);" data-i18n="cveLblTenant">Sede:</label><select id="cveReportTenant">
             <option value="all" data-i18n="optFilterAll">Filtra per Sede: Tutte</option>
           </select>
-          <button class="btn btn-primary" id="cveReportRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
+          <button class="btn btn-secondary" id="cveReportRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
           <button class="btn btn-secondary" id="cveReportExport" style="width:auto; margin:0;" data-i18n="btnExportCsv"><i class="fa-solid fa-file-csv"></i> Esporta CSV</button>
           <button class="btn btn-secondary" id="cveReportPdf" style="width:auto; margin:0;" data-i18n="cveBtnExportPdf"><i class="fa-solid fa-file-pdf"></i> Esporta PDF</button>
         </div>
@@ -1798,7 +1798,7 @@
               <label for="otIcsSearch" data-i18n="otLblIcsSearch">Cerca advisory / CVE</label>
               <input type="text" id="otIcsSearch" placeholder="ICSA-, CVE-, Modbus..." style="width:100%; padding-left:10px;">
             </div>
-            <button type="button" class="btn btn-primary" id="otIcsRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
+            <button type="button" class="btn btn-secondary" id="otIcsRefresh" style="width:auto; margin:0;" title="Aggiorna" data-i18n-title="titleBtnRefresh" aria-label="Aggiorna" data-i18n-aria-label="titleBtnRefresh"><i class="fa-solid fa-rotate"></i></button>
           </div>
           <div class="table-wrap">
             <table>
@@ -2184,7 +2184,7 @@
           <!-- Telemetria diagnostica dinamica -->
         </div>
         <div style="padding:12px 18px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end;">
-          <button id="btnFooterCloseWlcDiagModal" class="btn btn-secondary" data-i18n="btnClose">Chiudi</button>
+          <button id="btnFooterCloseWlcDiagModal" class="btn btn-secondary" style="width:auto;" data-i18n="btnClose">Chiudi</button>
         </div>
       </div>
     </div>
@@ -2210,7 +2210,7 @@
           <label><input type="radio" name="trafWindow" value="24h"><span data-i18n="optWin24h">24 ore</span></label>
           <label><input type="radio" name="trafWindow" value="7d"><span data-i18n="optWin7d">7 giorni</span></label>
         </div>
-        <button id="btnTrafRefresh" class="btn" style="width:auto; margin:0;"><i class="fa-solid fa-rotate"></i> <span data-i18n="btnRefresh">Aggiorna</span></button>
+        <button id="btnTrafRefresh" class="btn btn-secondary" style="width:auto; margin:0;"><i class="fa-solid fa-rotate"></i> <span data-i18n="btnRefresh">Aggiorna</span></button>
         <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); cursor:pointer;" title="Auto-aggiornamento (30s, in pausa se la scheda non è visibile)" data-i18n-title="lblFlowsAutoRefresh">
           <input type="checkbox" id="trafAutoRefresh" checked style="accent-color:var(--primary);">
           <span data-i18n="lblFlowsAutoRefreshShort">Auto-aggiornamento 30s</span>
@@ -2310,7 +2310,7 @@
         <div style="display:flex; gap:10px; align-items:center;">
           <div class="input-wrapper" style="flex:1;">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input id="flowSiemQueryInput" type="text" placeholder="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-placeholder="phSiemQuery" style="width:100%; padding-left:36px;" aria-label="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-aria-label="phSiemQuery">
+            <input id="flowSiemQueryInput" type="text" placeholder="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-placeholder="phSiemQuery" style="width:100%; min-height:36px; padding-left:36px;" aria-label="Ricerca libera (es. 10.0.1.45, DENY, TCP) oppure campo:valore (es. src_ip:10.0.1.45, action:DENY)" data-i18n-aria-label="phSiemQuery">
           </div>
           <button id="btnFilterSiem" class="btn btn-primary btn-small"><i class="fa-solid fa-filter"></i> <span data-i18n="flowFilterBtn">Filtra</span></button>
         </div>
@@ -2374,7 +2374,7 @@
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <input id="caSearch" type="text"
                    data-i18n-placeholder="phCaSearch" placeholder="Cerca..."
-                   style="padding:6px 12px; border-radius:0; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13px; width:180px;" aria-label="Cerca nelle tabelle..." data-i18n-aria-label="phCaSearch">
+                   style="padding:6px 12px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13px; width:180px;" aria-label="Cerca nelle tabelle..." data-i18n-aria-label="phCaSearch">
             <select id="configGroupSelect" aria-label="Tenant delle configurazioni" data-i18n-aria-label="ariaConfigTenant">
               <option value="all" data-i18n="optFilterAll">Filtra per Sede: Tutte</option>
             </select>
@@ -2755,7 +2755,7 @@
               <span id="mcpToolsCountBadge" class="badge" style="font-size:11px;"></span>
             </div>
             <div class="set-actions" style="margin:0;">
-              <button class="btn btn-primary btn-small" id="btnSaveMcpSettings" style="width:auto;">
+              <button class="btn btn-primary" id="btnSaveMcpSettings" style="width:auto;">
                 <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btnSave">Salva</span>
               </button>
               <span id="mcpSettingsStatus" class="set-status"></span>
@@ -2829,7 +2829,7 @@
       <!-- Rete: interfacce, ARP, DHCP, routing, VPN, SD-WAN, inventario device -->
       <div id="fgtPane-network" class="fgt-pane" style="display:none;">
         <div class="panel">
-          <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <div class="fgt-pills-container subtab-bar">
             <button type="button" class="ca-pill active" id="fgtPill-interfaces" data-fgt-section="network" data-fgt-pill="interfaces" data-i18n="fgtPillInterfaces">Interfacce</button>
             <button type="button" class="ca-pill" id="fgtPill-arp" data-fgt-section="network" data-fgt-pill="arp" data-i18n="fgtPillArp">ARP</button>
             <button type="button" class="ca-pill" id="fgtPill-dhcp" data-fgt-section="network" data-fgt-pill="dhcp" data-i18n="fgtPillDhcp">DHCP</button>
@@ -2859,7 +2859,7 @@
       <!-- Firewall: indirizzi, gruppi, servizi, VIP, IP pool, policy (sola lettura) -->
       <div id="fgtPane-firewall" class="fgt-pane" style="display:none;">
         <div class="panel">
-          <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <div class="fgt-pills-container subtab-bar">
             <button type="button" class="ca-pill active" id="fgtPill-addresses" data-fgt-section="firewall" data-fgt-pill="addresses" data-i18n="fgtPillAddresses">Indirizzi</button>
             <button type="button" class="ca-pill" id="fgtPill-addressGroups" data-fgt-section="firewall" data-fgt-pill="addressGroups" data-i18n="fgtPillAddressGroups">Gruppi Indirizzi</button>
             <button type="button" class="ca-pill" id="fgtPill-services" data-fgt-section="firewall" data-fgt-pill="services" data-i18n="fgtPillServices">Servizi</button>
@@ -2889,7 +2889,7 @@
       <!-- Sicurezza: amministratori, utenti bannati, certificati, revisioni config, profili -->
       <div id="fgtPane-security" class="fgt-pane" style="display:none;">
         <div class="panel">
-          <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <div class="fgt-pills-container subtab-bar">
             <button type="button" class="ca-pill requires-admin" id="fgtPill-admins" data-fgt-section="security" data-fgt-pill="admins" data-i18n="fgtPillAdmins">Amministratori</button>
             <button type="button" class="ca-pill active" id="fgtPill-bannedUsers" data-fgt-section="security" data-fgt-pill="bannedUsers" data-i18n="fgtPillBannedUsers">Utenti Bannati</button>
             <button type="button" class="ca-pill" id="fgtPill-certificates" data-fgt-section="security" data-fgt-pill="certificates" data-i18n="fgtPillCertificates">Certificati</button>
@@ -2912,7 +2912,7 @@
       <!-- WiFi: access point e client associati -->
       <div id="fgtPane-wifi" class="fgt-pane" style="display:none;">
         <div class="panel">
-          <div class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <div class="fgt-pills-container subtab-bar">
             <button type="button" class="ca-pill active" id="fgtPill-wifiAps" data-fgt-section="wifi" data-fgt-pill="wifiAps" data-i18n="fgtPillWifiAps">Access Point</button>
             <button type="button" class="ca-pill" id="fgtPill-wifiClients" data-fgt-section="wifi" data-fgt-pill="wifiClients" data-i18n="fgtPillWifiClients">Client WiFi</button>
           </div>
@@ -3305,7 +3305,7 @@
           <div class="form-group">
             <label for="selfSignedHost" data-i18n="lblSelfSignedHost">Indirizzo IP o nome DNS</label><input type="text" id="selfSignedHost" placeholder="192.0.2.10" style="padding-left:12px;">
           </div>
-          <button id="btnGenerateSelfSigned" class="btn btn-primary btn-small" style="width:auto;" data-i18n="btnSelfSignedGenerate">Genera certificato</button>
+          <button id="btnGenerateSelfSigned" class="btn btn-primary" style="width:auto;" data-i18n="btnSelfSignedGenerate">Genera certificato</button>
         </div>
         <div id="selfSignedStatus" class="set-status"></div>
       </section>
@@ -3323,7 +3323,7 @@
           <div class="form-group" style="max-width:220px;">
             <label for="sessionMaxHours" data-i18n="lblSessionMax">Durata massima (ore)</label><input type="number" id="sessionMaxHours" min="1" max="720" value="12" style="padding-left:12px;">
           </div>
-          <button id="btnSaveSessionSettings" class="btn btn-primary btn-small" style="width:auto;">
+          <button id="btnSaveSessionSettings" class="btn btn-primary" style="width:auto;">
             <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btnSave">Salva</span>
           </button>
         </div>
@@ -3477,7 +3477,7 @@
           <div class="form-group" style="max-width:180px;">
             <label for="pingMonitorInterval" data-i18n="lblPingMonitorInterval">Intervallo (secondi)</label><input type="number" id="pingMonitorInterval" min="5" max="86400" value="60" style="padding-left:12px;">
           </div>
-          <button id="btnSavePingMonitor" class="btn btn-primary btn-small" style="width:auto;">
+          <button id="btnSavePingMonitor" class="btn btn-primary" style="width:auto;">
             <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btnSave">Salva</span>
           </button>
         </div>
@@ -3754,8 +3754,8 @@
           Applica le impostazioni che richiedono un riavvio senza aprire una shell. Il riavvio è eseguito da una unit systemd dedicata: se fallisce, il processo attuale resta in piedi.
         </p>
         <div class="set-actions">
-          <button id="btnUpdateApp" class="btn btn-primary btn-small" style="width:auto;" data-i18n="btnUpdateApp">Aggiorna e riavvia</button>
-          <button id="btnRestartApp" class="btn btn-secondary btn-small" style="width:auto;" data-i18n="btnRestartApp">Riavvia l'applicazione</button>
+          <button id="btnUpdateApp" class="btn btn-primary" style="width:auto;" data-i18n="btnUpdateApp">Aggiorna e riavvia</button>
+          <button id="btnRestartApp" class="btn btn-secondary" style="width:auto;" data-i18n="btnRestartApp">Riavvia l'applicazione</button>
         </div>
         <div id="updateAvailable" class="set-status"></div>
         <div id="restartAppHint" class="set-status"></div>
@@ -3919,10 +3919,10 @@
               <option value="24" data-i18n="ifOptPreset24h">Manutenzione +24 Ore</option>
               <option value="permanent" data-i18n="ifOptPresetPermanent">Perenne (Non Usata / Progetto)</option>
             </select>
-            <button id="ifBtnBulkSave" class="btn btn-primary btn-sm" style="margin:0; font-size:11px;">
+            <button id="ifBtnBulkSave" class="btn btn-primary btn-sm" style="margin:0;">
               <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="ifBtnBulkSave">Applica Modifiche</span>
             </button>
-            <button id="ifBtnBulkClear" class="btn btn-secondary btn-sm" style="margin:0; font-size:11px;">
+            <button id="ifBtnBulkClear" class="btn btn-secondary btn-sm" style="margin:0;">
               <i class="fa-solid fa-trash-can"></i> <span data-i18n="ifBtnBulkClear">Annulla Soppressioni</span>
             </button>
           </div>
@@ -3951,6 +3951,18 @@
 
     <!-- TAB: NetSec Audit -->
     <div id="tab-netsec-audit" class="tab-content" role="tabpanel" tabindex="0">
+      <div class="page-head">
+        <div class="page-head-text">
+          <h2 data-i18n="nsaTitle">Audit di sicurezza</h2>
+          <p data-i18n="nsaDesc">Valutazione automatizzata delle policy di sicurezza, regole di accesso, cifrari e hardening degli apparati di rete gestiti.</p>
+        </div>
+        <div class="page-head-actions">
+          <!-- Evidence for auditors, for the tenant chosen in the global selector. -->
+          <button id="btnNetworkStatusReport" class="btn btn-secondary" type="button"><i class="fa-solid fa-file-word"></i> <span data-i18n="nsaStatusReportBtn">Report stato rete (.docx)</span></button>
+          <button id="btnStatusSnapshots" class="btn btn-secondary" type="button"><i class="fa-solid fa-clock-rotate-left"></i> <span data-i18n="nssBtn">Storico e confronto</span></button>
+        </div>
+      </div>
+
       <!-- Sub-tab switcher per NetSec Audit -->
       <div id="netsecSubtabNav" class="subtab-bar">
         <button id="subtabBtnAuditScan" class="btn btn-secondary active" data-subtab="scan">
@@ -3970,18 +3982,6 @@
 
       <!-- Sotto-tab 1: Scansione Automatica & Compliance -->
       <div id="netsecSubtabScan">
-      <div class="page-head">
-        <div class="page-head-text">
-          <h2 data-i18n="nsaTitle">Audit di sicurezza</h2>
-          <p data-i18n="nsaDesc">Valutazione automatizzata delle policy di sicurezza, regole di accesso, cifrari e hardening degli apparati di rete gestiti.</p>
-        </div>
-        <div class="page-head-actions">
-          <!-- Evidence for auditors, for the tenant chosen in the global selector. -->
-          <button id="btnNetworkStatusReport" class="btn btn-secondary" type="button"><i class="fa-solid fa-file-word"></i> <span data-i18n="nsaStatusReportBtn">Report stato rete (.docx)</span></button>
-          <button id="btnStatusSnapshots" class="btn btn-secondary" type="button"><i class="fa-solid fa-clock-rotate-left"></i> <span data-i18n="nssBtn">Storico e confronto</span></button>
-        </div>
-      </div>
-
       <!-- 1. Cosa analizzare: origine della config + benchmark, poi l'azione. -->
       <div class="panel nsa-setup">
         <div class="nsa-setup-grid">
@@ -4169,7 +4169,7 @@
     <div id="netsecSubtabChecklist" style="display:none;">
       <div class="hero" style="grid-template-columns:1fr; margin-bottom:18px;">
         <div class="hero-card">
-          <h2 style="margin:0 0 10px; font-family:var(--font-display); font-size:25px; letter-spacing:-.03em;" data-i18n="titleChecklistAuditHeader">Checklist Audit Manutenzione Firewall</h2>
+          <h3 style="margin:0 0 6px;" data-i18n="titleChecklistAuditHeader">Checklist Audit Manutenzione Firewall</h3>
           <p style="margin:0; color:var(--text-muted); font-size:14px; line-height:1.55; max-width:75ch;" data-i18n="descChecklistAudit">
             Guida passo-passo per l'audit di manutenzione dei firewall dei clienti. Compila i rilievi sulle 9 sezioni di sicurezza, registra le evidenze e genera la relazione di audit finale.
           </p>
@@ -4941,7 +4941,7 @@
           <textarea id="ipiInput" rows="3" placeholder="192.0.2.10"></textarea>
         </div>
         <div class="ipi-actions">
-          <button type="button" id="btnIpiRun" class="btn btn-primary btn-small" aria-describedby="ipiDevReason">
+          <button type="button" id="btnIpiRun" class="btn btn-primary" aria-describedby="ipiDevReason">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="ipiRun">Analizza</span>
           </button>
           <p id="ipiScope" class="form-hint" data-i18n="ipiPhaseNote">Esposizione dalla configurazione, non attivit&agrave; osservata.</p>
@@ -5008,7 +5008,7 @@
     </div>
 
     <div class="panel">
-      <div id="fgtLivePills" class="fgt-pills-container" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+      <div id="fgtLivePills" class="fgt-pills-container subtab-bar">
         <button type="button" class="ca-pill active" id="fgtPill-policyLookup" data-fgt-section="live" data-fgt-pill="policyLookup" data-i18n="fgtPillPolicyLookup">Verifica Policy</button>
         <button type="button" class="ca-pill" id="fgtPill-sessions" data-fgt-section="live" data-fgt-pill="sessions" data-i18n="fgtPillSessions">Sessioni</button>
         <button type="button" class="ca-pill" id="fgtPill-logs" data-fgt-section="live" data-fgt-pill="logs" data-i18n="fgtPillLogs">Log</button>
@@ -5732,7 +5732,7 @@
       <div class="modal-header">
         <h3 data-i18n="titleSubnetScan"><i class="fa-solid fa-magnifying-glass-location" style="color: var(--primary);"></i> Scansione Subnet</h3>
         <div style="display:flex; align-items:center; gap:8px;">
-          <button type="button" class="btn btn-secondary btn-small" id="btnScanRunBackground" style="display:none; width:auto; font-size:11px; padding:3px 8px; margin:0;" data-i18n="btnRunInBackground"><i class="fa-solid fa-window-minimize"></i> Esegui in background</button>
+          <button type="button" class="btn btn-secondary btn-small" id="btnScanRunBackground" style="display:none; width:auto; margin:0;" data-i18n="btnRunInBackground"><i class="fa-solid fa-window-minimize"></i> Esegui in background</button>
           <i class="fa-solid fa-xmark modal-close" id="btnCloseSubnetScan"></i>
         </div>
       </div>
@@ -5756,14 +5756,10 @@
                       color: var(--text); width: 100%; box-sizing: border-box;
                       transition: var(--transition);">
         <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="22"
-                  style="margin:0; width:auto; padding:3px 8px;">SSH 22</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="23"
-                  style="margin:0; width:auto; padding:3px 8px;">Telnet 23</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="443"
-                  style="margin:0; width:auto; padding:3px 8px;">HTTPS 443</button>
-          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="8443"
-                  style="margin:0; width:auto; padding:3px 8px;">8443</button>
+          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="22" style="margin:0; width:auto;">SSH 22</button>
+          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="23" style="margin:0; width:auto;">Telnet 23</button>
+          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="443" style="margin:0; width:auto;">HTTPS 443</button>
+          <button type="button" class="btn btn-small" data-action="add-scan-port" data-port="8443" style="margin:0; width:auto;">8443</button>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;"
              data-i18n="hintScanPorts">Vuoto = solo ping. Massimo 16 porte.</div>
@@ -5779,11 +5775,12 @@
         </select>
       </div>
 
+      <div class="modal-actions">
       <button class="btn btn-primary" id="btnAvviaScan"
-              style="width: 100%; margin: 0;"
               data-i18n="btnStartScan">
         <i class="fa-solid fa-satellite-dish"></i> Avvia Scansione
       </button>
+      </div>
 
       <div id="subnetScanResults" style="display: none; margin-top: 20px;">
         <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;"
@@ -5809,12 +5806,9 @@
                   style="padding: 6px 8px; border-radius: 0; background: var(--surface-2);
                          border: 1px solid var(--border); color: var(--text);
                          font-size: 12px; cursor: pointer;"></select>
-          <button class="btn btn-small" id="btnScanVerify"
-                  style="margin:0; width:auto; padding:5px 10px;" disabled></button>
-          <button class="btn btn-small" id="btnScanSelectVerified"
-                  style="display:none; margin:0; width:auto; padding:5px 10px;"></button>
-          <button class="btn btn-primary btn-small" id="btnScanAddSelected"
-                  style="margin:0; width:auto; padding:5px 10px;" disabled></button>
+          <button class="btn btn-small" id="btnScanVerify" style="margin:0; width:auto;" disabled></button>
+          <button class="btn btn-small" id="btnScanSelectVerified" style="display:none; margin:0; width:auto;"></button>
+          <button class="btn btn-primary btn-small" id="btnScanAddSelected" style="margin:0; width:auto;" disabled></button>
         </div>
       </div>
     </div>
@@ -5878,12 +5872,12 @@
           <input type="checkbox" id="fgtMgrKeepalive" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;">
           <label for="fgtMgrKeepalive" style="font-size:12px; cursor:pointer;" data-i18n="lblFgtKeepalive">Sessione persistente: tieni aperta la connessione HTTPS e riusala tra una chiamata e l'altra</label>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-primary" id="btnSaveFgtMgrTarget" style="width:auto;" data-i18n="btnFgtMgrSave">
-            <i class="fa-solid fa-floppy-disk"></i> Salva
-          </button>
-          <button class="btn btn-secondary" id="btnResetFgtMgrForm" style="width:auto;" data-i18n="btnFgtMgrReset">
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btnResetFgtMgrForm" data-i18n="btnFgtMgrReset">
             <i class="fa-solid fa-eraser"></i> Nuovo target
+          </button>
+          <button class="btn btn-primary" id="btnSaveFgtMgrTarget" data-i18n="btnFgtMgrSave">
+            <i class="fa-solid fa-floppy-disk"></i> Salva
           </button>
         </div>
         <div id="fgtMgrStatus" style="font-size:12px; color:var(--text-muted); margin-top:8px;"></div>
@@ -6416,8 +6410,8 @@
       </section>
       <p id="bpAssistError" class="form-hint" role="alert" style="color:var(--danger);"></p>
       <pre id="bpAssistNotes" class="bp-assist-notes" hidden></pre>
-      <div class="modal-actions" style="justify-content:space-between;">
-        <button type="button" class="btn btn-secondary btn-small" id="btnBpInstructions" disabled><i class="fa-solid fa-book" aria-hidden="true"></i> <span data-i18n="btnBpInstructions">Istruzioni assistente</span></button>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="btnBpInstructions" disabled><i class="fa-solid fa-book" aria-hidden="true"></i> <span data-i18n="btnBpInstructions">Istruzioni assistente</span></button>
         <button type="button" class="btn btn-secondary" data-close-modal="bpAssistantModal" data-i18n="btnClose">Chiudi</button>
       </div>
     </div>
@@ -6827,10 +6821,11 @@
         </div>
       </div>
 
-      <button class="btn btn-primary" id="btnBulkRun"
-              style="margin-top:16px; background:var(--cta); color:var(--cta-text);" data-i18n="btnBulkRun">
+      <div class="modal-actions">
+      <button class="btn btn-primary" id="btnBulkRun" data-i18n="btnBulkRun">
         <i class="fa-solid fa-paper-plane"></i> Esegui sui dispositivi
       </button>
+      </div>
 
       <div id="bulkResults" style="display:none; margin-top:18px;">
         <div id="bulkStatus" style="font-size:12px; color:var(--text-muted); margin-bottom:6px;"></div>
@@ -6881,13 +6876,13 @@
           <div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
               <label style="font-size:11px; color:var(--text-muted); text-transform:uppercase; font-weight:700; letter-spacing:0.5px;" data-i18n="lblExportColumns">Colonne</label>
-              <button class="btn btn-secondary btn-small" id="btnExportColsToggle" style="width:auto; margin:0; font-size:11px; padding:2px 6px;" data-i18n="btnExportSelectAll">Tutte / nessuna</button>
+              <button class="btn btn-secondary btn-small" id="btnExportColsToggle" style="width:auto; margin:0;" data-i18n="btnExportSelectAll">Tutte / nessuna</button>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
-              <button class="btn btn-secondary btn-small" id="btnExportPresetDevDefault" style="width:auto; margin:0; font-size:10px; padding:2px 6px;" data-i18n="btnPresetDefault">Predefinito</button>
-              <button class="btn btn-secondary btn-small" id="btnExportPresetDevAll" style="width:auto; margin:0; font-size:10px; padding:2px 6px;" data-i18n="btnPresetAll">Tutte</button>
-              <button class="btn btn-secondary btn-small" id="btnExportPresetDevHw" style="width:auto; margin:0; font-size:10px; padding:2px 6px;" data-i18n="btnPresetHardware">Hardware &amp; Seriali</button>
-              <button class="btn btn-secondary btn-small" id="btnExportPresetDevNet" style="width:auto; margin:0; font-size:10px; padding:2px 6px;" data-i18n="btnPresetNetwork">Rete &amp; Sonda</button>
+              <button class="btn btn-secondary btn-small" id="btnExportPresetDevDefault" style="width:auto; margin:0;" data-i18n="btnPresetDefault">Predefinito</button>
+              <button class="btn btn-secondary btn-small" id="btnExportPresetDevAll" style="width:auto; margin:0;" data-i18n="btnPresetAll">Tutte</button>
+              <button class="btn btn-secondary btn-small" id="btnExportPresetDevHw" style="width:auto; margin:0;" data-i18n="btnPresetHardware">Hardware &amp; Seriali</button>
+              <button class="btn btn-secondary btn-small" id="btnExportPresetDevNet" style="width:auto; margin:0;" data-i18n="btnPresetNetwork">Rete &amp; Sonda</button>
             </div>
             <div id="exportColumnList" style="max-height:260px; overflow-y:auto; border:1px solid var(--border); background:var(--surface-2); padding:6px;"></div>
           </div>
@@ -6967,7 +6962,7 @@
             (<span id="clsColumnCount">0</span>): <span id="clsColumnSummary" class="cls-x-muted"></span>
           </summary>
           <div style="display:flex; justify-content:flex-end; margin:6px 0;">
-            <button type="button" class="btn btn-secondary btn-small" id="btnClsColsToggle" style="width:auto; margin:0; font-size:11px; padding:2px 6px;" data-i18n="btnExportSelectAll">Tutte / nessuna</button>
+            <button type="button" class="btn btn-secondary btn-small" id="btnClsColsToggle" style="width:auto; margin:0;" data-i18n="btnExportSelectAll">Tutte / nessuna</button>
           </div>
           <div id="clsColumnList" class="cls-x-columnlist"></div>
         </details>
@@ -7042,7 +7037,7 @@
         <!-- Dynamic Agent Telemetry & Remote Control Buttons -->
       </div>
       <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end;">
-        <button class="btn btn-sm" data-action="close-agent-control-modal" style="padding:6px 16px;" data-i18n="btnClose">Chiudi</button>
+        <button class="btn" style="width:auto;" data-action="close-agent-control-modal" data-i18n="btnClose">Chiudi</button>
       </div>
     </div>
   </div>
@@ -7113,8 +7108,8 @@
         </div>
       </form>
       <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end; gap:10px;">
-        <button type="button" class="btn btn-secondary btn-small" data-action="close-modal-notify-rule" style="width:auto; margin:0;" data-i18n="btnCancel">Annulla</button>
-        <button type="button" id="btnSubmitNotifyRule" class="btn btn-primary btn-small" style="width:auto; margin:0;" data-i18n="btnSave">Salva</button>
+        <button type="button" class="btn btn-secondary" data-action="close-modal-notify-rule" style="width:auto; margin:0;" data-i18n="btnCancel">Annulla</button>
+        <button type="button" id="btnSubmitNotifyRule" class="btn btn-primary" style="width:auto; margin:0;" data-i18n="btnSave">Salva</button>
       </div>
     </div>
   </div>
@@ -7126,7 +7121,7 @@
       <strong id="floatingScanTitle" style="font-size:12px;">Scansione in corso...</strong>
       <span id="floatingScanSubtitle" style="font-size:11px; color:var(--text-muted);">0%</span>
     </div>
-    <button type="button" class="btn btn-primary btn-small" style="width:auto; margin:0 0 0 8px; padding:3px 8px; font-size:11px;" data-i18n="btnViewResults">Apri</button>
+    <button type="button" class="btn btn-primary btn-small" style="width:auto; margin:0 0 0 8px;" data-i18n="btnViewResults">Apri</button>
   </div>
 
   <!-- Modal: Create Redundancy Group Modal -->
@@ -7160,8 +7155,8 @@
         </div>
       </div>
       <div style="padding:12px 20px; border-top:1px solid var(--border); background:var(--surface-2); display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn btn-secondary btn-small" data-action="close-create-redundancy" style="width:auto;" data-i18n="btnCancel">Annulla</button>
-        <button class="btn btn-primary btn-small" id="btnSubmitCreateRedundancy" style="width:auto; background:var(--cta); color:var(--cta-text);" data-i18n="btnSubmitCreateHa">
+        <button class="btn btn-secondary" data-action="close-create-redundancy" style="width:auto;" data-i18n="btnCancel">Annulla</button>
+        <button class="btn btn-primary" id="btnSubmitCreateRedundancy" style="width:auto; background:var(--cta); color:var(--cta-text);" data-i18n="btnSubmitCreateHa">
           <i class="fa-solid fa-plus"></i> Crea Gruppo
         </button>
       </div>
@@ -7177,10 +7172,10 @@
           <span data-i18n="titleAuditModalPreview">SentinelNet — Anteprima Report Compliance</span>
         </h3>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button id="auditModalBtnPdf" class="btn btn-small btn-primary" style="width:auto; margin:0; font-weight:bold; font-size:12px; cursor:pointer;" title="Scarica PDF" data-i18n-title="titleBtnDownloadPdf"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">Scarica PDF</span></button>
-          <button id="auditModalBtnDoc" class="btn btn-small" style="width:auto; margin:0; font-weight:bold; font-size:12px; cursor:pointer;" title="Scarica Documento Microsoft Word (.docx)" data-i18n-title="titleDownloadDocx"><i class="fa-solid fa-file-word"></i> <span data-i18n="btnDocx">Scarica DOCX</span></button>
-          <button id="auditModalBtnPrint" class="btn btn-small" style="width:auto; margin:0; font-weight:bold; font-size:12px; cursor:pointer;" title="Stampa o Salva in PDF Vettoriale" data-i18n-title="titlePrintVector"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrintVector">Stampa / PDF Vettoriale</span></button>
-          <button id="auditModalBtnHtml" class="btn btn-small" style="width:auto; margin:0; font-weight:bold; font-size:12px; cursor:pointer;" title="Scarica HTML" data-i18n-title="titleDownloadHtml"><i class="fa-solid fa-code"></i> <span data-i18n="btnHtml">Scarica HTML</span></button>
+          <button id="auditModalBtnPdf" class="btn btn-small btn-primary" style="width:auto; margin:0; cursor:pointer;" title="Scarica PDF" data-i18n-title="titleBtnDownloadPdf"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">Scarica PDF</span></button>
+          <button id="auditModalBtnDoc" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica Documento Microsoft Word (.docx)" data-i18n-title="titleDownloadDocx"><i class="fa-solid fa-file-word"></i> <span data-i18n="btnDocx">Scarica DOCX</span></button>
+          <button id="auditModalBtnPrint" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Stampa o Salva in PDF Vettoriale" data-i18n-title="titlePrintVector"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrintVector">Stampa / PDF Vettoriale</span></button>
+          <button id="auditModalBtnHtml" class="btn btn-small" style="width:auto; margin:0; cursor:pointer;" title="Scarica HTML" data-i18n-title="titleDownloadHtml"><i class="fa-solid fa-code"></i> <span data-i18n="btnHtml">Scarica HTML</span></button>
           <button id="auditModalBtnClose" style="border:none; background:transparent; color:var(--text-muted); font-size:17px; cursor:pointer; padding:4px 8px; margin-left:6px;"><i class="fa-solid fa-xmark"></i></button>
         </div>
       </div>
@@ -7247,7 +7242,7 @@
     <div style="background:var(--surface); border:1px solid var(--border-strong); box-shadow:var(--shadow-float); width:90%; max-width:560px; padding:24px; max-height:90vh; overflow-y:auto;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h3 id="modalMcpGuideTitle" style="margin:0; font-size:16px;"><i class="fa-solid fa-compass" style="color:var(--primary); margin-right:8px;"></i> <span data-i18n="modalMcpGuideTitle">Procedura Guidata Connessione Client MCP</span></h3>
-        <button type="button" class="btn btn-secondary btn-small" id="btnCloseMcpGuide" aria-label="Chiudi guida" data-i18n-aria-label="btnMcpGuideClose" style="width:auto; padding:4px 8px;"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="btn btn-secondary btn-small" id="btnCloseMcpGuide" aria-label="Chiudi guida" data-i18n-aria-label="btnMcpGuideClose" style="width:auto;"><i class="fa-solid fa-xmark"></i></button>
       </div>
       
       <div class="mcp-modal-steps" style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.5;">
@@ -7277,7 +7272,7 @@
       </div>
 
       <div style="margin-top:20px; display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-primary btn-small" id="btnConfirmMcpGuide" style="width:auto;" data-i18n="btnMcpGuideClose">Ho capito, chiudi</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmMcpGuide" style="width:auto;" data-i18n="btnMcpGuideClose">Ho capito, chiudi</button>
       </div>
     </div>
   </div>
@@ -7293,9 +7288,9 @@
         <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-muted); line-height:1.5;" data-i18n="tutHubDesc">Scegli un tour guidato interattivo per imparare a usare l'applicazione o ripassare le procedure operative.</p>
         <div id="tutorialsHubList" class="tutorial-hub-grid"></div>
       </div>
-      <div class="modal-actions" style="margin-top:0; padding:12px 20px; background:var(--surface-2); display:flex; justify-content:space-between; align-items:center;">
-        <button type="button" class="btn btn-secondary btn-small" id="btnResetTutorials" data-i18n="tutResetPrompts">Ripristina avvisi introduttivi</button>
-        <button type="button" class="btn btn-primary btn-small" data-close-modal="modalTutorialsHub" data-i18n="tutBtnClose">Chiudi</button>
+      <div class="modal-actions" style="margin-top:0; padding:12px 20px; background:var(--surface-2);">
+        <button type="button" class="btn btn-secondary" id="btnResetTutorials" data-i18n="tutResetPrompts">Ripristina avvisi introduttivi</button>
+        <button type="button" class="btn btn-primary" data-close-modal="modalTutorialsHub" data-i18n="tutBtnClose">Chiudi</button>
       </div>
     </div>
   </div>

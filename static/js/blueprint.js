@@ -131,7 +131,7 @@
     function renderBar() {
         // The bar's buttons ship disabled: every handler needs bpState, which only
         // exists once an organization has loaded.
-        document.querySelectorAll('.bp-bar button').forEach((b) => { b.disabled = false; });
+        document.querySelectorAll('#bpHeadActions button').forEach((b) => { b.disabled = false; });
         if ($('btnBpInstructions')) $('btnBpInstructions').disabled = false;
         const info = bpState.rev_info;
         $('bpRevInfo').textContent = info ? tr('bpRevInfo', { rev: info.rev, at: info.at, by: info.by || '—' }) : tr('bpRevNone');

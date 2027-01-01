@@ -89,7 +89,7 @@
             // prevenire una breakout di stringa JS dentro l'attributo.
             const jsStr = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             btnWrap.innerHTML = entries.map(([name], idx) =>
-                `<button class="btn btn-secondary btn-small vw-vendor-btn${idx === 0 ? ' active' : ''}" data-term="${escapeHtml(name)}" data-action="vw-select-vendor" style="width:auto; margin:0;">${escapeHtml(name)}</button>`
+                `<button class="chip-choice vw-vendor-btn" aria-pressed="${idx === 0}" data-term="${escapeHtml(name)}" data-action="vw-select-vendor">${escapeHtml(name)}</button>`
             ).join('');
             if (entries.length) {
                 // Nessuna query EUVD automatica all'apertura: il fetch parte solo
@@ -117,7 +117,7 @@
     function vwSelectVendor(term, btnEl) {
         window._vwVendor = term;
         vwState.vendor = term;
-        document.querySelectorAll('.vw-vendor-btn').forEach(b => b.classList.toggle('active', b === btnEl));
+        document.querySelectorAll('.vw-vendor-btn').forEach(b => b.setAttribute('aria-pressed', String(b === btnEl)));
         vwFetch();
     }
 

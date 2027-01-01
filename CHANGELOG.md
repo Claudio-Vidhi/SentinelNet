@@ -51,6 +51,11 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - Filters with up to four short options (time window, action, delivery status,
   table density) show them side by side instead of in a drop-down list.
 - Sorted table columns are marked with an arrow, no longer with a triangle.
+- Buttons, tabs and filters have one shape per function on every page: what stands
+  on one line has one height, every tab has the same blue underline, and dialogs
+  end with Cancel and then the main action, on the right.
+- Page commands are to the right of the title on Inventory, Discovered devices and
+  Blueprint too, and on Audit the tabs are below the title like everywhere else.
 - `DESIGN.md` describes the blue interface the app ships, not the laminate panel
   it replaced in August.
 

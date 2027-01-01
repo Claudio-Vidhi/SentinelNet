@@ -295,9 +295,9 @@ async function _loadNotifyRules() {
                     </label>
                 </td>
                 <td style="white-space:nowrap;">
-                    <button type="button" class="btn btn-small btn-secondary" data-action="edit-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="${escapeHtml(tr('uiEdit'))}"><i class="fa-solid fa-pen"></i></button>
-                    <button type="button" class="btn btn-small btn-secondary" data-action="test-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px;" title="${escapeHtml(tr('notifyRuleTestTitle'))}"><i class="fa-solid fa-paper-plane"></i></button>
-                    <button type="button" class="btn btn-small btn-secondary" data-action="delete-notify-rule" data-id="${r.id}" style="width:auto; margin:0; padding:3px 8px; font-size:11px; color:var(--danger);" title="${escapeHtml(tr('uiDelete'))}"><i class="fa-solid fa-trash"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="edit-notify-rule" data-id="${r.id}" style="width:auto; margin:0;" title="${escapeHtml(tr('uiEdit'))}"><i class="fa-solid fa-pen"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="test-notify-rule" data-id="${r.id}" style="width:auto; margin:0;" title="${escapeHtml(tr('notifyRuleTestTitle'))}"><i class="fa-solid fa-paper-plane"></i></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="delete-notify-rule" data-id="${r.id}" style="width:auto; margin:0; color:var(--danger);" title="${escapeHtml(tr('uiDelete'))}"><i class="fa-solid fa-trash"></i></button>
                 </td>
             </tr>
         `;
