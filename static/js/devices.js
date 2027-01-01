@@ -1944,7 +1944,7 @@
             <table style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
               <thead>
                 <tr style="position:sticky; top:0; background:var(--surface-3); border-bottom:1px solid var(--border); z-index:1;">
-                  ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text-bright); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}
+                  ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>
@@ -2506,7 +2506,7 @@
             if (term && !label.toLowerCase().includes(term)) return;
             const isChecked = selectedSet.has(d.IP);
             const row = document.createElement('label');
-            row.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 6px; border-radius:4px; cursor:pointer; background:var(--bg-card);';
+            row.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 6px; border-radius:4px; cursor:pointer;';
             row.innerHTML = `
                 <input type="checkbox" aria-label="${escapeHtml(label)}" value="${escapeHtml(d.IP)}" ${isChecked ? 'checked' : ''} data-sched-dev-ip="1">
                 <span><strong>${escapeHtml(d.IP)}</strong> &mdash; ${escapeHtml(d.Hostname || '')} <small style="color:var(--text-muted);">(${escapeHtml(orgLabel(d.Group || ''))})</small></span>
@@ -2548,7 +2548,7 @@
         listWrap.innerHTML = '';
         if (!_schedulesCache || _schedulesCache.length === 0) {
             listWrap.innerHTML = `
-                <div style="padding: 24px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: 8px;">
+                <div style="padding: 24px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 8px;">
                     <i class="fa-solid fa-calendar-xmark" style="font-size: 28px; margin-bottom: 8px; opacity: 0.6;"></i>
                     <p style="margin: 0; font-size: 13px;">${escapeHtml(tr('schedNoSchedules'))}</p>
                 </div>
@@ -2559,7 +2559,7 @@
         _schedulesCache.forEach(s => {
             const card = document.createElement('div');
             card.className = 'panel';
-            card.style.cssText = 'padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-direction: column; gap: 8px;';
+            card.style.cssText = 'padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px;';
 
             const nextDate = s.next_run_ts ? new Date(s.next_run_ts * 1000).toLocaleString() : tr('schedNeverRun');
             const lastDate = s.last_run_ts ? new Date(s.last_run_ts * 1000).toLocaleString() : tr('schedNeverRun');
@@ -2574,7 +2574,7 @@
             } else if (s.last_status === 'running') {
                 statusBadge = `<span class="badge" style="background:rgba(59,130,246,0.15); color:var(--primary);"><i class="fa-solid fa-circle-notch fa-spin"></i> ${escapeHtml(tr('schedStatusRunning'))}</span>`;
             } else {
-                statusBadge = `<span class="badge" style="background:var(--bg-surface); color:var(--text-muted);">${escapeHtml(tr('schedStatusIdle'))}</span>`;
+                statusBadge = `<span class="badge" style="background:var(--surface-3); color:var(--text-muted);">${escapeHtml(tr('schedStatusIdle'))}</span>`;
             }
 
             const deviceScopeLabel = (s.devices && s.devices.length > 0)
@@ -2588,9 +2588,9 @@
                     <div>
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
                             <strong style="font-size: 13.5px;">${escapeHtml(s.name)}</strong>
-                            <span class="badge" style="background: var(--bg-surface); color: var(--text-color);"><i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> ${escapeHtml(s.tenant === 'all' ? tr('optFilterAll') : s.tenant)}</span>
-                            <span class="badge" style="background: var(--bg-surface); color: var(--text-muted);"><i class="fa-solid fa-clock"></i> ${escapeHtml(tr('schedEveryInterval', { m: s.interval_minutes }))}</span>
-                            <span class="badge" style="background: var(--bg-surface); color: var(--text-muted);"><i class="fa-solid fa-network-wired"></i> ${escapeHtml(deviceScopeLabel)}</span>
+                            <span class="badge" style="background: var(--surface-3); color: var(--text);"><i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> ${escapeHtml(s.tenant === 'all' ? tr('optFilterAll') : s.tenant)}</span>
+                            <span class="badge" style="background: var(--surface-3); color: var(--text-muted);"><i class="fa-solid fa-clock"></i> ${escapeHtml(tr('schedEveryInterval', { m: s.interval_minutes }))}</span>
+                            <span class="badge" style="background: var(--surface-3); color: var(--text-muted);"><i class="fa-solid fa-network-wired"></i> ${escapeHtml(deviceScopeLabel)}</span>
                         </div>
                         <div style="font-size: 11.5px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap;">
                             <span>${escapeHtml(tr('schedNextRun', { time: nextDate }))}</span>
@@ -2606,7 +2606,7 @@
                         </label>
                     </div>
                 </div>
-                <div style="display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-color); margin-top: 2px;">
+                <div style="display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: 2px;">
                     ${isWrite ? `
                     <button type="button" class="btn btn-secondary btn-small" data-action="run-sched" data-id="${s.id}" title="${escapeHtml(tr('schedRunNow'))}">
                         <i class="fa-solid fa-play" style="color:var(--success);"></i> ${escapeHtml(tr('schedRunNow'))}
@@ -2768,7 +2768,7 @@
             let html = `
                 <table style="width:100%; border-collapse:collapse; font-size:12px;">
                     <thead>
-                        <tr style="border-bottom:1px solid var(--border-color); text-align:left;">
+                        <tr style="border-bottom:1px solid var(--border); text-align:left;">
                             <th style="padding:6px 8px;">${escapeHtml(tr('schedColTime'))}</th>
                             <th style="padding:6px 8px;">${escapeHtml(tr('schedColTenant'))}</th>
                             <th style="padding:6px 8px;">${escapeHtml(tr('schedColDevices'))}</th>
@@ -2789,7 +2789,7 @@
                     stBadge = `<span class="badge" style="background:rgba(234,179,8,0.15); color:var(--warning);">${escapeHtml(tr('schedStatusPartial'))}</span>`;
                 }
                 html += `
-                    <tr style="border-bottom:1px solid var(--border-color);">
+                    <tr style="border-bottom:1px solid var(--border);">
                         <td style="padding:6px 8px; white-space:nowrap;">${escapeHtml(dStr)}</td>
                         <td style="padding:6px 8px;">${escapeHtml(l.tenant)}</td>
                         <td style="padding:6px 8px;">${l.device_count}</td>

@@ -36,6 +36,12 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - On a phone the Endpoint filters fold behind a *Filters* button, which shows how
   many are set, so the table starts on the first screen.
 - White text on a destructive button being pressed is readable in the light theme.
+- On Discovered devices the lamps follow the number: grey at zero, amber or red
+  only when there is something to check or a conflict to solve.
+- Traffic says when the state of the syslog listener cannot be read, instead of
+  hiding the notice.
+- Scheduled triage cards have their border and background back, and the cards of
+  discovered neighbours on Vulnerabilities no longer look clickable as a whole.
 
 ### Changed
 

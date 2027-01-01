@@ -2697,5 +2697,16 @@ class TestDelegatedListenersBindRealIds(unittest.TestCase):
                 self.assertIn("getElementById('%s')" % el, js)
 
 
+class CssVariablesExist(unittest.TestCase):
+    def test_every_css_variable_without_fallback_is_defined(self):
+        # An undefined var() drops the whole declaration without a word: the
+        # scheduled triage cards shipped with no border and no background.
+        src = frontend_source()
+        used = set(re.findall(r"var\((--[\w-]+)\s*\)", src))
+        defined = set(re.findall(r"(--[\w-]+)[\"']?\s*[:,]", src))
+        # --x is the placeholder name two comments use.
+        self.assertEqual(set(), used - defined - {"--x"})
+
+
 if __name__ == "__main__":
     unittest.main()

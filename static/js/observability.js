@@ -629,7 +629,9 @@
         if (!banner) return;
         try {
             const res = await apiFetch('/api/observability/health');
-            if (!res || !res.ok) { banner.style.display = 'none'; return; }
+            // 403: not an admin, nothing to say. No response: apiFetch already told the user.
+            if (!res || res.status === 403) { banner.style.display = 'none'; return; }
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const h = await res.json();
             const listeners = h.listeners || {};
             const anyActive = Object.values(listeners).some(l => l && l.active);
@@ -647,7 +649,10 @@
             } else {
                 banner.style.display = 'none';
             }
-        } catch (e) { banner.style.display = 'none'; }
+        } catch (e) {
+            banner.textContent = tr('obsHealthUnavailable');
+            banner.style.display = 'block';
+        }
     }
 
     function startFlowsAutoRefresh() {

@@ -1211,10 +1211,8 @@ details[open] > div[id*="Menu"],
 }
 .cls-kpi-dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
 .cls-kpi-dot.warn { background: var(--lamp-warn); }
-.cls-kpi-dot.ai { background: var(--cta); }
 .cls-kpi-dot.fault { background: var(--lamp-fault); }
 .cls-kpi-dot.idle { background: var(--lamp-idle); }
-.cls-kpi-dot.up { background: var(--lamp-up); }
 .cls-kpi-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .cls-kpi-val { font-family: var(--font-data); font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .cls-kpi-sub { font-size: 11.5px; color: var(--text-soft); white-space: nowrap; }

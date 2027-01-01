@@ -580,9 +580,6 @@
                 border: 2px solid var(--border);
                 border-radius: 0;
                 padding: 14px;
-                cursor: pointer;
-                transition: all 0.2s ease;
-                user-select: none;
             `;
             card.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
@@ -605,10 +602,6 @@
                     ${tr('btnAnalyzeVuln')}
                 </button>
             `;
-            card.onmouseenter = () => card.style.borderColor = 'var(--warning)';
-            card.onmouseleave = () => {
-                if (!card.dataset.checked) card.style.borderColor = 'var(--border)';
-            };
             grid.appendChild(card);
 
             const resultArea = document.createElement("div");
@@ -646,7 +639,6 @@
         btnEl.disabled = true;
         btnEl.innerHTML = tr('scanningEuvd');
         card.style.borderColor = 'var(--primary)';
-        card.dataset.checked = '1';
 
         // Usa il vendor realmente rilevato sul nodo (CDP/LLDP o riclassificato a
         // mano); solo se assente lo deduce dalla versione. MAI usare l'hostname

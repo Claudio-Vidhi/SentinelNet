@@ -154,7 +154,7 @@ function renderWlcStatus(d) {
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">${tr('wlcKpiAps')}</div>
-                <div class="kpi-value" style="color:var(--accent);">${d.ap_count != null ? d.ap_count : (d.aps ? d.aps.length : '0')}</div>
+                <div class="kpi-value">${d.ap_count != null ? d.ap_count : (d.aps ? d.aps.length : '0')}</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">${tr('wlcKpiClients')}</div>

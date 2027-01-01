@@ -7312,19 +7312,20 @@
         const managed = total - discovered;
         const donePct = total ? Math.round(((total - todo) / total) * 100) : 100;
 
+        // A lamp only where the number is a state: lit when there is work, idle at 0.
         const card = (scope, label, val, sub, dotCls) =>
             `<button type="button" class="cls-kpi" data-action="cls-scope" data-scope="${scope}" aria-pressed="${clsScope === scope}">
-               <span class="cls-kpi-top"><span>${escapeHtml(label)}</span><span class="cls-kpi-dot ${dotCls}" aria-hidden="true"></span></span>
+               <span class="cls-kpi-top"><span>${escapeHtml(label)}</span>${dotCls ? `<span class="cls-kpi-dot ${dotCls}" aria-hidden="true"></span>` : ''}</span>
                <span class="cls-kpi-main"><span class="cls-kpi-val">${val}</span><span class="cls-kpi-sub">${escapeHtml(sub)}</span></span>
              </button>`;
 
         box.innerHTML =
-            card('todo', tr('clsKpiTodo'), todo, tr('clsKpiDonePct', { n: donePct }), 'warn')
+            card('todo', tr('clsKpiTodo'), todo, tr('clsKpiDonePct', { n: donePct }), todo ? 'warn' : 'idle')
             + card('manage', tr(clsAiAvailable ? 'clsKpiManageAi' : 'clsKpiManageLocal'), manage,
-                   tr(clsAiAvailable ? 'clsKpiAiSub' : 'clsKpiLocalSub'), 'ai')
-            + card('problems', tr('clsKpiProblems'), problems, tr('clsKpiConflictSub'), 'fault')
-            + card('discovered', tr('clsKpiDiscovered'), discovered, tr('clsKpiOutInv'), 'idle')
-            + card('all', tr('clsKpiCatalog'), total, tr('clsKpiManagedSub', { n: managed }), 'up');
+                   tr(clsAiAvailable ? 'clsKpiAiSub' : 'clsKpiLocalSub'))
+            + card('problems', tr('clsKpiProblems'), problems, tr('clsKpiConflictSub'), problems ? 'fault' : 'idle')
+            + card('discovered', tr('clsKpiDiscovered'), discovered, tr('clsKpiOutInv'))
+            + card('all', tr('clsKpiCatalog'), total, tr('clsKpiManagedSub', { n: managed }));
     }
 
     function renderClsBulk() {
@@ -9575,7 +9576,7 @@
                 <table style="width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px;">
                   <thead>
                     <tr style="position:sticky; top:0; background:var(--surface-3); border-bottom:1px solid var(--border); z-index:1;">
-                      ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text-bright); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}
+                      ${data.headers.map(h => `<th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--text); border-right:1px solid var(--border-subtle, rgba(255,255,255,0.05));">${escapeHtml(h)}</th>`).join('')}
                     </tr>
                   </thead>
                   <tbody>
