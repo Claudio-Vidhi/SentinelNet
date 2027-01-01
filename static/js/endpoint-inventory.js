@@ -262,7 +262,7 @@ async function endpointsPorts(lastRead) {
     // picker is what turns it on.
     const portErrors = {};
     const dev = _epDeviceOf(sw);
-    const q = new URLSearchParams({ device: sw, window: /** @type {HTMLSelectElement|null} */ (document.getElementById('ptWindow'))?.value || '24h' });
+    const q = new URLSearchParams({ device: sw, window: segValue('ptWindow') || '24h' });
     if (dev.Group) q.set('tenant', dev.Group);
     try {
         const er = await apiFetch('/api/interface-errors?' + q.toString());
@@ -546,7 +546,7 @@ async function loadPortErrorsPane() {
     const host = document.getElementById('ptResults');
     if (!host) return;
     const tenant = locTenant();
-    const windowVal = /** @type {HTMLSelectElement|null} */ (document.getElementById('ptWindow'))?.value || '24h';
+    const windowVal = segValue('ptWindow') || '24h';
 
     host.innerHTML = `<div class="panel" style="padding:26px; text-align:center; color:var(--text-muted); font-size:13px;">
         <i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>${escapeHtml(tr('epiLoading'))}</div>`;

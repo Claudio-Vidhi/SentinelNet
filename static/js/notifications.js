@@ -31,7 +31,7 @@ async function _checkSmtpStatus() {
             const data = await res.json();
             const banner = document.getElementById('notifySmtpDisabledBanner');
             if (banner) {
-                banner.style.display = data.enabled ? 'none' : 'flex';
+                banner.style.display = data.enabled ? 'none' : '';
             }
         }
     } catch (_) {}
@@ -428,7 +428,7 @@ async function _deleteNotifyRule(ruleId) {
 async function _loadNotifyLog() {
     const tbody = document.getElementById('notifyLogTableBody');
     if (!tbody) return;
-    const statusFilter = document.getElementById('notifyLogStatusFilter')?.value;
+    const statusFilter = segValue('notifyLogStatusFilter');
     let url = '/api/notifications/log?limit=100';
     if (statusFilter) url += `&status=${encodeURIComponent(statusFilter)}`;
 

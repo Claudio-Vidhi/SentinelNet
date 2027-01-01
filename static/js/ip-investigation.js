@@ -499,7 +499,7 @@
             </section>`;
         }).join('');
         const n = groups.reduce((a, g) => a + (g.items || []).length, 0);
-        return `<details class="ipi-chk-box" open><summary class="ipi-chk-sum">${escapeHtml(tr('ipiChkH'))} (${n})</summary>
+        return `<details class="ipi-chk-box" open><summary class="ipi-chk-sum sum-row">${escapeHtml(tr('ipiChkH'))} (${n})</summary>
             <p class="form-hint">${escapeHtml(tr('ipiChkIntro'))}</p>${body}</details>`;
     }
 
@@ -656,7 +656,7 @@
                 <i class="fa-solid fa-route" aria-hidden="true"></i> ${escapeHtml(tr('ipiOpenTrace'))}</button>`
             : '';
         return `<div class="pt-finding-card ${cls}">
-            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span>${escapeHtml(text)}</span>
                 <span class="${badge}">${escapeHtml(notEval ? tr('ipiNotEvaluatedBadge') : String(f.severity || '').toUpperCase())}</span>
             </div>
@@ -668,9 +668,8 @@
 
     async function runIpActivity() {
         const input = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('ipiInput'));
-        const win = /** @type {HTMLSelectElement|null} */ (document.getElementById('ipiWindow'));
         const out = document.getElementById('ipiActivityResults');
-        if (!input || !win || !out) return;
+        if (!input || !out) return;
         const ips = parseIps(input.value);
         if (!ips.length) {
             out.innerHTML = `<div class="panel">${escapeHtml(tr('ipiNoInput'))}</div>`;
@@ -682,7 +681,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 // Phase A of the same IPs travels along: the checklist is recomputed with phase B.
-                body: requestBody(Object.assign({ ips, tenant: currentTenant(), window: win.value },
+                body: requestBody(Object.assign({ ips, tenant: currentTenant(), window: segValue('ipiWindow') },
                     ipiLastExposure && sameIps(ips, (ipiLastExposure.results || []).map(r => r.ip))
                         ? { exposure: ipiLastExposure } : {})),
             });
@@ -794,7 +793,7 @@
             return `<li><strong>${escapeHtml(e.log_type)}</strong><ul>${e.samples.slice(0, EVIDENCE_PREVIEW).map(line).join('')}</ul>${more}${capped}</li>`;
         }).join('');
         return `<div class="pt-finding-card ${cls}">
-            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span>${escapeHtml(text)}</span>
                 <span class="${badge}">${escapeHtml(String(f.severity || '').toUpperCase())}</span>
             </div>

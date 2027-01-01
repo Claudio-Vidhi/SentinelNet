@@ -203,8 +203,7 @@
                        : caView === 'acl' ? caRenderAcls(dev, L, en)
                        : caRenderIfaces(dev, L, en);
             return `<details class="mac-switch" data-ca-idx="${idx}" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
-                <summary style="cursor:pointer; padding:12px 14px; display:flex; align-items:center; gap:10px; list-style:none;">
-                    <i class="fa-solid fa-chevron-right mac-chev" style="font-size:11px;"></i>
+                <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenant}
@@ -556,7 +555,7 @@
                 </tr>`).join('');
             const defaultBadge = g.hasDefault ? ` <span class="badge" style="font-size:10px; color:var(--warning); border:1px solid var(--warning);">${escapeHtml(L.lblCaDefaultRoute)}</span>` : '';
             return `<details style="border:1px solid var(--border); border-radius:0; margin-bottom:8px; background:var(--surface);">
-                <summary style="cursor:pointer; padding:8px 10px; font-size:12px; font-weight:700; display:flex; align-items:center; gap:8px;">
+                <summary class="sum-row" style="padding:8px 10px; font-size:12px; font-weight:700; display:flex; align-items:center; gap:8px;">
                     <span style="font-family:var(--font-code);">${escapeHtml(hop)}</span>
                     <span class="badge" style="font-size:10px;">${g.rows.length}</span>
                     ${defaultBadge}
@@ -573,7 +572,7 @@
         const staticSection = `${routeToggle}${caRouteGroupMode === 'byhop' ? groupedHtml : staticTable}`;
         const protoCards = protocols.length ? protocols.map(p => `
             <details style="border:1px solid var(--border); border-radius:0; margin-top:8px; background:var(--surface);">
-                <summary style="cursor:pointer; padding:8px 10px; font-size:12px; font-weight:700;">${escapeHtml(p.proto)}${p.id ? ' ' + escapeHtml(p.id) : ''}</summary>
+                <summary class="sum-row" style="padding:8px 10px; font-size:12px; font-weight:700;">${escapeHtml(p.proto)}${p.id ? ' ' + escapeHtml(p.id) : ''}</summary>
                 <div style="padding:8px 10px; border-top:1px solid var(--border);">
                     ${(p.details || []).length ? `<pre style="font-family:var(--font-code); font-size:11px; background:var(--surface); margin:0 0 6px; white-space:pre-wrap;">${escapeHtml((p.details || []).join('\\n'))}</pre>` : ''}
                     ${p.raw ? `<details><summary style="cursor:pointer; font-size:11px; color:var(--text-muted);">raw</summary><pre style="font-family:var(--font-code); font-size:11px; background:var(--surface); margin-top:4px; white-space:pre-wrap;">${escapeHtml(p.raw)}</pre></details>` : ''}
@@ -677,7 +676,7 @@
                 return `<tr><td>${escapeHtml(e.seq != null ? String(e.seq) : '—')}</td><td style="color:${color}; font-weight:700;">${escapeHtml(e.action || '—')}</td><td style="font-family:var(--font-code); font-size:12px;">${escapeHtml(e.text || '—')}</td></tr>`;
             }).join('');
             return `<details style="border:1px solid var(--border); border-radius:0; margin-bottom:8px; background:var(--surface);">
-                <summary style="cursor:pointer; padding:10px 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; list-style:none;">
+                <summary class="sum-row" style="padding:10px 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <strong>${escapeHtml(acl.name)}</strong>
                     <span class="badge" style="font-size:10px;">${escapeHtml(acl.kind || '—')}</span>
                     ${applied}${note}
@@ -851,8 +850,7 @@
             const mv = caRenderMvValidationBody(dev, L, en);
             const tenantMv = dev.tenant ? ` <span class="badge" style="font-size:10px;">${escapeHtml(dev.tenant)}</span>` : '';
             return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
-                <summary style="cursor:pointer; padding:12px 14px; display:flex; align-items:center; gap:10px; list-style:none;">
-                    <i class="fa-solid fa-chevron-right mac-chev" style="font-size:11px;"></i>
+                <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenantMv}
@@ -891,8 +889,7 @@
             body = sections.join('');
         }
         return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" open>
-            <summary style="cursor:pointer; padding:12px 14px; display:flex; align-items:center; gap:10px; list-style:none;">
-                <i class="fa-solid fa-chevron-right mac-chev" style="font-size:11px;"></i>
+            <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                 <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                 <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                 ${tenant}
@@ -1047,8 +1044,7 @@
                 inner = sec ? caRenderFwSection(sec, L) : caMvEmpty();
             }
             return `<details class="mac-switch" data-ca-ip="${escapeHtml(dev.ip)}" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); margin-bottom:10px; overflow:hidden;" ${openAll ? 'open' : ''}>
-                <summary style="cursor:pointer; padding:12px 14px; display:flex; align-items:center; gap:10px; list-style:none;">
-                    <i class="fa-solid fa-chevron-right mac-chev" style="font-size:11px;"></i>
+                <summary class="sum-row" style="padding:12px 14px; display:flex; align-items:center; gap:10px;">
                     <strong>${escapeHtml(dev.hostname || dev.ip)}</strong>
                     <span style="color:var(--text-muted); font-family:var(--font-code); font-size:12px;">${escapeHtml(dev.ip)}</span>
                     ${tenant}

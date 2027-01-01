@@ -151,7 +151,7 @@ function renderBulkResults(results) {
         const incomplete = r.result && r.result.status === 'partial';
         const body = r.result ? (r.result.message || r.result.output || '') : '';
         return `<details style="border-bottom:1px solid var(--border);">
-            <summary style="padding:8px 12px; cursor:pointer; display:flex; align-items:center; gap:8px; font-size:12px; list-style:none;">
+            <summary class="sum-row" style="padding:8px 12px; display:flex; align-items:center; gap:8px; font-size:12px;">
                 <span style="color:${ok ? 'var(--success)' : incomplete ? 'var(--warning)' : 'var(--danger)'}; font-weight:700;">${ok ? 'OK' : incomplete ? tr('bulkIncomplete') : 'KO'}</span>
                 <strong>${escapeHtml(r.hostname || r.ip)}</strong>
                 <span style="font-family:var(--font-code); color:var(--text-muted);">${escapeHtml(r.ip)}</span>

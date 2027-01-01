@@ -175,7 +175,7 @@
         const data = await res.json();
         const banner = document.getElementById('obsRestartBanner');
         if (data && data.restart_required) {
-            if (banner) banner.style.display = 'block';
+            if (banner) banner.style.display = '';
             showToast(tr('msgObsRestartRequired') || 'Riavvio richiesto per applicare le modifiche.', 'warning');
         } else {
             if (banner) banner.style.display = 'none';
@@ -253,7 +253,7 @@
             return el ? el.value : '';
         };
         return { device: trafPolSelectedDevices().join(','),
-                 action: val('trafPolAction'), q: val('trafPolSearch') };
+                 action: segValue('trafPolAction'), q: val('trafPolSearch') };
     }
 
     // I firewall scegliibili arrivano dall'inventario, non dalle righe
@@ -476,7 +476,7 @@
 
         const deadHtml = dead.length ? dead.map(d => `
             <div style="padding:10px 12px; border:1px solid var(--border); border-left:2px solid var(--warning); background:var(--lamp-warn-wash); margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <strong>${escapeHtml(d.device)} &middot; #${escapeHtml(String(d.policyid))} ${escapeHtml(d.name || '')}</strong>
                     <span class="badge badge-warning">0 hit / ${escapeHtml(String(data.window_days || 30))}d</span>
                 </div>
@@ -490,7 +490,7 @@
 
         const unusedHtml = unused.length ? unused.map(u => `
             <div style="padding:10px 12px; border:1px solid var(--border); background:var(--surface-2); margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <strong>${escapeHtml(u.device)} &middot; <code>${escapeHtml(u.name)}</code></strong>
                     <span class="badge">${escapeHtml(u.kind || 'object')}</span>
                 </div>
@@ -501,7 +501,7 @@
 
         const tightenHtml = tighten.length ? tighten.map(t => `
             <div style="padding:10px 12px; border:1px solid var(--border); border-left:2px solid var(--danger); background:var(--lamp-fault-wash); margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <strong>${escapeHtml(t.device)} &middot; #${escapeHtml(String(t.policyid))} ${escapeHtml(t.name || '')}</strong>
                     <span class="badge badge-danger">${escapeHtml(tr('trafHygObserved'))}: ${escapeHtml(String(t.observed_flows || 0))}</span>
                 </div>
@@ -515,7 +515,7 @@
 
         const optHtml = opt.length ? opt.map(o => `
             <div style="padding:10px 12px; border:1px solid var(--border); border-left:2px solid var(--primary); background:var(--surface-2); margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <strong>${escapeHtml(o.device)} &middot; #${escapeHtml(String(o.policyid))} ${escapeHtml(o.name || '')}</strong>
                     <span class="badge">${escapeHtml(o.kind === 'reorder_top' ? tr('trafHygOptReorder') : tr('trafHygOptBypass'))} &middot; ${escapeHtml(fmtBytes(o.bytes || 0))} &middot; ${escapeHtml(tr('trafHygOptPos', { pos: o.position || 0 }))}</span>
                 </div>
@@ -609,8 +609,7 @@
 
     function flowsTabShown() {
         // Header controls mirror trafState, not the other way round.
-        const winSel = document.getElementById('trafWindow');
-        if (winSel) winSel.value = trafState.window;
+        setSeg('trafWindow', trafState.window);
         trafSwitchView(_trafView);
         startFlowsAutoRefresh();
         checkObsStatusBanner();

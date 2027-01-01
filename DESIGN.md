@@ -526,6 +526,12 @@ element needs another value, it is probably one of those three.
 - **Touch:** everyday controls grow to 44px when the pointer is coarse. A control
   that appears on hover must be visible where there is no hover.
 
+- **Opening and closing:** never the browser's triangle. A section opens from its
+  whole row and carries a chevron on the right (`.sum-row`); a short detail says
+  Show / Hide after its label; a menu button has its name and a small chevron.
+- **Choice of a value:** a filter with up to four short options is a `.seg` radio
+  group, all options visible. More options, or a form field, stay a `<select>`.
+
 ### Fields
 
 Recessed surface, scored border, pressed inner shadow, data face at 13px. Focus
@@ -536,7 +542,8 @@ explicit `:not()` selectors**, pinned by a regression test.
 
 ### Schedules (tables)
 
-Relief header in plate labels, sticky to the top. Cells in the data face at
+Relief header in plate labels, sticky to the top; the sorted column carries an
+arrow (↑ ↓), not the chevron that means open. Cells in the data face at
 12.5px with scored bottom rules. Hover fills the row to relief. A row with
 unsaved edits takes a caution wash and a 1px caution border-left; a disabled row
 drops to 55% opacity with a neutral rule. Wrapped in a scored container that

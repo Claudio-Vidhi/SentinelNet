@@ -218,6 +218,12 @@ async function loadHome() {
     renderLocationsBanner(devs);
 }
 
+/** How many lines the evidence of a verdict card opens. */
+function setEvidenceCount(key, n) {
+    const el = document.getElementById('evidence' + key + 'Count');
+    if (el) el.textContent = String(n);
+}
+
 function verdictBadgeText(state) {
     return { ok: 'OK', warn: tr('homeBadgeWarn'), crit: tr('homeBadgeCrit'), na: tr('uiNotAvailable') }[state];
 }
@@ -270,6 +276,7 @@ function renderHomeVerdicts(devs) {
             sReach.textContent = tr('homeDeviceSUnreachableAuthentication', {offline: offline, authFailed: authFailed});
             if (eReach && ebReach) {
                 eReach.style.display = '';
+                setEvidenceCount('Reachability', reachEvidences.length);
                 ebReach.innerHTML = reachEvidences.map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
             }
         } else {
@@ -311,6 +318,7 @@ function renderHomeVerdicts(devs) {
             sBackup.textContent = tr('homeDeviceSWithoutRecent', {staleBackup: noBackup + staleBackup});
             if (eBackup && ebBackup) {
                 eBackup.style.display = '';
+                setEvidenceCount('Backup', Math.min(backupEvidences.length, 10));
                 ebBackup.innerHTML = backupEvidences.slice(0, 10).map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
             }
         } else {
@@ -341,6 +349,7 @@ function setRiskVerdict(key, state, value, summary, evidence) {
     text.textContent = summary;
     if (details && body) {
         details.style.display = evidence.length ? '' : 'none';
+        setEvidenceCount(key, evidence.length);
         body.innerHTML = evidence.map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
     }
 }

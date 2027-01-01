@@ -213,7 +213,7 @@
 
             html += `
                 <details style="border:1px solid var(--border); border-radius:0; margin-bottom:12px; background:var(--surface);" ${idx === 0 ? 'open' : ''}>
-                    <summary style="padding:12px 16px; cursor:pointer; font-weight:600; font-size:15px; display:flex; justify-content:space-between; align-items:center; background:var(--surface-2);">
+                    <summary class="sum-row" style="padding:12px 16px; font-weight:600; font-size:15px; display:flex; justify-content:space-between; align-items:center; background:var(--surface-2);">
                         <span>${escapeHtml(secTitle)}</span>
                         <span style="font-size:12px; color:var(--text-muted); font-weight:normal;">${tr('audEvaluated', { n: evalCount, total: secItems.length })}</span>
                     </summary>
@@ -393,7 +393,7 @@
 
         box.innerHTML = Object.keys(sections).map(sec => `
             <details style="border:1px solid var(--border); border-radius:0; margin-bottom:10px; background:var(--surface);">
-                <summary style="padding:10px 14px; cursor:pointer; font-weight:600; font-size:14px; background:var(--surface-2);">
+                <summary class="sum-row" style="padding:10px 14px; font-weight:600; font-size:14px; background:var(--surface-2);">
                     ${escapeHtml(sec)} <span style="font-size:12px; font-weight:normal; color:var(--text-muted);">(${sections[sec].length})</span>
                 </summary>
                 <table style="width:100%; border-collapse:collapse; font-size:12px;">

@@ -254,7 +254,7 @@
             const sev = items[0].severity;
             const names = [...new Set(items.map((f) => f.detail))];
             return `<details class="bp-dossier-problem">
-                <summary>
+                <summary class="sum-row">
                     <span class="bp-dossier-sev ${SEV_CLASS[sev]}">${icon(SEV_ICON[sev])}<span class="visually-hidden">${escapeHtml(tr(SEV_KEY[sev]))}</span></span>
                     <strong>${escapeHtml(anomalyLabel(code))}</strong>
                     <span class="bp-dossier-cnt">${items.length}</span>

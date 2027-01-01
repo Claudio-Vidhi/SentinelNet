@@ -2374,6 +2374,21 @@ document.addEventListener('keydown', e => {
 });
 
 
+// ===== Segmented choice (.seg) =====
+// A radio group for filters with up to four short options.
+
+/** Value of the option chosen in the ``.seg`` group ``id``. */
+function segValue(id) {
+    return /** @type {HTMLInputElement|null} */ (document.querySelector(`#${id} input:checked`))?.value || '';
+}
+
+function setSeg(id, value) {
+    document.querySelectorAll(`#${id} input`).forEach(el => {
+        const radio = /** @type {HTMLInputElement} */ (el);
+        radio.checked = radio.value === value;
+    });
+}
+
 // ===== Selettore multiplo (apparati, firewall) ==============================
 // Una <select multiple> nativa non prende il tema, non dice quanti elementi
 // sono scelti, obbliga a Ctrl/Cmd e alza il proprio riquadro fuori dalla barra

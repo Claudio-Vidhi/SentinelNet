@@ -475,7 +475,10 @@
           <div class="verdict-value"><span id="valueReachability">&mdash;</span><span class="verdict-of" id="ofReachability"></span></div>
           <p class="verdict-summary" id="summaryReachability">…</p>
           <details id="evidenceReachability" class="verdict-evidence" style="display:none;">
-            <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
+            <summary>
+              <span class="when-closed"><span data-i18n="verdictEvidence">Mostra evidenze</span> (<span id="evidenceReachabilityCount"></span>)</span>
+              <span class="when-open" data-i18n="verdictEvidenceHide">Nascondi evidenze</span>
+            </summary>
             <div id="evidenceReachBody"></div>
           </details>
         </div>
@@ -487,7 +490,10 @@
           <div class="verdict-value"><span id="valueBackup">&mdash;</span><span class="verdict-of" id="ofBackup"></span></div>
           <p class="verdict-summary" id="summaryBackup">…</p>
           <details id="evidenceBackup" class="verdict-evidence" style="display:none;">
-            <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
+            <summary>
+              <span class="when-closed"><span data-i18n="verdictEvidence">Mostra evidenze</span> (<span id="evidenceBackupCount"></span>)</span>
+              <span class="when-open" data-i18n="verdictEvidenceHide">Nascondi evidenze</span>
+            </summary>
             <div id="evidenceBackupBody"></div>
           </details>
         </div>
@@ -499,7 +505,10 @@
           <div class="verdict-value"><span id="valueCve">&mdash;</span><span class="verdict-of" id="ofCve"></span></div>
           <p class="verdict-summary" id="summaryCve">…</p>
           <details id="evidenceCve" class="verdict-evidence" style="display:none;">
-            <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
+            <summary>
+              <span class="when-closed"><span data-i18n="verdictEvidence">Mostra evidenze</span> (<span id="evidenceCveCount"></span>)</span>
+              <span class="when-open" data-i18n="verdictEvidenceHide">Nascondi evidenze</span>
+            </summary>
             <div id="evidenceCveBody"></div>
           </details>
         </div>
@@ -511,7 +520,10 @@
           <div class="verdict-value"><span id="valueDrift">&mdash;</span><span class="verdict-of" id="ofDrift"></span></div>
           <p class="verdict-summary" id="summaryDrift">…</p>
           <details id="evidenceDrift" class="verdict-evidence" style="display:none;">
-            <summary data-i18n="verdictEvidence">Mostra evidenze</summary>
+            <summary>
+              <span class="when-closed"><span data-i18n="verdictEvidence">Mostra evidenze</span> (<span id="evidenceDriftCount"></span>)</span>
+              <span class="when-open" data-i18n="verdictEvidenceHide">Nascondi evidenze</span>
+            </summary>
             <div id="evidenceDriftBody"></div>
           </details>
         </div>
@@ -1642,7 +1654,7 @@
               </select></div>
             <div class="form-group" style="margin:0;"><label for="vwMinScore" data-i18n="vwLblMinCvss">CVSS min</label><select id="vwMinScore"><option value="" selected>—</option><option value="4">4+</option><option value="7">7+</option><option value="8">8+</option><option value="9">9+</option></select></div>
             <div class="form-group" style="margin:0;"><label for="vwMinEpss">EPSS min %</label><input id="vwMinEpss" type="number" min="0" max="100" value="" style="width:90px; padding-left:10px;"></div>
-            <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+            <label class="row-text" style="gap:6px; font-size:13px;">
               <input type="checkbox" id="vwExploited" style="accent-color:var(--primary);"> <span data-i18n="vwLblExploited">Solo sfruttate</span></label>
             <div class="form-group" style="margin:0;"><label for="vwFromDate" data-i18n="vwLblFrom">Da</label><input id="vwFromDate" type="date"></div>
             <div class="form-group" style="margin:0;"><label for="vwText" data-i18n="vwLblSearch">Cerca</label><input id="vwText" type="text" placeholder="CVE, prodotto..." data-i18n-placeholder="phVwText" style="padding-left:10px;"></div>
@@ -1726,7 +1738,7 @@
              legge come una misura, e una misura non si discute: aperto o
              chiuso che sia, il testo deve stare nella stessa schermata. -->
         <details class="panel" id="cveReportMethod" style="margin-top:14px;">
-          <summary style="cursor:pointer; font-weight:700; font-size:14px;" data-i18n="cveMethTitle">Come si leggono questi numeri</summary>
+          <summary class="sum-row" style="font-weight:700; font-size:14px;" data-i18n="cveMethTitle">Come si leggono questi numeri</summary>
           <div id="cveReportMethodBody" style="font-size:13px; line-height:1.6; margin-top:12px;"></div>
         </details>
       </div>
@@ -1760,8 +1772,8 @@
           </div>
 
           <details style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
-            <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--text-muted);" data-i18n="otTrustedKeysSummary">Chiavi pubbliche Ed25519 attendibili</summary>
-            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:end;">
+            <summary class="sum-row" style="font-size:12px; font-weight:700; color:var(--text-muted);" data-i18n="otTrustedKeysSummary">Chiavi pubbliche Ed25519 attendibili</summary>
+            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">
               <div class="form-group" style="margin:0;">
                 <label for="otTrustedKeyLabel" data-i18n="otLblKeyLabel">Etichetta</label>
                 <input type="text" id="otTrustedKeyLabel" maxlength="80" placeholder="Online Collector" style="width:160px; padding-left:10px;">
@@ -1770,7 +1782,7 @@
                 <label for="otTrustedKeyPem" data-i18n="otLblKeyPem">Chiave pubblica PEM</label>
                 <textarea id="otTrustedKeyPem" rows="2" placeholder="-----BEGIN PUBLIC KEY-----" style="width:100%; font-family:monospace; font-size:11px; padding:6px;"></textarea>
               </div>
-              <button type="button" class="btn btn-secondary" id="otAddTrustedKeyBtn" style="width:auto; margin:0;" data-i18n="otBtnAddKey">Aggiungi chiave</button>
+              <button type="button" class="btn btn-secondary" id="otAddTrustedKeyBtn" style="width:auto; margin:0; align-self:flex-end;" data-i18n="otBtnAddKey">Aggiungi chiave</button>
             </div>
             <div id="otTrustedKeysList" style="margin-top:8px; font-size:12px;"></div>
           </details>
@@ -1839,7 +1851,7 @@
         </div>
         <div class="page-head-actions" id="locHeadActions">
           <details id="locCollectPop" class="loc-collect requires-write">
-            <summary class="btn btn-primary"><i class="fa-solid fa-rotate"></i> <span data-i18n="locCollectNow">Raccogli ora</span></summary>
+            <summary class="btn btn-primary"><i class="fa-solid fa-rotate"></i> <span data-i18n="locCollectNow">Raccogli ora</span> <i class="fa-solid fa-chevron-down sum-caret" aria-hidden="true"></i></summary>
             <div class="loc-collect-panel">
               <div class="pk-loc-head" data-i18n="locCollectLocs">Sedi da raccogliere</div>
               <div id="locCollectLocs" class="pk-list"></div>
@@ -1970,7 +1982,7 @@
           <input id="diagPortInput" class="diag-port" type="number" min="1" max="65535" value="443">
         </div>
         <button class="btn btn-primary" id="btnRunDiagnosi" type="button" data-i18n="btnDiagRun"></button>
-        <span class="preview-badge" data-i18n-title="titleDiagPreview" title="Non ancora validato su hardware reale. I risultati possono essere incompleti.">preview</span>
+        <span class="row-text"><span class="preview-badge" data-i18n-title="titleDiagPreview" title="Non ancora validato su hardware reale. I risultati possono essere incompleti.">preview</span></span>
         <details class="diag-adv">
           <summary data-i18n="diagAdvanced">Avanzate: gateway L3</summary>
           <div class="diag-row diag-row-inner">
@@ -1992,12 +2004,12 @@
         <div class="ep-toolbar">
           <label class="ep-field" for="ptSwitch"><span data-i18n="peDevice">Apparato</span>
             <select id="ptSwitch" data-device-search></select></label>
-          <label class="ep-field" for="ptWindow"><span data-i18n="ifErrWindow">Finestra errori</span>
-            <select id="ptWindow">
-              <option value="1h" data-i18n="ifErrWin1h">Ultima ora</option>
-              <option value="24h" selected data-i18n="ifErrWin24h">Ultime 24 ore</option>
-              <option value="7d" data-i18n="ifErrWin7d">Ultimi 7 giorni</option>
-            </select></label>
+          <div class="ep-field"><span id="ptWindowLabel" data-i18n="ifErrWindow">Finestra errori</span>
+            <div id="ptWindow" class="seg" role="radiogroup" aria-labelledby="ptWindowLabel">
+              <label><input type="radio" name="ptWindow" value="1h"><span data-i18n="ifErrWin1h">1 ora</span></label>
+              <label><input type="radio" name="ptWindow" value="24h" checked><span data-i18n="ifErrWin24h">24 ore</span></label>
+              <label><input type="radio" name="ptWindow" value="7d"><span data-i18n="ifErrWin7d">7 giorni</span></label>
+            </div></div>
           <label class="ep-toggle" for="ptBad"><input type="checkbox" id="ptBad"> <span data-i18n="ptOnlyBad">Solo problemi</span></label>
           <span class="ep-spacer"></span>
           <span class="ep-pop">
@@ -2048,7 +2060,7 @@
         <button type="button" class="btn btn-secondary btn-small" id="btnEpReset" data-i18n="epFilterReset">Reset</button>
         </div>
         <details id="epExportMenu" class="ep-menu">
-          <summary class="btn btn-secondary btn-small" data-i18n="epExport">Esporta</summary>
+          <summary class="btn btn-secondary btn-small"><span data-i18n="epExport">Esporta</span> <i class="fa-solid fa-chevron-down sum-caret" aria-hidden="true"></i></summary>
           <div class="ep-menu-list">
             <button type="button" id="btnEpExportCsv" data-i18n="epExportCsv">CSV</button>
             <button type="button" id="btnEpExportJson" data-i18n="epExportJson">JSON</button>
@@ -2192,12 +2204,12 @@
            to every view. The same window used to exist three times, each one
            ignoring the others. -->
       <div class="filterbar" style="align-items:center; margin:0 0 12px;">
-        <select id="trafWindow" aria-label="Finestra temporale del traffico" data-i18n-aria-label="ariaTrafWindow">
-          <option value="15m" data-i18n="optWin15m">Ultimi 15 minuti</option>
-          <option value="1h" selected data-i18n="optWin1h">Ultima ora</option>
-          <option value="24h" data-i18n="optWin24h">Ultime 24 ore</option>
-          <option value="7d" data-i18n="optWin7d">Ultimi 7 giorni</option>
-        </select>
+        <div id="trafWindow" class="seg" role="radiogroup" aria-label="Finestra temporale del traffico" data-i18n-aria-label="ariaTrafWindow">
+          <label><input type="radio" name="trafWindow" value="15m"><span data-i18n="optWin15m">15 min</span></label>
+          <label><input type="radio" name="trafWindow" value="1h" checked><span data-i18n="optWin1h">1 ora</span></label>
+          <label><input type="radio" name="trafWindow" value="24h"><span data-i18n="optWin24h">24 ore</span></label>
+          <label><input type="radio" name="trafWindow" value="7d"><span data-i18n="optWin7d">7 giorni</span></label>
+        </div>
         <button id="btnTrafRefresh" class="btn" style="width:auto; margin:0;"><i class="fa-solid fa-rotate"></i> <span data-i18n="btnRefresh">Aggiorna</span></button>
         <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); cursor:pointer;" title="Auto-aggiornamento (30s, in pausa se la scheda non è visibile)" data-i18n-title="lblFlowsAutoRefresh">
           <input type="checkbox" id="trafAutoRefresh" checked style="accent-color:var(--primary);">
@@ -2237,12 +2249,12 @@
           </details>
         </div>
         <div class="form-group" style="margin-bottom:0; min-width:150px;">
-          <label for="trafPolAction" data-i18n="trafPolAction">Azione</label>
-          <select id="trafPolAction">
-            <option value="" data-i18n="trafPolActionAll">Tutte</option>
-            <option value="accept" data-i18n="trafPolActionAccept">ACCEPT</option>
-            <option value="deny" data-i18n="trafPolActionDeny">DENY</option>
-          </select>
+          <span class="form-label" id="trafPolActionLabel" data-i18n="trafPolAction">Azione</span>
+          <div id="trafPolAction" class="seg" role="radiogroup" aria-labelledby="trafPolActionLabel">
+            <label><input type="radio" name="trafPolAction" value="" checked><span data-i18n="trafPolActionAll">Tutte</span></label>
+            <label><input type="radio" name="trafPolAction" value="accept"><span data-i18n="trafPolActionAccept">ACCEPT</span></label>
+            <label><input type="radio" name="trafPolAction" value="deny"><span data-i18n="trafPolActionDeny">DENY</span></label>
+          </div>
         </div>
         <div class="form-group" style="margin-bottom:0; flex:1; min-width:220px;">
           <label for="trafPolSearch" data-i18n="trafPolSearchLbl">Cerca policy, indirizzo o servizio</label>
@@ -2252,7 +2264,7 @@
         <button id="btnTrafPolRun" class="btn btn-secondary" style="width:auto; margin:0;">
           <i class="fa-solid fa-play"></i> <span data-i18n="trafPolRun">Interroga</span>
         </button>
-        <span id="trafPolTotals" style="font-size:12px; color:var(--text-muted);"></span>
+        <span id="trafPolTotals" class="row-text" style="font-size:12px; color:var(--text-muted);"></span>
       </div>
       <div id="trafPolErrors" style="display:none; margin-top:12px;"></div>
 
@@ -2390,7 +2402,7 @@
       <!-- Panel: generazione config per un NUOVO switch (template o parametri comuni tenant) -->
       <div class="panel" style="margin-bottom:18px; padding:0;">
         <details open style="border:0; border-radius:0; overflow:hidden;">
-        <summary style="cursor:pointer; padding:14px 16px; font-weight:600; display:flex; align-items:center; gap:10px;">
+        <summary class="sum-row" style="padding:14px 16px; font-weight:600; display:flex; align-items:center; gap:10px;">
           <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i>
           <span data-i18n="titleAiGenConfig">Genera configurazione nuovo switch</span>
         </summary>
@@ -3000,10 +3012,10 @@
         </div>
       </div>
 
-      <div id="notifySmtpDisabledBanner" class="panel" style="display:none; padding:12px 16px; margin-bottom:14px; background:color-mix(in srgb, var(--warning) 12%, transparent); border:1px solid color-mix(in srgb, var(--warning) 35%, transparent); color:var(--warning); font-size:13px;">
-        <i class="fa-solid fa-triangle-exclamation" style="margin-right:8px;"></i>
+      <div id="notifySmtpDisabledBanner" class="set-banner" style="display:none;">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
         <span data-i18n="notifySmtpDisabled">Il servizio SMTP è disabilitato. Le notifiche email non verranno inviate.</span>
-        <button type="button" data-action="notify-goto-smtp" class="btn btn-secondary btn-small" style="margin-left:12px; width:auto; display:inline-block;" data-i18n="notifyGoToSmtpSettings">Configura SMTP in Impostazioni</button>
+        <button type="button" data-action="notify-goto-smtp" class="btn btn-secondary btn-small" data-i18n="notifyGoToSmtpSettings">Configura SMTP in Impostazioni</button>
       </div>
 
       <div class="subtab-bar">
@@ -3204,13 +3216,13 @@
       <div id="notifySubtabLog" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
           <div style="display:flex; align-items:center; gap:10px;">
-            <label for="notifyLogStatusFilter" style="font-size:13px;" data-i18n="notifyLogStatus">Stato:</label>
-            <select id="notifyLogStatusFilter" class="form-control" style="width:auto;" aria-label="Filtro stato invio" data-i18n-aria-label="notifyLogStatus">
-              <option value="" data-i18n="notifyLogAll">Tutti gli stati</option>
-              <option value="sent" data-i18n="notifyLogSent">Inviato</option>
-              <option value="failed" data-i18n="notifyLogFailed">Fallito</option>
-              <option value="suppressed" data-i18n="notifyLogSuppressed">Soppresso (anti-flood)</option>
-            </select>
+            <span id="notifyLogStatusLabel" style="font-size:13px;" data-i18n="notifyLogStatus">Stato:</span>
+            <div id="notifyLogStatusFilter" class="seg" role="radiogroup" aria-labelledby="notifyLogStatusLabel">
+              <label><input type="radio" name="notifyLogStatusFilter" value="" checked><span data-i18n="notifyLogAll">Tutti gli stati</span></label>
+              <label><input type="radio" name="notifyLogStatusFilter" value="sent"><span data-i18n="notifyLogSent">Inviato</span></label>
+              <label><input type="radio" name="notifyLogStatusFilter" value="failed"><span data-i18n="notifyLogFailed">Fallito</span></label>
+              <label><input type="radio" name="notifyLogStatusFilter" value="suppressed"><span data-i18n="notifyLogSuppressed">Soppresso (anti-flood)</span></label>
+            </div>
           </div>
           <button type="button" id="btnRefreshNotifyLog" class="btn btn-secondary btn-small" style="width:auto; margin:0;" data-i18n="notifyLogRefresh">Aggiorna storico</button>
         </div>
@@ -3875,12 +3887,12 @@
             </select>
           </div>
           <div class="if-field">
-            <label class="if-field-label" for="ifErrWindow" data-i18n="ifErrWindow">Finestra errori</label>
-            <select id="ifErrWindow" class="if-select">
-              <option value="1h" selected data-i18n="ifErrWin1h">Ultima ora</option>
-              <option value="24h" data-i18n="ifErrWin24h">Ultime 24 ore</option>
-              <option value="7d" data-i18n="ifErrWin7d">Ultimi 7 giorni</option>
-            </select>
+            <span class="if-field-label" id="ifErrWindowLbl" data-i18n="ifErrWindow">Finestra errori</span>
+            <div id="ifErrWindow" class="seg" role="radiogroup" aria-labelledby="ifErrWindowLbl">
+              <label><input type="radio" name="ifErrWindow" value="1h" checked><span data-i18n="ifErrWin1h">1 ora</span></label>
+              <label><input type="radio" name="ifErrWindow" value="24h"><span data-i18n="ifErrWin24h">24 ore</span></label>
+              <label><input type="radio" name="ifErrWindow" value="7d"><span data-i18n="ifErrWin7d">7 giorni</span></label>
+            </div>
           </div>
           <div class="if-field if-field-grow">
             <label class="if-field-label" for="ifSearchInput" data-i18n="ifScopeSearch">Cerca</label>
@@ -3889,7 +3901,7 @@
               <input type="text" id="ifSearchInput" placeholder="apparato, IP, porta, nota" data-i18n-placeholder="ifSearchPl">
             </div>
           </div>
-          <p class="if-matchcount" id="ifMatchCount"></p>
+          <p class="if-matchcount row-text" id="ifMatchCount"></p>
         </div>
 
         <!-- Bulk Actions Bar -->
@@ -3927,7 +3939,7 @@
 
       <!-- Declared Active / Expired Suppressions Box -->
       <details class="panel" style="padding:12px 16px; margin-top:18px;">
-        <summary style="cursor:pointer; font-size:13px; color:var(--primary); font-weight:600;">
+        <summary class="sum-row" style="font-size:13px; color:var(--primary); font-weight:600;">
           <i class="fa-solid fa-calendar-check"></i> <span data-i18n="ifDeclaredSuppTitle">Storico &amp; Finestre Dichiarate</span>
         </summary>
         <p style="font-size:12px; color:var(--text-muted); margin:8px 0;" data-i18n="ifDeclaredSuppDesc">
@@ -4010,7 +4022,7 @@
               <p id="auditBenchmarkResolved" class="nsa-resolved"></p>
             </div>
             <details id="auditBenchmarkReqs" class="nsa-reqs">
-              <summary data-i18n="nsaReqsSummary">
+              <summary class="sum-row" data-i18n="nsaReqsSummary">
                 <i class="fa-solid fa-circle-info"></i> Requisiti verificati da questo benchmark
               </summary>
               <div id="auditBenchmarkReqsBody"></div>
@@ -4431,12 +4443,11 @@
         <span data-i18n="rtHolesOnly">Solo buchi</span>
       </button>
       <div class="rt-density-wrap">
-        <label for="rtDensitySelect" class="visually-hidden" data-i18n="rtDensity">Densità tabella</label>
-        <select id="rtDensitySelect" class="rt-density-sel" aria-label="Densità tabella" data-i18n-aria-label="rtDensity">
-          <option value="dense" data-i18n="rtDensityDense">Compatta</option>
-          <option value="regular" selected data-i18n="rtDensityRegular">Normale</option>
-          <option value="comfy" data-i18n="rtDensityComfy">Ampia</option>
-        </select>
+        <div id="rtDensitySelect" class="seg" role="radiogroup" aria-label="Densità tabella" data-i18n-aria-label="rtDensity">
+          <label><input type="radio" name="rtDensitySelect" value="dense"><span data-i18n="rtDensityDense">Compatta</span></label>
+          <label><input type="radio" name="rtDensitySelect" value="regular" checked><span data-i18n="rtDensityRegular">Normale</span></label>
+          <label><input type="radio" name="rtDensitySelect" value="comfy"><span data-i18n="rtDensityComfy">Ampia</span></label>
+        </div>
       </div>
     </div>
 
@@ -4740,12 +4751,11 @@
           <select id="ptExAclFilter" aria-label="Filtra ACL" data-i18n-aria-label="ptFilterAllAcls">
             <option value="" data-i18n="ptFilterAllAcls">Tutte le ACL / rulebase</option>
           </select>
-          <label for="ptExActionFilter" class="visually-hidden" data-i18n="ptFilterAllActions">Tutte le azioni</label>
-          <select id="ptExActionFilter" aria-label="Filtra azione" data-i18n-aria-label="ptFilterAllActions">
-            <option value="" data-i18n="ptFilterAllActions">Tutte le azioni</option>
-            <option value="permit" data-i18n="ptFilterPermit">Solo PERMIT</option>
-            <option value="deny" data-i18n="ptFilterDeny">Solo DENY</option>
-          </select>
+          <div id="ptExActionFilter" class="seg" role="radiogroup" aria-label="Azione" data-i18n-aria-label="trafPolAction">
+            <label><input type="radio" name="ptExActionFilter" value="" checked><span data-i18n="ptFilterAllActions">Tutte le azioni</span></label>
+            <label><input type="radio" name="ptExActionFilter" value="permit"><span data-i18n="ptFilterPermit">Solo PERMIT</span></label>
+            <label><input type="radio" name="ptExActionFilter" value="deny"><span data-i18n="ptFilterDeny">Solo DENY</span></label>
+          </div>
           <button type="button" class="chip-choice" id="btnPtExCatchAll" aria-pressed="false" data-i18n="ptFilterCatchAll">Catch-all (ANY-ANY)</button>
           <button type="button" class="chip-choice" id="btnPtExUnparsed" aria-pressed="false" data-i18n="ptFilterUnparsed">Non analizzate</button>
           <button type="button" class="btn btn-secondary btn-small" id="btnPtExReset" data-i18n="ptFilterReset">Ripristina filtri</button>
@@ -4945,12 +4955,12 @@
       </div>
       <div class="ipi-group">
         <div class="form-group ipi-window">
-          <label for="ipiWindow" data-i18n="ipiActWindowLabel">Finestra dell'attivit&agrave;</label>
-          <select id="ipiWindow">
-            <option value="1h" data-i18n="ipiActWindow1h">Ultima ora</option>
-            <option value="24h" selected data-i18n="ipiActWindow24h">Ultime 24 ore</option>
-            <option value="7d" data-i18n="ipiActWindow7d">Ultimi 7 giorni</option>
-          </select>
+          <span class="form-label" id="ipiWindowLabel" data-i18n="ipiActWindowLabel">Finestra dell'attivit&agrave;</span>
+          <div id="ipiWindow" class="seg" role="radiogroup" aria-labelledby="ipiWindowLabel">
+            <label><input type="radio" name="ipiWindow" value="1h"><span data-i18n="ipiActWindow1h">1 ora</span></label>
+            <label><input type="radio" name="ipiWindow" value="24h" checked><span data-i18n="ipiActWindow24h">24 ore</span></label>
+            <label><input type="radio" name="ipiWindow" value="7d"><span data-i18n="ipiActWindow7d">7 giorni</span></label>
+          </div>
         </div>
         <div class="ipi-actions">
           <button type="button" id="btnIpiActivity" class="btn btn-secondary btn-small" aria-describedby="ipiDevReason">
@@ -5525,11 +5535,10 @@
         <div class="form-group">
           <label data-i18n="lblTransports">Protocolli di connessione</label>
           <details id="devTransports" style="border:1px solid var(--border); border-radius:0; background:var(--surface-2); overflow:hidden;">
-            <summary style="list-style:none; cursor:pointer; padding:8px 10px; font-size:13px; font-weight:700; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+            <summary class="sum-row" style="padding:8px 10px; font-size:13px; font-weight:700; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
               <i class="fa-solid fa-plug"></i>
               <span data-i18n="lblTransportsEnabled">Abilitati:</span>
               <span id="devTransportsSummary" style="color:var(--text);">SSH:22</span>
-              <i class="fa-solid fa-caret-down" style="font-size:11px; margin-left:auto;"></i>
             </summary>
             <div style="padding:10px; border-top:1px solid var(--border); display:grid; grid-template-columns:auto 90px; gap:6px 8px; align-items:center;">
               <div style="display:flex; align-items:center; gap:8px;">

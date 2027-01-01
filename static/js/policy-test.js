@@ -600,7 +600,7 @@
 
         const searchVal = (document.getElementById('ptExSearch')?.value || '').trim().toLowerCase();
         const aclVal = (document.getElementById('ptExAclFilter')?.value || '').trim();
-        const actVal = (document.getElementById('ptExActionFilter')?.value || '').trim().toLowerCase();
+        const actVal = segValue('ptExActionFilter');
 
         // Grouped per rule set. A device carries several ACLs whose sequence
         // numbers each restart at 10, so a flat list of "Regola 10" cards left
@@ -1378,10 +1378,9 @@
             ptExUnparsedOnly = false;
             const s = document.getElementById('ptExSearch');
             const acl = document.getElementById('ptExAclFilter');
-            const act = document.getElementById('ptExActionFilter');
             if (s) s.value = '';
             if (acl) acl.value = '';
-            if (act) act.value = '';
+            setSeg('ptExActionFilter', '');
             document.getElementById('btnPtExCatchAll')?.setAttribute('aria-pressed', 'false');
             document.getElementById('btnPtExUnparsed')?.setAttribute('aria-pressed', 'false');
             rerenderExamples();

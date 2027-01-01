@@ -667,7 +667,7 @@
             return;
         }
         box.innerHTML = `<details class="rt-partial${_rtFromBackup ? ' is-note' : ''}">
-            <summary>${escapeHtml(title)}</summary>
+            <summary class="sum-row">${escapeHtml(title)}</summary>
             <ul>${listed.map(e => `<li><span class="rt-code">${
                     escapeHtml(e.device_ip || '?')}</span> &mdash; ${escapeHtml(e.error)}</li>`).join('')}</ul>
           </details>`;
@@ -2135,7 +2135,7 @@
         renderRtMatrix();
     });
     document.getElementById('rtDensitySelect')?.addEventListener('change', e => {
-        _rtDensity = /** @type {HTMLSelectElement} */ (e.currentTarget).value || 'regular';
+        _rtDensity = segValue('rtDensitySelect') || 'regular';
         const tbl = document.getElementById('rtMxTable');
         if (tbl) {
             tbl.classList.remove('rt-dense', 'rt-regular', 'rt-comfy');

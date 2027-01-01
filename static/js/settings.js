@@ -1002,8 +1002,8 @@
                        ${escapeHtml(orgLabel(g))}
                      </label>`).join('');
                 scopeCell = `<details data-u="${escapeHtml(u.username)}" style="position:relative;">
-                    <summary style="cursor:pointer; list-style:none; font-size:12px; padding:2px 0;">
-                      <i class="fa-solid fa-location-dot" style="color:var(--text-muted); margin-right:4px;"></i>${summary}
+                    <summary style="font-size:12px; padding:2px 0;">
+                      <i class="fa-solid fa-location-dot" style="color:var(--text-muted); margin-right:4px;"></i>${summary} <i class="fa-solid fa-chevron-down sum-caret" aria-hidden="true"></i>
                     </summary>
                     <div style="margin-top:6px; padding:6px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); max-height:160px; overflow:auto;">
                       <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">${tr('setNoneCheckedAllTenants')}</div>
@@ -1031,8 +1031,8 @@
                        ${t.needsUnscopedAdmin ? `<span style="color:var(--text-muted); font-size:10px;">(${tr('setTabNeedsUnscopedAdmin')})</span>` : ''}
                      </label>`).join('');
                 tabsCell = `<details data-u="${escapeHtml(u.username)}" data-orig='${JSON.stringify(allowed)}' style="position:relative;">
-                    <summary style="cursor:pointer; list-style:none; font-size:12px; padding:2px 0;">
-                      <i class="fa-solid fa-table-columns" style="color:var(--text-muted); margin-right:4px;"></i>${tabsSummary}
+                    <summary style="font-size:12px; padding:2px 0;">
+                      <i class="fa-solid fa-table-columns" style="color:var(--text-muted); margin-right:4px;"></i>${tabsSummary} <i class="fa-solid fa-chevron-down sum-caret" aria-hidden="true"></i>
                     </summary>
                     <div style="margin-top:6px; padding:6px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); max-height:200px; overflow:auto;">
                       <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">${tr('setNoneCheckedAllTabs')}</div>
@@ -1675,7 +1675,7 @@
             return;
         }
         const banner = document.getElementById('appAdvRestartBanner');
-        if (banner) banner.style.display = 'block';
+        if (banner) banner.style.display = '';
         showToast(tr('msgObsRestartRequired') || 'Riavvio richiesto per applicare le modifiche.', 'warning');
     }
 

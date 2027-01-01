@@ -23,6 +23,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
   so, and with nothing measured they show no number instead of zero.
 - With no devices, the backup card on Situation shows N/A and says there are no
   devices, instead of a green OK.
+- Text and buttons on one line sit at the same height: the notice that SMTP is
+  disabled, the other notices, and the labels and fields of filter bars.
 - N/A on the CVE and drift cards is grey, like on the other two, no longer the
   yellow of a warning.
 - Table columns sort from the keyboard (Enter or Space on the header) and tell
@@ -35,6 +37,12 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Changed
 
+- Sections that open show a chevron on the right of the row instead of the
+  browser's triangle; short details say *Show* / *Hide*, and on Situation the
+  evidence link also says how many lines it opens.
+- Filters with up to four short options (time window, action, delivery status,
+  table density) show them side by side instead of in a drop-down list.
+- Sorted table columns are marked with an arrow, no longer with a triangle.
 - `DESIGN.md` describes the blue interface the app ships, not the laminate panel
   it replaced in August.
 

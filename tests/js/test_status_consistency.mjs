@@ -18,6 +18,7 @@ const api = new Function('document', 'globalVersions', 'i18n', 'currentLang', 't
     ${cut(core, 'mapNodeStatus')}
     ${cut(devices, 'jumpStatusIsUnmeasurable')}
     ${cut(devices, 'inventoryStatusBucket')}
+    ${cut(home, 'setEvidenceCount')}
     ${cut(home, 'verdictBadgeText')}
     ${cut(home, 'renderHomeVerdicts')}
     ${cut(home, 'setRiskVerdict')}
@@ -55,6 +56,7 @@ api.renderHomeVerdicts([dev('up', { backup_ts: Date.now() / 1000 })]);
 assert.match(el.verdictBackup.className, /state-ok/);
 api.renderHomeVerdicts([dev('up')]);
 assert.match(el.verdictBackup.className, /state-warn/);
+assert.equal(el.evidenceBackupCount.textContent, '1');
 
 // CVE and drift: N/A is grey like the other cards, not a warning.
 for (const key of ['Cve', 'Drift']) {

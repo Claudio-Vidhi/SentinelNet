@@ -567,9 +567,8 @@
             loadInterfacesTab();
         });
         document.getElementById('ifBtnReadErrors')?.addEventListener('click', readErrorsNow);
-        const errWindow = /** @type {HTMLSelectElement|null} */ (document.getElementById('ifErrWindow'));
-        errWindow?.addEventListener('change', async () => {
-            _errWindow = errWindow.value;
+        document.getElementById('ifErrWindow')?.addEventListener('change', async () => {
+            _errWindow = segValue('ifErrWindow');
             await _loadErrors();
             _renderCards();
             _renderTable();
