@@ -248,9 +248,12 @@ class TestAuditChecklist(unittest.TestCase):
     def test_08_english_report_translates_apostrophes_and_symbols(self):
         tpl = audit_checklist.get_template(audit_checklist.seed_default_template())
         eng_id = audit_checklist.create_engagement(customer_name="Cliente EN")["id"]
+        # Each title shows in up to three places, each with its own separator.
+        for item in tpl["items"]:
+            audit_checklist.update_item_assessment(eng_id, item["ref"], status="da_verificare")
         page = self._in_english(audit_checklist.generate_audit_relazione(eng_id))
         shown = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", page)).split())
-        texts = {i[k] for i in tpl["items"] for k in ("section_title", "guidance_why")
+        texts = {i[k] for i in tpl["items"] for k in ("title", "section_title", "guidance_why")
                  if i[k] in EN}
         self.assertTrue([t for t in texts if "'" in t])
         for text in texts:
@@ -258,6 +261,9 @@ class TestAuditChecklist(unittest.TestCase):
                 self.assertIn(" ".join(EN[text].split()), shown)
                 if EN[text] != text:
                     self.assertNotIn(f" {' '.join(text.split())} ", shown)
+        for text in ("PREREQUISITES NOT MET", ": Status TO BE CHECKED",
+                     "v1 (Firewall Maintenance Audit Checklist v1.0)"):
+            self.assertIn(text, shown)
         # The stylesheet is not text: no entities in it.
         self.assertIn("font-family: 'Segoe UI'", page)
 

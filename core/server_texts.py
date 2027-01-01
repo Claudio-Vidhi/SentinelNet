@@ -1851,6 +1851,18 @@ EN: dict[str, str] = {
         "Total items",
     "Sezione {} — {}":
         "Section {} — {}",
+    "Item {}: {}":
+        "Item {}: {}",
+    "Item {} — {}":
+        "Item {} — {}",
+    "Item {} - {}":
+        "Item {} - {}",
+    "⚠️ AVVERTIMENTO PREREQUISITI NON SODDISFATTI":
+        "⚠️ WARNING: PREREQUISITES NOT MET",
+    ": Stato":
+        ": Status",
+    "v{} (Checklist Audit Manutenzione Firewall v1.0)":
+        "v{} (Firewall Maintenance Audit Checklist v1.0)",
     "Guida audit:":
         "Audit guidance:",
     "Rilievo / Riscontro:":
