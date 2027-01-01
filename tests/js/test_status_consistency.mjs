@@ -20,8 +20,9 @@ const api = new Function('document', 'globalVersions', 'i18n', 'currentLang', 't
     ${cut(devices, 'inventoryStatusBucket')}
     ${cut(home, 'verdictBadgeText')}
     ${cut(home, 'renderHomeVerdicts')}
+    ${cut(home, 'setRiskVerdict')}
     ${cut(home, 'renderFleetOneline')}
-    return { mapNodeStatus, inventoryStatusBucket, renderHomeVerdicts, renderFleetOneline };`)(
+    return { mapNodeStatus, inventoryStatusBucket, renderHomeVerdicts, setRiskVerdict, renderFleetOneline };`)(
     { getElementById: node },
     { m: { status: 'online' }, m2: { status: 'manual' }, up: { status: 'online' }, down: { status: 'offline' } },
     { it: new Proxy({}, { get: (_, k) => k }) }, 'it', (k, p) => k + JSON.stringify(p || {}), s => String(s));
@@ -54,6 +55,13 @@ api.renderHomeVerdicts([dev('up', { backup_ts: Date.now() / 1000 })]);
 assert.match(el.verdictBackup.className, /state-ok/);
 api.renderHomeVerdicts([dev('up')]);
 assert.match(el.verdictBackup.className, /state-warn/);
+
+// CVE and drift: N/A is grey like the other cards, not a warning.
+for (const key of ['Cve', 'Drift']) {
+    api.setRiskVerdict(key, 'na', '—', '', []);
+    assert.equal(el['verdict' + key].className, 'panel verdict-card state-na');
+    assert.equal(el['badge' + key].className, 'status-badge na');
+}
 
 // One-line diagram: never "all up" when something was not measured.
 for (const fleet of [[manual, up], [never, up], [manual]]) {

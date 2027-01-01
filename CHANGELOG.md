@@ -23,6 +23,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
   so, and with nothing measured they show no number instead of zero.
 - With no devices, the backup card on Situation shows N/A and says there are no
   devices, instead of a green OK.
+- N/A on the CVE and drift cards is grey, like on the other two, no longer the
+  yellow of a warning.
 - Table columns sort from the keyboard (Enter or Space on the header) and tell
   a screen reader the direction.
 - On a touch screen the everyday buttons are 44px tall and the pencil that

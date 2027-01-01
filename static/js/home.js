@@ -331,9 +331,8 @@ function setRiskVerdict(key, state, value, summary, evidence) {
     const details = document.getElementById('evidence' + key);
     const body = document.getElementById(key === 'Cve' ? 'evidenceCveBody' : 'evidenceDriftBody');
     if (!card || !badge || !text) return;
-    const cls = state === 'na' ? 'warn' : state;
-    card.className = 'panel verdict-card state-' + cls;
-    badge.className = 'status-badge ' + cls;
+    card.className = 'panel verdict-card state-' + state;
+    badge.className = 'status-badge ' + state;
     badge.textContent = verdictBadgeText(state);
     const v = document.getElementById('value' + key);
     const o = document.getElementById('of' + key);
