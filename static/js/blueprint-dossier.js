@@ -161,12 +161,6 @@
         if (live) live.textContent = text;
     }
 
-    /** ISO string or epoch seconds, as the user reads a date. */
-    function when(v) {
-        const d = new Date(typeof v === 'number' ? v * 1000 : v);
-        return Number.isNaN(d.getTime()) ? String(v || '') : d.toLocaleString(document.documentElement.lang || 'it', { dateStyle: 'short', timeStyle: 'short' });
-    }
-
     /** What the server said, or the status it answered with. */
     async function failureText(res) {
         if (!res) return tr('bpDossierErrNetwork');
@@ -295,14 +289,14 @@
         const read = (c.parsed || 0) + (c.partial || 0);
         const gaps = (c.devices || []).filter((d) => d.status !== 'parsed' && d.status !== 'partial');
         const obsTxt = dossierData.observed_at
-            ? tr('bpDossierObsAt', { when: when(dossierData.observed_at) })
+            ? tr('bpDossierObsAt', { when: formatWhen(dossierData.observed_at) })
             : tr('bpDossierNoLiveObs');
         el.innerHTML = `
             <span><strong>${escapeHtml(tr('bpDossierCovRead', { n: read, tot: c.total_devices || 0 }))}</strong></span>
             ${gaps.length ? `<details class="bp-dossier-cov-det"><summary>${escapeHtml(tr('bpDossierCovShowGaps', { n: gaps.length }))}</summary><ul>${
                 gaps.map((d) => `<li><strong>${escapeHtml(d.name)}</strong> (${escapeHtml(d.ip)}), ${escapeHtml(d.vendor || '?')}: ${escapeHtml(codeLabel(d.status))}</li>`).join('')
             }</ul></details>` : ''}
-            <span class="bp-meta">${escapeHtml(tr('bpDossierGenerated', { when: when(dossierData.generated_at) }))} · ${escapeHtml(obsTxt)}</span>
+            <span class="bp-meta">${escapeHtml(tr('bpDossierGenerated', { when: formatWhen(dossierData.generated_at) }))} · ${escapeHtml(obsTxt)}</span>
         `;
     }
 
@@ -809,7 +803,7 @@
     function renderDiff() {
         const snaps = dossierSnapshots || [];
         // Drawing the result must not reset the two choices it answers.
-        const optsFor = (chosen) => snaps.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === chosen ? 'selected' : ''}>${escapeHtml(when(s.created_at))}${s.label ? ' — ' + escapeHtml(s.label) : ''}</option>`).join('');
+        const optsFor = (chosen) => snaps.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === chosen ? 'selected' : ''}>${escapeHtml(formatWhen(s.created_at))}${s.label ? ' — ' + escapeHtml(s.label) : ''}</option>`).join('');
         const targetOpts = `<option value="current">${escapeHtml(tr('bpDossierDiffCurrent'))}</option>${optsFor(dossierDiff?.target?.id)}`;
         let deltaHtml = `<p class="bp-meta">${escapeHtml(snaps.length ? tr('bpDossierDiffPickPrompt') : tr('bpDossierDiffNoSnaps'))}</p>`;
         if (dossierDiff && dossierDiff.sections) {

@@ -31,9 +31,7 @@
                 <input id="obs_${l}_port" type="number" min="1" max="65535"
                        aria-label="${escapeHtml(l.toUpperCase() + ' ' + tr('lblNetPort'))}"
                        value="${lc.port != null ? lc.port : ''}"
-                       placeholder="${lc.default_port}"
-                       style="width:100px; padding:6px 10px; border-radius:0; border:1px solid var(--border);
-                              background:var(--surface-3); color:var(--text); font-family:var(--font-code); font-size:12px;">
+                       placeholder="${lc.default_port}" style="width:100px;">
                 <span style="font-size:11px; color:var(--text-muted);">UDP · ${L.hintObsDefaultPort || 'porta predefinita'} ${lc.default_port}</span>
             </div>`;
         }).join('');
@@ -44,20 +42,20 @@
             </label>
             <div class="form-group" style="max-width:280px;">
                 <label for="obs_bind" data-i18n="lblObsBind">${tr('lblObsBind')}</label>
-                <input id="obs_bind" type="text" value="${escapeHtml(d.bind || '')}" style="padding-left:12px;">
+                <input id="obs_bind" type="text" value="${escapeHtml(d.bind || '')}">
             </div>
             <div class="form-group" style="max-width:200px;">
                 <label for="obs_api_poll_s" data-i18n="lblObsApiPoll">${tr('lblObsApiPoll')}</label>
-                <input id="obs_api_poll_s" type="number" min="1" value="${d.api_poll_s != null ? d.api_poll_s : ''}" style="padding-left:12px;">
+                <input id="obs_api_poll_s" type="number" min="1" value="${d.api_poll_s != null ? d.api_poll_s : ''}">
             </div>
             <div class="form-group" style="max-width:280px;">
                 <label for="obs_snmp_poll_s" data-i18n="lblObsSnmpPoll">${tr('lblObsSnmpPoll')}</label>
-                <input id="obs_snmp_poll_s" type="number" min="0" value="${d.snmp_poll_s != null ? d.snmp_poll_s : 0}" style="padding-left:12px;">
+                <input id="obs_snmp_poll_s" type="number" min="0" value="${d.snmp_poll_s != null ? d.snmp_poll_s : 0}">
                 <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsSnmpPoll">${tr('hintObsSnmpPoll')}</small>
             </div>
             <div class="form-group" style="max-width:280px;">
                 <label for="obs_linux_poll_s" data-i18n="lblObsLinuxPoll">${tr('lblObsLinuxPoll')}</label>
-                <input id="obs_linux_poll_s" type="number" min="0" value="${d.linux_poll_s != null ? d.linux_poll_s : 0}" style="padding-left:12px;">
+                <input id="obs_linux_poll_s" type="number" min="0" value="${d.linux_poll_s != null ? d.linux_poll_s : 0}">
                 <small style="color:var(--text-muted); font-size:11px;" data-i18n="hintObsLinuxPoll">${tr('hintObsLinuxPoll')}</small>
             </div>
             <div style="margin-top:10px; margin-bottom:2px; font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:700;" data-i18n="lblObsListeners">${tr('lblObsListeners')}</div>
@@ -118,7 +116,7 @@
             <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
                 <div class="form-group" style="margin-bottom:0; max-width:170px;">
                     <label for="obsPruneDays">${escapeHtml(L.obsPruneDays || (tr('obsKeepLastDays')))}</label>
-                    <input id="obsPruneDays" type="number" min="1" max="3650" value="30" style="padding-left:12px;">
+                    <input id="obsPruneDays" type="number" min="1" max="3650" value="30">
                 </div>
                 <button id="btnPruneObsLogs" class="btn btn-danger btn-small" style="width:auto; margin:0;" data-action="prune-obs-logs">
                     <i class="fa-solid fa-broom"></i> ${escapeHtml(L.obsPruneRun || (tr('obsPurgeOlderLogs')))}
@@ -445,7 +443,7 @@
     function _renderSnippetDetails(item) {
         return `<details style="margin-top:6px;">
             <summary style="cursor:pointer; font-size:11px; color:var(--text); font-weight:600;">${escapeHtml(tr('trafHygDryRun'))} / ${escapeHtml(tr('trafHygRollback'))}</summary>
-            <div style="margin-top:6px; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div style="margin-top:6px; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:8px;">
                 <div>
                     <div style="font-size:10px; text-transform:uppercase; color:var(--text-muted); margin-bottom:2px;">${escapeHtml(tr('trafHygDryRun'))}</div>
                     <pre style="margin:0; padding:8px; background:var(--surface-3); border:1px solid var(--border); font-size:11px; overflow:auto;">${escapeHtml(item.cli_dry_run || '')}${item.api_dry_run ? '\n# API: ' + escapeHtml(item.api_dry_run) : ''}</pre>

@@ -105,7 +105,8 @@ function openModal(id, onClose) {
     _modalStack.push({ el, opener: document.activeElement, onClose });
     if (_modalStack.length === 1) document.addEventListener('keydown', _onModalKeydown, true);
     const items = _focusable(dialog);
-    (items[0] || dialog).focus({ preventScroll: true });
+    // The first thing to fill in or press, not the X that comes before it.
+    (items.find(n => !n.classList.contains('modal-close')) || items[0] || dialog).focus({ preventScroll: true });
     return el;
 }
 

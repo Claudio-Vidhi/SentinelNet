@@ -57,7 +57,7 @@
             }
             const btnText = tr('devIClassFaSolid');
             const renameText = tr('devIClassFaSolid2');
-            const renameBtn = `<button data-action="rename-group" data-g="${escapeHtml(g)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:12px;">${renameText}</button>`;
+            const renameBtn = `<button type="button" class="btn btn-secondary btn-small" data-action="rename-group" data-g="${escapeHtml(g)}">${renameText}</button>`;
 
             const hasSnmp = snmpDefaultTenants.includes(g);
             const snmpCell = `<td>
@@ -65,7 +65,7 @@
                     ${hasSnmp ? (tr('devConfigured'))
                               : (tr('devNotSet'))}</span>
                 ${isAdminRole(currentRole)
-                    ? `<button data-action="set-tenant-snmp" data-g="${escapeHtml(g)}" style="margin-left:8px; color:var(--primary); background:none; border:none; cursor:pointer;">${tr('btnSetTenantSnmp')}</button>`
+                    ? `<button type="button" class="btn btn-secondary btn-small" data-action="set-tenant-snmp" data-g="${escapeHtml(g)}">${tr('btnSetTenantSnmp')}</button>`
                     : ''}</td>`;
 
             groupBody.innerHTML += `<tr>
@@ -74,7 +74,7 @@
                 ${snmpCell}
                 <td>${currentRole === 'viewer'
                     ? '<span style="color:var(--text-muted)">—</span>'
-                    : `${canOpenTab('tab-blueprint') ? `<button data-action="open-blueprint" data-g="${escapeHtml(g)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:12px;">${escapeHtml(tr('btnOpenBlueprint'))}</button>` : ''}${renameBtn}<button data-action="delete-group" data-g="${escapeHtml(g)}" style="color:var(--danger); background:none; border:none; cursor:pointer;">${btnText}</button>`}</td>
+                    : `${canOpenTab('tab-blueprint') ? `<button type="button" class="btn btn-secondary btn-small" data-action="open-blueprint" data-g="${escapeHtml(g)}">${escapeHtml(tr('btnOpenBlueprint'))}</button>` : ''}${renameBtn}<button type="button" class="btn btn-secondary btn-small" data-action="delete-group" data-g="${escapeHtml(g)}" style="color:var(--danger);">${btnText}</button>`}</td>
             </tr>
             <tr class="org-locations"><td colspan="4">${renderOrgLocations(g)}</td></tr>`;
         });

@@ -12,6 +12,23 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Fixed
 
+- On screens under 1600px the commands of an inventory row no longer end outside the
+  table: they stay fixed on the right.
+- A dialog taller than the window scrolls, with its title and its X in sight. *My
+  profile* could not be closed with the mouse on a low screen or at 200% zoom.
+- On a phone the cards of Config analysis show all their commands, short pages have
+  no blank band under the logo, and tick boxes sit next to their label.
+- In demo mode the banner no longer covers the X of the side panels or pushes the user
+  menu off the screen.
+- In English, the built-in device categories and the example values are no longer in
+  Italian. Blueprint dates follow the language.
+- Every dialog closes with a real button, reachable from the keyboard. Columns of
+  commands have no sort arrow.
+- On Firewall Hygiene long CLI previews scroll inside their card, and the commands of
+  a Blueprint location stay in sight. FortiGate shows no empty plates before the first
+  query, and a menu group with nothing to open is hidden.
+- In the dark theme, critical CVE pills, links in the Blueprint checks and the numbers
+  of the MCP guide are readable.
 - With the interface in English, the audit checklist, the probe agent panel,
   the Ctrl+K palette, the keyboard shortcuts, the notification rules, the WLC
   tab and parts of the switch provisioner no longer show Italian labels.
@@ -45,6 +62,12 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ### Changed
 
+- Text fields, dropdowns, dates, text areas and multiple choices look the same on every
+  page: 36px, one corner, one ground, one font. There were 62 variants. Filters, small
+  buttons and menus follow their own single shape too, and the commands of
+  Organizations, Users, Probes and Vendors are buttons, no longer text links.
+- Vulnerabilities, Traffic, Config analysis and Config Drift have the same page title
+  as the others, without a box around it.
 - Sections that open show a chevron on the right of the row instead of the
   browser's triangle; short details say *Show* / *Hide*, and on Situation the
   evidence link also says how many lines it opens.

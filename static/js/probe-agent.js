@@ -147,19 +147,19 @@
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; align-items:end;">
                 <div>
                     <label for="agentCfgSyslogPort" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agtSyslogPort')}</label>
-                    <input id="agentCfgSyslogPort" type="number" value="${curPort}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
+                    <input id="agentCfgSyslogPort" type="number" value="${curPort}" style="width:100%;">
                 </div>
                 <div>
                     <label for="agentCfgInterval" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agtInvInterval')}</label>
-                    <input id="agentCfgInterval" type="number" value="${curInterval}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
+                    <input id="agentCfgInterval" type="number" value="${curInterval}" style="width:100%;">
                 </div>
                 <div>
                     <label for="agentCfgBackupInterval" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agentBackupInterval')}</label>
-                    <input id="agentCfgBackupInterval" type="number" value="${curBackupInterval}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
+                    <input id="agentCfgBackupInterval" type="number" value="${curBackupInterval}" style="width:100%;">
                 </div>
                 <div>
                     <label for="agentCfgL2Interval" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agentL2Interval')}</label>
-                    <input id="agentCfgL2Interval" type="number" value="${curL2Interval}" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid var(--border); border-radius:0; background:var(--surface-3); color:var(--text);">
+                    <input id="agentCfgL2Interval" type="number" value="${curL2Interval}" style="width:100%;">
                 </div>
                 <div>
                     <label for="agentCfgSyslogEnabled" style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${tr('agentSyslogEnabled')}</label>
@@ -179,7 +179,7 @@
                     <i class="fa-solid fa-download"></i> ${tr('agtInvRead')}
                 </button>
             </div>
-            <textarea id="agentInventoryTextarea" aria-labelledby="agentInventoryTitle" placeholder="IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,SSH Port,Transports,SNMP Community&#10;192.0.2.1,fortigate,custom,admin,,,Tenant_Milano,fw-01,milano,22,,&#10;192.0.2.2,cisco,custom,admin,,,Tenant_Milano,switch-01,milano,22,," style="width:100%; height:100px; font-family:var(--font-code); font-size:11px; padding:8px; border:1px solid var(--border); border-radius:0; background:var(--surface); color:var(--text); resize:vertical;"></textarea>
+            <textarea id="agentInventoryTextarea" aria-labelledby="agentInventoryTitle" placeholder="IP,Vendor,Profile,Username,Password,Enable Secret,Group,Hostname,Probe,SSH Port,Transports,SNMP Community&#10;192.0.2.1,fortigate,custom,admin,,,Tenant_Milano,fw-01,milano,22,,&#10;192.0.2.2,cisco,custom,admin,,,Tenant_Milano,switch-01,milano,22,," style="width:100%; height:100px; resize:vertical;"></textarea>
             <div style="margin-top:6px; font-size:11px; color:var(--text-muted); line-height:1.5;">
                 ${tr('agtInvHint')}
                 <br>${tr('agtInvSecretsHint')}

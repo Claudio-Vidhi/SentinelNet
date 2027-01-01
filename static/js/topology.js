@@ -5424,9 +5424,9 @@
         }).join('') || `<div style="font-size:12px; color:var(--text-muted); padding:4px 0;">${tr('topoNoCategoriesYet')}</div>`;
         box.innerHTML = rows + `
             <div style="display:flex; align-items:center; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
-                <input id="minimalCatNameInput" type="text" aria-label="${escapeHtml(tr('topoName'))}" placeholder="${tr('topoName')}" style="flex:1; min-width:0; padding:4px 6px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:12px;">
+                <input id="minimalCatNameInput" type="text" aria-label="${escapeHtml(tr('topoName'))}" placeholder="${tr('topoName')}" style="flex:1; min-width:0;">
                 <input id="minimalCatColorInput" type="color" aria-label="${escapeHtml(tr('lblMapSegColor'))}" value="#607d8b" style="width:24px; height:24px; padding:0; border:1px solid var(--border); border-radius:0; background:none; cursor:pointer;">
-                <select id="minimalCatDashInput" aria-label="${escapeHtml(tr('topoLineStyle'))}" style="padding:3px; border-radius:0; border:1px solid var(--border); background:var(--surface-1); color:var(--text); font-size:11px;">
+                <select id="minimalCatDashInput" aria-label="${escapeHtml(tr('topoLineStyle'))}">
                     <option value="solid">${tr('topoSolid')}</option>
                     <option value="dashed">${tr('topoDashed')}</option>
                     <option value="dotted">${tr('topoDotted')}</option>
@@ -7238,6 +7238,11 @@
             return;
         }
         categoriesData = await res.json();
+        // The server names the built-in categories in Italian: show them in the
+        // interface language, like the map does. A custom name stays as typed.
+        for (const [k, c] of Object.entries(categoriesData.categories)) {
+            if (c.builtin && DEVICE_TYPE_META[k]) c.label = deviceTypeLabel(k);
+        }
         await loadClsAiSuggestions();
         categoriesData.vendors = categoriesData.vendors || [];
         categoriesData.models = categoriesData.models || {};
@@ -9283,7 +9288,7 @@
             const who = rows[lv].slice(0, 3).join(', ') + (rows[lv].length > 3 ? ` +${rows[lv].length - 3}` : '');
             return `<div class="form-group">
                 <label for="layeredName${lv}">${escapeHtml(tr('topoLevelN', { n: lv + 1 }))} · <span style="font-weight:400;">${escapeHtml(who)}</span></label>
-                <input id="layeredName${lv}" data-level="${lv}" type="text" maxlength="40" value="${attrEsc(names[lv] || '')}" placeholder="${attrEsc(auto(lv))}" style="padding-left:12px;">
+                <input id="layeredName${lv}" data-level="${lv}" type="text" maxlength="40" value="${attrEsc(names[lv] || '')}" placeholder="${attrEsc(auto(lv))}">
             </div>`;
         }).join('');
         openModal('layeredNamesModal');

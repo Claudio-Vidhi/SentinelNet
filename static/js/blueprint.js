@@ -134,8 +134,8 @@
         document.querySelectorAll('#bpHeadActions button').forEach((b) => { b.disabled = false; });
         if ($('btnBpInstructions')) $('btnBpInstructions').disabled = false;
         const info = bpState.rev_info;
-        $('bpRevInfo').textContent = info ? tr('bpRevInfo', { rev: info.rev, at: info.at, by: info.by || '—' }) : tr('bpRevNone');
-        $('bpObsInfo').textContent = bpObservedAt ? tr('bpObsInfo', { at: bpObservedAt }) : tr('bpObsNone');
+        $('bpRevInfo').textContent = info ? tr('bpRevInfo', { rev: info.rev, at: formatWhen(info.at), by: info.by || '—' }) : tr('bpRevNone');
+        $('bpObsInfo').textContent = bpObservedAt ? tr('bpObsInfo', { at: formatWhen(bpObservedAt) }) : tr('bpObsNone');
     }
 
     function renderCartouche() {
@@ -155,7 +155,7 @@
             + item(tr('bpCartoucheWarnings'), warns)
             + item(tr('bpCartouchePurdue'), purdue)
             + item(tr('bpCartoucheRev'), rev)
-            + item(tr('bpCartoucheSnap'), bpObservedAt || '—');
+            + item(tr('bpCartoucheSnap'), bpObservedAt ? formatWhen(bpObservedAt) : '—');
     }
 
     function renderObserveReport() {
@@ -252,7 +252,7 @@
             return `<tr><td><strong>${escapeHtml(l.name)}</strong></td><td>${escapeHtml(roleLabel(l.role))}</td>
                 <td class="bp-mono">${(l.subnets || []).map(escapeHtml).join('<br>') || '—'}</td>
                 <td class="bp-mono">${escapeHtml(l.gateway || '—')}</td><td>${escapeHtml(probeName(l.probe))}</td>
-                <td style="white-space:nowrap;">${actions}</td></tr>`;
+                <td class="sticky-actions">${actions}</td></tr>`;
         }).join('') || `<tr><td colspan="6" class="inv-muted">${escapeHtml(tr('bpNoLocations'))}</td></tr>`;
     }
 
@@ -774,7 +774,7 @@
         const res = await apiFetch(api('/revisions'));
         if (!res || !res.ok) { showToast(await errorText(res), 'error'); return; }
         const revs = (await res.json()).revisions;
-        $('bpRevisionsBody').innerHTML = revs.map((r) => `<tr><td>${r.rev}</td><td>${escapeHtml(r.at)}</td>
+        $('bpRevisionsBody').innerHTML = revs.map((r) => `<tr><td>${r.rev}</td><td data-sort-value="${escapeHtml(r.at)}">${escapeHtml(formatWhen(r.at))}</td>
             <td>${escapeHtml(r.by || '—')}</td><td>${escapeHtml(trEnum('bpSource_', r.source))}</td><td>${escapeHtml(r.note || '')}</td>
             <td>${r.rev === bpState.rev ? '' : `<button type="button" class="btn btn-secondary btn-small" data-action="bp-restore" data-rev="${r.rev}">${escapeHtml(tr('btnBpRestore'))}</button>`}</td></tr>`).join('');
         ['bpDiffA', 'bpDiffB'].forEach((sid) => $(sid).replaceChildren(...revs.map((r) => new Option(`rev ${r.rev}`, String(r.rev)))));

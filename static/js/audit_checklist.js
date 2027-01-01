@@ -232,7 +232,7 @@
                                 ${prereqBadge} ${evBadge}
                             </div>
                             <div>
-                                <select id="status_${item.item_ref}" aria-label="${escapeHtml(tr('thStatus'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; font-weight:bold;">
+                                <select id="status_${item.item_ref}" aria-label="${escapeHtml(tr('thStatus'))}">
                                     <option value="non_valutato" ${item.status === 'non_valutato' ? 'selected' : ''}>${tr('audStNotEvaluated')}</option>
                                     <option value="conforme" ${item.status === 'conforme' ? 'selected' : ''} style="color:var(--success);">${tr('audStCompliant')}</option>
                                     <option value="parziale" ${item.status === 'parziale' ? 'selected' : ''} style="color:var(--warning);">${tr('audStPartial')}</option>
@@ -240,7 +240,7 @@
                                     <option value="da_verificare" ${item.status === 'da_verificare' ? 'selected' : ''} style="color:var(--primary);">${tr('audStToVerify')}</option>
                                     <option value="non_applicabile" ${item.status === 'non_applicabile' ? 'selected' : ''}>${tr('audStNotApplicable')}</option>
                                 </select>
-                                <select id="sev_${item.item_ref}" aria-label="${escapeHtml(tr('nsaThSeverity'))}" style="padding:5px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px;">
+                                <select id="sev_${item.item_ref}" aria-label="${escapeHtml(tr('nsaThSeverity'))}">
                                     <option value="critica" ${item.severity === 'critica' ? 'selected' : ''}>${tr('optTplSevCritica')}</option>
                                     <option value="alta" ${item.severity === 'alta' ? 'selected' : ''}>${tr('optTplSevAlta')}</option>
                                     <option value="media" ${item.severity === 'media' ? 'selected' : ''}>${tr('optTplSevMedia')}</option>
@@ -256,11 +256,11 @@
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
                             <div>
                                 <label for="finding_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">${tr('audFinding')}</label>
-                                <textarea id="finding_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="${escapeHtml(tr('audFindingPh'))}">${escapeHtml(item.finding_text || '')}</textarea>
+                                <textarea id="finding_${item.item_ref}" rows="3" style="width:100%;" placeholder="${escapeHtml(tr('audFindingPh'))}">${escapeHtml(item.finding_text || '')}</textarea>
                             </div>
                             <div>
                                 <label for="recom_${item.item_ref}" style="display:block; font-size:11px; font-weight:bold; margin-bottom:4px; color:var(--text-muted);">${tr('audRecom')}</label>
-                                <textarea id="recom_${item.item_ref}" rows="3" style="width:100%; font-size:13px; padding:8px 10px; border-radius:0; border:1px solid var(--border); background:var(--surface); color:var(--text); font-family:var(--font-main);" placeholder="${escapeHtml(tr('audRecomPh'))}">${escapeHtml(item.recommendation_text || '')}</textarea>
+                                <textarea id="recom_${item.item_ref}" rows="3" style="width:100%;" placeholder="${escapeHtml(tr('audRecomPh'))}">${escapeHtml(item.recommendation_text || '')}</textarea>
                             </div>
                         </div>
                         <div style="display:flex; justify-content:flex-end;">

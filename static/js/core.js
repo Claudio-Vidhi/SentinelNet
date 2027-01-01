@@ -349,6 +349,12 @@ function csvCell(v) {
     return /[",;\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
+/** ISO string or epoch seconds, as the user reads a date. */
+function formatWhen(v) {
+    const d = new Date(typeof v === 'number' ? v * 1000 : v);
+    return Number.isNaN(d.getTime()) ? String(v || '') : d.toLocaleString(document.documentElement.lang || 'it', { dateStyle: 'short', timeStyle: 'short' });
+}
+
 // ===== Ordinamento generico colonne per TUTTE le tabelle =====
 // Click sull'intestazione: ordina crescente/decrescente. Le celle editabili
 // (input/select) ordinano per valore del campo
@@ -425,6 +431,8 @@ function makeTableSortable(table) {
     table.dataset.sortable = '1';
     Array.from(table.tHead.rows[0].cells).forEach(th => {
         if (th.dataset.noSort === '1') return;
+        // No title, nothing to sort by: an expander or a column of buttons.
+        if (!th.textContent.trim() && !th.dataset.i18n && !th.querySelector('[data-i18n]')) return;
         th.setAttribute('data-sortable', '1');
         th.style.cursor = 'pointer';
         th.style.userSelect = 'none';
@@ -2205,7 +2213,7 @@ function renderVendorTable() {
                 ? '<span style="color:var(--text-muted); font-size:12px;">—</span>'
                 : (isSystem
                     ? `<span style="color:var(--text-muted); font-size:12px;">${systemText}</span>`
-                    : `<button data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid ${icon}"></i> ${deleteText}</button>`)
+                    : `<button type="button" class="btn btn-secondary btn-small" data-action="delete-vendor" data-v="${escapeHtml(name)}" style="color:var(--danger);"><i class="fa-solid ${icon}"></i> ${deleteText}</button>`)
             }</td>
         </tr>`;
     });

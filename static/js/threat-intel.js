@@ -525,7 +525,7 @@
             container.innerHTML = `
                 <div class="table-wrap"><table class="ti-matcher-table">
                     <thead><tr>
-                        <th style="width:44px;"><span class="visually-hidden">${escapeHtml(tr('tiGroupDevices'))}</span></th>
+                        <th data-no-sort="1" style="width:44px;"><span class="visually-hidden">${escapeHtml(tr('tiGroupDevices'))}</span></th>
                         <th>${escapeHtml(tr('tiThFirmware'))}</th>
                         <th>${escapeHtml(tr('tiThDevices'))}</th>
                         <th>${escapeHtml(tr('tiThStoredCves'))}</th>

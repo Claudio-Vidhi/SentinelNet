@@ -55,7 +55,7 @@ ITALIAN_WORD_RE = re.compile(
     r"aggiungi|esito|nome|tutt[ie]|filtra|apri|mostra|nascondi|scegli|scarica|"
     r"esporta|importa|inserisci|gestione|riavvia|regola|domand[ae]|clienti?|"
     r"azion[ei]|cronologia|storico|relazione|disabilita|visualizzazione)|"
-    r"per|non|del|di|da|il|una?)\b")
+    r"per|non|del|di|da|il|una?)\b|\bes\. ")
 # Visible text between tags, name-giving attributes, text set from JS.
 JS_VISIBLE_RE = re.compile(
     r""">([^<>`${}=;]*[^\W\d_][^<>`${}=;]*)(?=<|\$\{|$)"""

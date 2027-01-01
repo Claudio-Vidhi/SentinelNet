@@ -1750,7 +1750,7 @@ ${pagesHtml}
                     <td style="font-size:12px;">${bench}</td>
                     <td style="font-size:12px;">${vendor}</td>
                     <td style="font-size:12px; font-weight:700;">${scoreStr}</td>
-                    <td style="font-size:11px; font-weight:700; color:${gradeColor};">${escapeHtml(gradeStr)}</td>
+                    <td style="font-size:11px; font-weight:700; white-space:nowrap; color:${gradeColor};">${escapeHtml(gradeStr)}</td>
                     <td style="font-size:12px; color:var(--text-muted);">${actor}</td>
                     <td><div class="actions-cell">
                         <button class="btn btn-secondary btn-small" data-action="open-audit-run" data-run-id="${r.id}" title="${escapeHtml(tr('nsaHistOpenTitle'))}"><i class="fa-solid fa-table-list"></i> ${tr('auditHistoryOpen')}</button>

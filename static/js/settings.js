@@ -64,7 +64,7 @@
             }
             let actions = '';
             if (s.mode === 'agent') {
-                actions += `<button data-action="open-agent-control" data-probe-id="${escapeHtml(s.id)}" style="color:var(--warning); background:none; border:none; cursor:pointer; margin-right:10px;" title="${escapeHtml(tr('setAgentPanelTitle'))}"><i class="fa-solid fa-gears"></i> ${tr('setAgentManage')}</button>`;
+                actions += `<button type="button" class="btn btn-secondary btn-small" data-action="open-agent-control" data-probe-id="${escapeHtml(s.id)}" style="color:var(--warning);" title="${escapeHtml(tr('setAgentPanelTitle'))}"><i class="fa-solid fa-gears"></i> ${tr('setAgentManage')}</button>`;
                 // Chi possiede l'inventario di questa sede. Spento: l'agente,
                 // e le credenziali non lasciano la sede. Acceso: il centrale,
                 // che le spinge all'agente -- comodo, ma e' una scelta di
@@ -72,7 +72,7 @@
                 actions += `<label style="margin-right:10px; font-size:11px; color:var(--text-muted); cursor:pointer;">`
                     + `<input type="checkbox" data-action="set-probe-central-managed" data-probe-id="${escapeHtml(s.id)}"${s.central_manages_devices ? ' checked' : ''} style="vertical-align:middle; margin-right:4px;">`
                     + `${escapeHtml(L.lblCentralManagesDevices)}</label>`;
-                actions += `<button data-action="regen-probe-token" data-probe-id="${escapeHtml(s.id)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:10px;"><i class="fa-solid fa-key"></i> ${L.btnRegenProbeToken}</button>`;
+                actions += `<button type="button" class="btn btn-secondary btn-small" data-action="regen-probe-token" data-probe-id="${escapeHtml(s.id)}"><i class="fa-solid fa-key"></i> ${L.btnRegenProbeToken}</button>`;
             }
             if (s.mode === 'jump') {
                 // Two identities, two selects. One unlabelled dropdown next to
@@ -1057,8 +1057,7 @@
             const toggleIcon = disabled ? 'fa-circle-check' : 'fa-ban';
             const toggleColor = disabled ? 'var(--success)' : 'var(--warning)';
             const toggleBtn = !manageable ? '' :
-                `<button data-action="toggle-user-disabled" data-username="${escapeHtml(u.username)}" data-disabled="${disabled ? '1' : '0'}"
-                    style="color:${toggleColor}; background:none; border:none; cursor:pointer; margin-right:10px;">
+                `<button type="button" class="btn btn-secondary btn-small" data-action="toggle-user-disabled" data-username="${escapeHtml(u.username)}" data-disabled="${disabled ? '1' : '0'}" style="color:${toggleColor};">
                     <i class="fa-solid ${toggleIcon}"></i> ${toggleText}</button>`;
 
             // Invited accounts cannot sign in until approved; rejecting one is deleting it.
@@ -1067,28 +1066,26 @@
                 ? ` <span class="role-pill" style="background:color-mix(in srgb, var(--warning) 15%, transparent); color:var(--warning); border:1px solid color-mix(in srgb, var(--warning) 35%, transparent);">${tr('setPendingApproval')}</span>`
                 : '';
             const approveBtn = (pending && manageable)
-                ? `<button data-action="approve-user" data-username="${escapeHtml(u.username)}" style="color:var(--success); background:none; border:none; cursor:pointer; margin-right:10px;"><i class="fa-solid fa-user-check"></i> ${tr('setApprove')}</button>`
+                ? `<button type="button" class="btn btn-secondary btn-small" data-action="approve-user" data-username="${escapeHtml(u.username)}" style="color:var(--success);"><i class="fa-solid fa-user-check"></i> ${tr('setApprove')}</button>`
                 : '';
             const resetBtn = (u.email && !pending && !disabled && manageable)
-                ? `<button data-action="send-user-reset" data-username="${escapeHtml(u.username)}" style="color:var(--primary); background:none; border:none; cursor:pointer; margin-right:10px;"><i class="fa-solid fa-key"></i> ${tr('setSendReset')}</button>`
+                ? `<button type="button" class="btn btn-secondary btn-small" data-action="send-user-reset" data-username="${escapeHtml(u.username)}"><i class="fa-solid fa-key"></i> ${tr('setSendReset')}</button>`
                 : '';
 
             return `<tr style="${disabled ? 'opacity:0.55;' : ''}">
                 <td><strong>${escapeHtml(u.username)}</strong>${isSelf ? ` <span style="color:var(--text-muted); font-size:11px;">(${tr('setYou')})</span>` : ''}${disabledBadge}${pendingBadge}</td>
                 <td><input type="text" value="${escapeHtml(u.email || '')}" placeholder="${tr('setNone')}"
                        aria-label="${escapeHtml(tr('lblInviteEmail') + ' ' + u.username)}"
-                       data-action="save-user-email" data-username="${escapeHtml(u.username)}" ${(manageable || isSelf) ? '' : 'disabled'}
-                       style="font-size:12px; padding:4px 8px; width:190px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text);"></td>
+                       data-action="save-user-email" data-username="${escapeHtml(u.username)}" ${(manageable || isSelf) ? '' : 'disabled'} style="width:190px;"></td>
                 <td>${manageable
-                    ? `<select data-action="change-user-role" data-username="${escapeHtml(u.username)}" aria-label="${tr('lblNewUserRole')}"
-                       style="font-size:12px; padding:4px 8px; border-radius:0; border:1px solid var(--border); background:var(--surface-3); color:var(--text); cursor:pointer;">
+                    ? `<select data-action="change-user-role" data-username="${escapeHtml(u.username)}" aria-label="${tr('lblNewUserRole')}" style="cursor:pointer;">
                     ${roleOptions}
                   </select>`
                     : `<span class="role-pill role-pill-${escapeHtml(u.role)}">${roleLabel(u.role)}</span>`}</td>
                 <td>${scopeCell}</td>
                 <td>${tabsCell}</td>
                 <td style="white-space:nowrap; font-size:12px; color:var(--text-muted);">${escapeHtml(formatLastLogin(u.last_login))}</td>
-                <td style="white-space:nowrap;">${approveBtn}${resetBtn}${toggleBtn}${(manageable || isSelf) ? `<button data-action="delete-user" data-username="${escapeHtml(u.username)}" style="color:var(--danger); background:none; border:none; cursor:pointer;"><i class="fa-solid fa-trash-can"></i> ${delText}</button>` : ''}</td>
+                <td style="white-space:nowrap;">${approveBtn}${resetBtn}${toggleBtn}${(manageable || isSelf) ? `<button type="button" class="btn btn-secondary btn-small" data-action="delete-user" data-username="${escapeHtml(u.username)}" style="color:var(--danger);"><i class="fa-solid fa-trash-can"></i> ${delText}</button>` : ''}</td>
             </tr>`;
         }).join('');
     }
@@ -1634,7 +1631,7 @@
                 <label for="appadv_${f.key}" data-i18n="${f.lbl}">${escapeHtml(L[f.lbl] || f.key)}</label>${envNote}
                 <input id="appadv_${f.key}" type="${f.type}" ${minAttr} ${over ? 'disabled' : ''}
                        value="${s[f.key] != null ? escapeHtml(String(s[f.key])) : ''}"
-                       placeholder="${def[f.key] != null ? def[f.key] : ''}" style="padding-left:12px;">
+                       placeholder="${def[f.key] != null ? def[f.key] : ''}">
             </div>`;
         }).join('');
         box.innerHTML = `
@@ -1726,11 +1723,11 @@
                 <span style="font-family:var(--font-code); font-size:12px;">${escapeHtml(d.port != null ? String(d.port) : '—')}</span>
             </div>
             <div class="form-group" style="max-width:360px;">
-                <select id="netHostSelect" aria-label="${escapeHtml(L.titleNetExpose)}" ${d.env_override ? 'disabled' : ''} style="padding-left:12px;">${optHtml}</select>
+                <select id="netHostSelect" aria-label="${escapeHtml(L.titleNetExpose)}" ${d.env_override ? 'disabled' : ''}>${optHtml}</select>
             </div>
             ${envNote}
             <div style="margin-top:12px;">
-                <button id="btnSaveAppSettings" class="btn btn-primary btn-small" ${d.env_override ? 'disabled' : ''} data-i18n="btnSave">
+                <button id="btnSaveAppSettings" class="btn btn-primary" style="width:auto;" ${d.env_override ? 'disabled' : ''} data-i18n="btnSave">
                     <i class="fa-solid fa-floppy-disk"></i> ${escapeHtml(L.btnSave || (tr('uiSave')))}
                 </button>
             </div>
@@ -2100,7 +2097,7 @@
                     <th>${escapeHtml(tr('ttColApi'))}</th>
                     <th>${escapeHtml(tr('ttColTriage'))}</th>
                     <th>${escapeHtml(tr('ttColOtSafe'))}</th>
-                    <th>${escapeHtml(tr('ttColAction'))}</th>
+                    <th data-no-sort="1">${escapeHtml(tr('ttColAction'))}</th>
                 </tr>
             </thead>
             <tbody>`;

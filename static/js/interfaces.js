@@ -189,7 +189,7 @@
                     <th>${_ifL('ifThExpected')}</th>
                     <th>${_ifL('ifThUntil')}</th>
                     <th>${_ifL('ifThReason')}</th>
-                    <th class="if-col-act">${_ifL('ifThActions')}</th>
+                    <th class="if-col-act" data-no-sort="1">${_ifL('ifThActions')}</th>
                 </tr>
             </thead>
             <tbody>`;

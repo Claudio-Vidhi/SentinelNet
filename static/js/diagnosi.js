@@ -462,8 +462,7 @@ function _diagWifiCard() {
             <span style="width:8px; height:8px; border-radius:50%; background:var(--text-muted); flex:none;"></span>
             <i class="fa-solid fa-wifi" style="color:var(--text-muted);"></i> ${escapeHtml(tr('diagWirelessCiscoWlc'))}
             <div style="flex:1; min-width:20px;"></div>
-            <input id="diagWlcIp" aria-label="${escapeHtml(tr('diagWlcAddress'))}" placeholder="${escapeHtml(tr('diagWlcAddress'))}"
-                   style="background:var(--surface); border:1px solid var(--border); border-radius:0; padding:4px 10px; font-size:12px; color:var(--text); width:170px;">
+            <input id="diagWlcIp" aria-label="${escapeHtml(tr('diagWlcAddress'))}" placeholder="${escapeHtml(tr('diagWlcAddress'))}" style="width:170px;">
             <button data-action="diagnose-wifi" class="btn btn-secondary btn-small" style="width:auto; margin:0;"><i class="fa-solid fa-stethoscope"></i> ${escapeHtml(tr('diagRun'))}</button>
         </div>
         <div id="diagWifiBody"><div style="color:var(--text-muted); font-size:12px;">${escapeHtml(
@@ -519,8 +518,7 @@ function _diagBounceControl() {
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <span style="font-size:12px; color:var(--text-muted);">${escapeHtml(tr('diagActOnPort'))}
                 <b style="font-family:var(--font-code);">${escapeHtml(_diagSwitch.port)}</b></span>
-            <input id="diagBounceConfirm" aria-label="${escapeHtml(tr('diagTypeThePortName'))}" placeholder="${escapeHtml(tr('diagTypeThePortName'))}"
-                   style="background:var(--surface); border:1px solid var(--border); border-radius:0; padding:4px 10px; font-size:12px; color:var(--text); width:190px;">
+            <input id="diagBounceConfirm" aria-label="${escapeHtml(tr('diagTypeThePortName'))}" placeholder="${escapeHtml(tr('diagTypeThePortName'))}" style="width:190px;">
             <button data-action="diag-bounce-port" class="btn btn-secondary btn-small" style="width:auto; margin:0;">
                 <i class="fa-solid fa-power-off"></i> ${escapeHtml(tr('diagBounce'))}</button>
             <button data-action="diag-isolate-port" class="btn btn-danger btn-small" style="width:auto; margin:0;">

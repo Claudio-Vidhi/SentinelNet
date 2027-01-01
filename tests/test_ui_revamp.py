@@ -15,6 +15,12 @@ from tests.test_helpers_frontend import frontend_source  # noqa: E402
 from tests.routes import iter_routes  # noqa: E402
 
 
+def _css():
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "css", "dashboard.css")
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def _html():
     return TestClient(app_server.app).get("/").text
 
@@ -718,7 +724,7 @@ class TestThreatIntelTabRestyle(unittest.TestCase):
         # MAC Address Tracker tab) directly follows Threat Intel.
         tab_end = html.index('<div id="tab-endpoint"')
         tab_html = html[tab_start:tab_end]
-        for cls in ('class="hero"', 'class="hero-card"', 'class="filterbar"', 'class="panel'):
+        for cls in ('class="page-head"', 'class="filterbar"', 'class="panel'):
             self.assertIn(cls, tab_html)
 
     def test_i18n_keys_both_langs(self):
@@ -891,8 +897,7 @@ class TestConfigAnalyzerTabRestyle(unittest.TestCase):
         tab_start = html.index('<div id="tab-config"')
         tab_end = html.index('<!-- Nuova configurazione (tab-provisioner)')
         tab_html = html[tab_start:tab_end]
-        for cls in ('class="hero"', 'class="hero-card"',
-                    'class="filterbar"', 'class="panel'):
+        for cls in ('class="page-head"', 'class="filterbar"', 'class="panel'):
             self.assertIn(cls, tab_html)
         # input-filter panel + results panel
         self.assertGreaterEqual(tab_html.count('class="panel'), 2)
@@ -1543,7 +1548,7 @@ class TestLiveFlowsTabRestyle(unittest.TestCase):
 
     def test_component_classes_applied(self):
         tab = self._tab(_html())
-        self.assertIn('<div class="hero" style="grid-template-columns:1fr;', tab)
+        self.assertIn('<div class="page-head">', tab)
         # Il tab ora tiene anche le viste Ricerca, Anomalie e Per IP: ai
         # pannelli di prima (top talker, ripartizione protocolli, tabella
         # flussi) si aggiungono istogramma, query, faccette e registro della
@@ -1901,9 +1906,8 @@ class TestTransportsCollapsible(unittest.TestCase):
             self.assertIn(f'data-proto="{proto}"', self.html)
 
     def test_checkbox_stretch_regression_guard(self):
-        # Pin the Part A fix: the .form-group input/select rule must exclude
-        # checkboxes and radios, otherwise width:100% + padding-left:36px
-        # (meant to clear the .input-wrapper icon) stretches every checkbox
+        # Pin the Part A fix: the .form-group width rule must exclude
+        # checkboxes and radios, otherwise width:100% stretches every checkbox
         # row in #devTransports (and any other checkbox living inside a
         # .form-group, e.g. #aiAllowUnredacted) across the full row width.
         # CSS estratto in static/css/dashboard.css (Task 2): niente piu'
@@ -1912,14 +1916,13 @@ class TestTransportsCollapsible(unittest.TestCase):
                                  "static", "css", "dashboard.css")
         css = open(css_path, encoding="utf-8").read()
         m = re.search(
-            r'\.form-group\s+input([^,{]*),\s*\.form-group\s+select\s*\{([^}]*)\}',
+            r'\.form-group\s+:is\(input:not\(([^)]*)\),\s*select\)[^{]*\{([^}]*)\}',
             css)
         self.assertIsNotNone(m, "could not find the .form-group input/select CSS rule")
         selector_suffix, body = m.group(1), m.group(2)
         self.assertIn('[type="checkbox"]', selector_suffix)
         self.assertIn('[type="radio"]', selector_suffix)
         self.assertIn('width: 100%', body)
-        self.assertIn('padding: 8px 10px 8px 30px', body)
 
     def test_devtransports_is_a_collapsible_details_with_summary(self):
         # <details id="devTransports"> ... <summary>...</summary> ... </details>
@@ -2706,6 +2709,44 @@ class CssVariablesExist(unittest.TestCase):
         defined = set(re.findall(r"(--[\w-]+)[\"']?\s*[:,]", src))
         # --x is the placeholder name two comments use.
         self.assertEqual(set(), used - defined - {"--x"})
+
+
+class FieldsShareOneShape(unittest.TestCase):
+    """485 fields had 62 looks: every tab set its own height, corner and font."""
+
+    LOOK = re.compile(r"(?:^|;)\s*(?:height|min-height|padding(?:-\w+)?|border(?:-radius|-color)?|"
+                      r"background(?:-color)?|color|font(?:-\w+)?|box-shadow)\s*:")
+    OTHER = re.compile(r"checkbox|radio|hidden|file|color|range")
+
+    def test_no_field_sets_its_own_look_inline(self):
+        bad = []
+        for m in re.finditer(r"<(input|select|textarea)\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", frontend_source()):
+            tag = m.group()
+            kind, style = re.search(r'type="(\w+)"', tag), re.search(r'style="([^"]*)"', tag)
+            if not style or (kind and self.OTHER.match(kind.group(1))):
+                continue
+            # A text area may choose how tall it starts; the Ctrl+K box has no frame.
+            css = re.sub(r"(?:min-)?height:[^;]*", "", style.group(1)) if m.group(1) == "textarea" else style.group(1)
+            if self.LOOK.search(css) and "border:none" not in css:
+                bad.append(tag[:160])
+        self.assertEqual([], bad)
+
+    def test_no_page_rule_sets_the_look_of_a_field(self):
+        # Exceptions, each listed in DESIGN.md (Fields).
+        allowed = {
+            ".tenant-switch select",                # frame drawn by its container
+            "#tab-endpoint .loc-search input",      # the one large field
+        }
+        css = re.sub(r"/\*.*?\*/", "", _css(), flags=re.S)
+        bad = []
+        for sel, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css):
+            sel = " ".join(sel.split())
+            # A rule for one page: a class or an id, then the field itself. The
+            # height is left out: bare "input" rules size tick boxes.
+            if (re.search(r"[.#][\w-]+[^,]*\s(?:input|select|textarea)(?:\[type=\"(?:text|search|number)\"\])?$", sel)
+                    and sel not in allowed and self.LOOK.search(re.sub(r"(?:min-)?height:[^;]*", "", body))):
+                bad.append(sel)
+        self.assertEqual([], bad)
 
 
 class ButtonsShareOneShape(unittest.TestCase):

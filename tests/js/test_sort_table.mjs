@@ -47,7 +47,7 @@ function build(rows) {
         },
     };
     const th = {
-        attrs: {}, dataset: {}, style: {}, innerHTML: 'ID', children: [],
+        attrs: {}, dataset: {}, style: {}, innerHTML: 'ID', textContent: 'ID', children: [],
         getAttribute(n) { return this.attrs[n] ?? null; },
         setAttribute(n, v) { this.attrs[n] = String(v); },
         removeAttribute(n) { delete this.attrs[n]; },
@@ -64,6 +64,14 @@ function build(rows) {
 
 function order(tbody) {
     return tbody.rows.map(r => r.id);
+}
+
+// 0. A column with no title (expander, row commands) offers no sorting.
+{
+    const { table, th } = build([rule('A', 'AUD-A')]);
+    th.textContent = ' ';
+    makeTableSortable(table);
+    assert.equal(th.attrs['data-sortable'], undefined);
 }
 
 // 1. Ordinamento crescente: le righe di dettaglio seguono la loro regola.

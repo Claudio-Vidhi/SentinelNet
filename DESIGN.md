@@ -33,7 +33,7 @@ colors:
   conductor-c: "#10b981"
   conductor-d: "#a855f7"
   conductor-trace: "#f43f5e"
-  severity-critical: "#f87171"
+  severity-critical: "#fb8a8a"
   severity-high: "#fb923c"
   severity-medium: "#facc15"
   severity-low: "#34d399"
@@ -88,10 +88,28 @@ typography:
     letterSpacing: "0.16em"
   control-cap:
     fontFamily: "Saira Condensed, Arial Narrow, sans-serif"
-    fontSize: "13px"
+    fontSize: "12.5px"
     fontWeight: 600
     lineHeight: 1.25
-    letterSpacing: "0.1em"
+    letterSpacing: "0.08em"
+  control-cap-small:
+    fontFamily: "Saira Condensed, Arial Narrow, sans-serif"
+    fontSize: "11px"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "0.08em"
+  field-label:
+    fontFamily: "Saira Condensed, Arial Narrow, sans-serif"
+    fontSize: "11px"
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: "0.12em"
+  field-value:
+    fontFamily: "Azeret Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.25
+    letterSpacing: "0"
   prose:
     fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
     fontSize: "14px"
@@ -130,7 +148,8 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.control-cap}"
     rounded: "{rounded.edge}"
-    padding: "9px 14px"
+    padding: "8px 14px"
+    height: "36px"
     width: "100%"
   control-primary:
     backgroundColor: "{colors.cta-fill}"
@@ -148,13 +167,27 @@ components:
     typography: "{typography.control-cap}"
     rounded: "{rounded.edge}"
     padding: "9px 14px"
+  control-small:
+    backgroundColor: "{colors.slate-recess}"
+    textColor: "{colors.text}"
+    typography: "{typography.control-cap-small}"
+    rounded: "{rounded.edge}"
+    padding: "4px 10px"
+    height: "26px"
   field:
     backgroundColor: "{colors.slate-recess}"
     textColor: "{colors.text}"
-    typography: "{typography.data}"
-    rounded: "{rounded.square}"
-    padding: "8px 10px 8px 30px"
-    width: "100%"
+    typography: "{typography.field-value}"
+    rounded: "{rounded.edge}"
+    padding: "0 10px"
+    height: "36px"
+  filter:
+    backgroundColor: "{colors.slate-recess}"
+    textColor: "{colors.text-muted}"
+    typography: "{typography.control-cap}"
+    rounded: "{rounded.edge}"
+    padding: "6px 12px"
+    height: "36px"
   bay-panel:
     backgroundColor: "{colors.slate-surface}"
     textColor: "{colors.text}"
@@ -257,7 +290,7 @@ distinct geometry as well.
 
 - Two authored renditions of one drawing, never an inversion
 - Blue is action, lamps are state; hierarchy is weight and space
-- Softly rounded plates and controls, square fields and tags
+- Softly rounded plates, controls and fields; square tags
 - State is carried by symbol geometry first and colour second
 - Legend capitals for structure, monospace for every measured value
 - A plate grain, not a 1px bevel, carries the material
@@ -394,15 +427,19 @@ platform condensed sans there would take the system's whole voice with it.
 - **Legend Sub** (600, 15px): sub-section headings inside a bay.
 - **Pill Label** (600, 11px, uppercase, +0.1em): status pills, the title-block
   cartouche, the one-line legend. The most repeated small step in the system.
-- **Plate Label** (600, 10px, uppercase, +0.16em): field labels, table headers,
-  tags, nav group headings (+0.18em).
+- **Field Label** (600, 11px, uppercase, +0.12em): the label above a field and
+  table headers.
+- **Plate Label** (600, 10px, uppercase, +0.16em): tags, nav group headings
+  (+0.18em).
 - **Micro Tag** (600, 9px, uppercase, +0.1em): role pills and inline config chips,
   where a tag must not out-weigh the value beside it.
-- **Control Cap** (600, 13px, uppercase, +0.1em): every button and nav item.
+- **Control Cap** (600, 12.5px, uppercase, +0.08em): every button and tab; 11px on
+  a small button, 12px on a filter.
+- **Nav Item** (500, 14px, +0.04em, as written): the sidebar entries.
 - **Prose** (platform stack, 400, 14px/1.55): explanatory copy, capped at 66ch.
 - **Reading** (Azeret Mono 500, 30px, -0.02em): an instrument's value.
 - **Data** (Azeret Mono 400, 12.5px): every table cell, every measured value,
-  every time stamp — set with `tabular-nums` so columns align.
+  every time stamp — set with `tabular-nums` so columns align. 13px inside a field.
 
 ### Named Rules
 
@@ -491,8 +528,7 @@ strength stays legible and adjustable.
 ## Shapes
 
 Three radii: 8px on plates (`--radius-lg`, `--card-border-radius`), 6px on controls
-(`--radius`, `--edge`) and on the fields that share a row with them, 0 on tags,
-modals and the login card. A fourth value is drift. `--radius-xl` (12px) is for
+and fields (`--radius`, `--edge`), 0 on tags, modals and the login card. A fourth value is drift. `--radius-xl` (12px) is for
 floating map bars and count badges only.
 
 The other curves in the system are the **lamp lens** (a perfect circle) and the
@@ -508,7 +544,7 @@ from the bus, an isolator on the dropper, and a labelled node beneath it.
 
 ### Named Rules
 
-**The Three Radii Rule.** 8 for a plate, 6 for a control or the field beside it, 0
+**The Three Radii Rule.** 8 for a plate, 6 for a control or a field, 0
 for the rest. If a new
 element needs another value, it is probably one of those three.
 
@@ -520,12 +556,16 @@ One shape per function, whatever page it is on:
 
 | Function | Shape |
 |---|---|
+| Type a value, or choose from a list | the field: 36px, one look (see Fields) |
 | Action in a page header or beside a field | `.btn`, 36px like the field |
-| Action in a table row or a panel title | `.btn-small`, 25px, on one line |
+| Action in a table row or a panel title | `.btn-small`, 26px, on one line; never a bare text link |
+| The same few actions on every row | `.inv-icon-btn`, 28px, icon with a name for screen readers |
 | Change view | the tab: 38px, blue underline, no shadow |
 | Pick one of a few values | `.seg` |
-| Filter on or off | `.chip-choice` |
+| Filter on or off | `.chip-choice`, 36px; on = relief fill, blue frame |
+| Page title | `.page-head`: 25px, as written, no plate around it, no icon |
 | Dialog footer | `.modal-actions`: cancel, then the main action, on the right |
+| Close a dialog | a `<button class="modal-close">`, never a bare icon |
 
 The size comes from the class, never from an inline style
 (`tests/test_ui_revamp.py` checks it). Page commands sit to the right of the title,
@@ -538,9 +578,10 @@ and the tabs of a page come below it.
 - **Destructive:** outlined in fault, filling only on hover or deliberate focus,
   and separated by the isolation gap.
 - **Disabled:** recessed surface, soft ink, no hover response.
-- **Icon control:** 28px, scored border, ink on hover.
-- **Touch:** everyday controls grow to 44px when the pointer is coarse. A control
-  that appears on hover must be visible where there is no hover.
+- **Icon control:** 28px, 6px radius, ink on hover.
+- **Touch:** buttons, fields and filters grow together to 44px when the pointer is
+  coarse; small buttons keep their size. A control that appears on hover must be
+  visible where there is no hover.
 
 - **Opening and closing:** never the browser's triangle. A section opens from its
   whole row and carries a chevron on the right (`.sum-row`); a short detail says
@@ -550,11 +591,41 @@ and the tabs of a page come below it.
 
 ### Fields
 
-Recessed surface, scored border, pressed inner shadow, data face at 13px. Focus
-takes a solid 2px blue outline inset by 1px plus a blue border, never a glow. No
-inline `outline: none`: `scripts/check_a11y.py` fails on it. Labels are plate labels above the
-field. **Checkboxes and radios are excluded from the width and padding rules by
-explicit `:not()` selectors**, pinned by a regression test.
+One look for everything the user types in or picks from: text, number, date,
+search, dropdown, text area and the trigger of a multiple choice. It is written once
+in `static/css/dashboard.css` (section 9) and reaches every field with no class.
+
+| Property | Value |
+|---|---|
+| Height | 36px, 44px on touch; a text area grows from there |
+| Corner | 6px (`--radius`) |
+| Ground | recess (`--surface-2`), inner shadow |
+| Border | 1px score (`--border`), soft ink on hover |
+| Text | data face, 13px, regular, as typed |
+| Padding | 10px; 30px on the left only when there is an icon in the field |
+| Dropdown | the same field, chevron on the right |
+| Focus | solid 2px blue outline inset by 1px plus a blue border, never a glow |
+| Disabled | 60% opacity |
+
+**The One Field Rule.** A page sets the width and the margin of a field and nothing
+else: no height, padding, colour, border or font, neither inline nor in a rule of its
+own. `tests/test_ui_revamp.py` fails on both. Three fields differ, for a reason:
+
+- the tenant switch in the sidebar, whose frame is the box around it;
+- the Endpoint search, 44px and 15px, the first thing to use on that page;
+- a value inside an inventory row (`.inv-inline-select`), plain text until used.
+
+No inline `outline: none`: `scripts/check_a11y.py` fails on it. Labels are field
+labels above the field. A placeholder that is only an example value
+carries no "e.g." and needs no translation; any word goes through
+`data-i18n-placeholder`. **Checkboxes and radios are excluded from these rules by
+explicit `:not()` selectors**, pinned by a regression test, and stand to the left of
+their label.
+
+### Dialogs
+
+Square plate with a relief title strip. A dialog never leaves the screen: when it is
+taller than the window it scrolls, and the title and the X stay in sight.
 
 ### Schedules (tables)
 
@@ -563,7 +634,8 @@ arrow (↑ ↓), not the chevron that means open. Cells in the data face at
 12.5px with scored bottom rules. Hover fills the row to relief. A row with
 unsaved edits takes a caution wash and a 1px caution border-left; a disabled row
 drops to 55% opacity with a neutral rule. Wrapped in a scored container that
-scrolls on its own.
+scrolls on its own. On a desktop the commands of an inventory row stay fixed on the
+right while the rest scrolls. A column of commands has no sort arrow.
 
 ### Lamps and status pills
 
@@ -573,7 +645,7 @@ matching hairline. Four states, four geometries — see Colors.
 
 ### Bay index (navigation)
 
-See Layout. Group headings are scored; items are control caps; the active item is
+See Layout. Group headings are scored; items are nav items; the active item is
 marked with a blue spine.
 
 ### One-line diagram (signature component)
@@ -611,7 +683,9 @@ right-aligned numeral of fixed width so a column of readings aligns.
   `@font-face`. The exe bundles `static/` wholesale, so it ships automatically.
 - **Do** resolve tokens through `cssVar()` before handing a colour to a canvas
   library (vis.js, xterm.js) — those cannot parse `var()`.
-- **Do** give a destructive control its 18px of isolation.
+- **Do** give a destructive control its 18px of isolation. In a table row the small
+  button with red text is enough: the confirmation follows.
+- **Do** leave a new field without a class or a style: it already looks right.
 - **Do** say why a section is empty or withheld, rather than removing it.
 - **Do** add both an `it` and an `en` entry to `static/js/i18n.js` for every new
   string.
@@ -623,6 +697,7 @@ right-aligned numeral of fixed width so a column of readings aligns.
 - **Don't** put a coloured stripe or a tinted icon square on a panel. They are the
   template look.
 - **Don't** add a fourth radius, or a shadow inside a plate.
+- **Don't** restyle a field or a button for one page. Change the shared rule, or use it as it is.
 - **Don't** animate `width`, `height`, `padding` or `margin`.
 - **Don't** use the CVSS ramp for anything that is not a CVSS rating.
 - **Don't** let a `background:` shorthand overwrite a surface — use
