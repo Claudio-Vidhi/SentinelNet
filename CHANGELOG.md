@@ -10,6 +10,8 @@ happened — `git log --grep="chore(release)"` is the record for those.
 
 ## [Unreleased]
 
+## [0.80.0] - 2027-01-01
+
 ### Fixed
 
 - Notifications: the tenants can be chosen. The list was always empty, so the scope
