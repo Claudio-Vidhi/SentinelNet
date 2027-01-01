@@ -220,6 +220,13 @@ class TriageFlowLogRowOpens(unittest.TestCase):
                               capture_output=True, text=True, cwd=_REPO_ROOT)
         self.assertEqual(0, proc.returncode, proc.stderr or proc.stdout)
 
+    @unittest.skipUnless(shutil.which("node"), "node non disponibile")
+    def test_the_lamp_is_green_only_with_a_known_source(self):
+        harness = os.path.join(_REPO_ROOT, "tests", "js", "test_siem_source_badge.mjs")
+        proc = subprocess.run([shutil.which("node"), harness],
+                              capture_output=True, text=True, cwd=_REPO_ROOT)
+        self.assertEqual(0, proc.returncode, proc.stderr or proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

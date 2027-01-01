@@ -8,6 +8,8 @@
     let _flowSiemFacets = null;
     let _flowSiemHistogram = [];
     let _isStreaming = true;
+    /** What is known of the syslog listener. @type {'unknown'|'none'|'live'} */
+    let _siemSource = 'unknown';
     let _activeQuery = '';
     let _streamTimer = null;
     let _selectedEventId = null;
@@ -115,6 +117,24 @@
         }, 5000);
     }
 
+    // The lamp is about the listener, not about the Pause button alone: green only
+    // when a listener is known to run. A viewer may not read that state.
+    function renderSiemBadge() {
+        const badge = document.getElementById('flowSiemStreamBadge');
+        if (!badge) return;
+        const [cls, led, key] = !_isStreaming ? ['warn', 'led-warning', 'flowBadgePaused']
+            : _siemSource === 'live' ? ['ok', 'led-success', 'flowBadgeLive']
+            : _siemSource === 'none' ? ['idle', 'led-discovered', 'obsNoSource']
+            : ['idle', 'led-discovered', 'flowBadgeUnknown'];
+        badge.className = `status ${cls}`;
+        badge.innerHTML = `<span class="led ${led}"></span><span data-i18n="${key}">${escapeHtml(tr(key))}</span>`;
+    }
+
+    function setSiemSource(state) {
+        _siemSource = state;
+        renderSiemBadge();
+    }
+
     function toggleSiemStream() {
         _isStreaming = !_isStreaming;
         const btn = document.getElementById('btnFlowSiemStream');
@@ -126,11 +146,7 @@
                     : (tr('flowResumeStream'))
             }`;
         }
-        const badge = document.getElementById('flowSiemStreamBadge');
-        if (badge) {
-            badge.className = `status ${_isStreaming ? 'ok' : 'warn'}`;
-            badge.innerHTML = `<span class="led ${_isStreaming ? 'led-success' : 'led-warning'}"></span>${_isStreaming ? 'LIVE TAIL' : 'PAUSED'}`;
-        }
+        renderSiemBadge();
     }
 
     function filterSiemEvents() {
@@ -348,6 +364,7 @@
     window.loadFlowSiemTab = loadFlowSiemTab;
     window.siemTenantParam = siemTenantParam;
     window.toggleSiemStream = toggleSiemStream;
+    window.setSiemSource = setSiemSource;
     window.filterSiemEvents = filterSiemEvents;
     window.applySiemFilter = applySiemFilter;
     window.toggleEventDrawer = toggleEventDrawer;

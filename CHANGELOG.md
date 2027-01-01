@@ -27,6 +27,10 @@ happened — `git log --grep="chore(release)"` is the record for those.
 - On Firewall Hygiene long CLI previews scroll inside their card, and the commands of
   a Blueprint location stay in sight. FortiGate shows no empty plates before the first
   query, and a menu group with nothing to open is hidden.
+- The lamp on Traffic is green only when a syslog listener is known to run. It was
+  green for a viewer with no listener, and for an administrator after Pause and Resume.
+- Without a connected FortiGate, who is not an administrator is told to ask one, not to
+  use a button they do not have.
 - In the dark theme, critical CVE pills, links in the Blueprint checks and the numbers
   of the MCP guide are readable.
 - With the interface in English, the audit checklist, the probe agent panel,

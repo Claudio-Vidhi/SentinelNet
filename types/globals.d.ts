@@ -53,6 +53,7 @@ declare var siemTenantParam: any;
 declare var suppressSiemAlert: any;
 declare var toggleEventDrawer: any;
 declare var toggleSiemStream: any;
+declare var setSiemSource: any;
 
 // interfaces.js
 declare var loadInterfacesTab: any;

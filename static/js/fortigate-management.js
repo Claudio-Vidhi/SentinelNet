@@ -1481,7 +1481,9 @@ function syncFgtKillButton() {
 
 // Empty view without a target: how to add the first one, or pick one.
 function fgtNoTargetText() {
-    return tr(fgtTargetsCache.length ? 'fgtNoTargetSelected' : 'fgtNoTargetYet');
+    if (fgtTargetsCache.length) return tr('fgtNoTargetSelected');
+    // Only an administrator has the button the first text points to.
+    return tr(isAdminRole(currentRole) ? 'fgtNoTargetYet' : 'fgtNoTargetAskAdmin');
 }
 
 async function onFgtTargetSelectChange(e) {

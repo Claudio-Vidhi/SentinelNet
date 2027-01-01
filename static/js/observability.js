@@ -627,17 +627,18 @@
         if (!banner) return;
         try {
             const res = await apiFetch('/api/observability/health');
-            // 403: not an admin, nothing to say. No response: apiFetch already told the user.
-            if (!res || res.status === 403) { banner.style.display = 'none'; return; }
+            // 403: not an admin, so the lamp says the state is not available and the
+            // banner has nothing to add. No response: apiFetch already told the user.
+            if (!res || res.status === 403) {
+                window.setSiemSource?.('unknown');
+                banner.style.display = 'none';
+                return;
+            }
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const h = await res.json();
             const listeners = h.listeners || {};
             const anyActive = Object.values(listeners).some(l => l && l.active);
-            const badge = document.getElementById('flowSiemStreamBadge');
-            if (badge && !(h.enabled && anyActive)) {
-                badge.className = 'status idle';
-                badge.innerHTML = `<span class="led led-discovered"></span>${escapeHtml(tr('obsNoSource'))}`;
-            }
+            window.setSiemSource?.(h.enabled && anyActive ? 'live' : 'none');
             if (!h.enabled) {
                 banner.textContent = tr('obsObservabilityDisabledNoListener');
                 banner.style.display = 'block';
@@ -648,6 +649,7 @@
                 banner.style.display = 'none';
             }
         } catch (e) {
+            window.setSiemSource?.('unknown');
             banner.textContent = tr('obsHealthUnavailable');
             banner.style.display = 'block';
         }
