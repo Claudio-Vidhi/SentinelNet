@@ -70,9 +70,8 @@ class TestModalManager(unittest.TestCase):
 
     def test_no_module_uses_the_browser_boxes(self):
         # 152 of them ignored the theme and the language of the interface.
-        # report-paginate.js runs inside the exported report, without the app.
         native = re.compile(r"(?<![.\w'\"`])(?:window\.)?(?:alert|confirm|prompt)\(")
-        bad = [f"{p.name}:{no}" for p in sorted(JS_DIR.glob("*.js")) if p.name not in ("report-paginate.js", "i18n.js")
+        bad = [f"{p.name}:{no}" for p in sorted(JS_DIR.glob("*.js")) if p.name != "i18n.js"
                for no, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
                if not line.lstrip().startswith(("//", "*", "/*")) and native.search(line.split(" // ")[0])]
         self.assertEqual([], bad)

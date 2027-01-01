@@ -9,6 +9,7 @@ from routers.deps import require_tab
 from pydantic import BaseModel
 
 from routers.deps import get_current_user, require_unscoped_admin, require_operator
+from core.server_texts import localize_html, source_text
 from services import audit_checklist
 
 router = APIRouter(dependencies=[Depends(require_tab("tab-netsec-audit"))], prefix="/api/audit-checklist", tags=["Audit Checklist"])
@@ -98,7 +99,7 @@ def update_template_item(
     template_id: int, ref: str, req: TemplateItemRequest, current_user=Depends(require_unscoped_admin)
 ) -> Dict[str, Any]:
     """Modifica una domanda del template di audit (solo amministratori)."""
-    fields = req.model_dump(exclude_none=True)
+    fields = {k: source_text(v) for k, v in req.model_dump(exclude_none=True).items()}
     fields.pop("ref", None)
     try:
         return audit_checklist.update_template_item(template_id, ref, **fields)
@@ -216,6 +217,6 @@ def get_audit_report(engagement_id: int, current_user=Depends(get_current_user))
     """Genera e restituisce la relazione di audit in formato HTML."""
     try:
         html_content = audit_checklist.generate_audit_relazione(engagement_id)
-        return Response(content=html_content, media_type="text/html")
+        return Response(content=localize_html(html_content), media_type="text/html")
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

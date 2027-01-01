@@ -27,6 +27,7 @@ from core import net_ssh
 from core import ssh_legacy
 from security import crypto_vault
 from security.security_manager import log_audit
+from core.server_texts import server_text
 from core.app_settings import get_app_settings
 from routers.inventory import DevicePair
 from routers.deps import require_operator, assert_device_allowed, assert_group_allowed, user_group_scope
@@ -329,17 +330,17 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
         _ws_tokens.pop(k, None)
         
     if not otp or otp not in _ws_tokens:
-        await websocket.send_text("[Errore Autenticazione] Token OTP non valido o scaduto. Connessione rifiutata.\r\n")
+        await websocket.send_text(server_text("[Errore Autenticazione] Token OTP non valido o scaduto. Connessione rifiutata.\r\n"))
         await websocket.close(code=1008)
         return
 
     username_from_otp, timestamp = _ws_tokens.pop(otp)
     if now - timestamp > 30:
-        await websocket.send_text("[Errore Autenticazione] Token OTP scaduto. Connessione rifiutata.\r\n")
+        await websocket.send_text(server_text("[Errore Autenticazione] Token OTP scaduto. Connessione rifiutata.\r\n"))
         await websocket.close(code=1008)
         return
 
-    await websocket.send_text(f"[1/3] Risoluzione apparato e credenziali ({ip})...\r\n")
+    await websocket.send_text(server_text(f"[1/3] Risoluzione apparato e credenziali ({ip})...\r\n"))
 
     # L'OTP non passa da ``get_current_user``, quindi i controlli che quello fa
     # per le rotte HTTP vanno rifatti qui: un account cancellato ha ruolo None
@@ -347,7 +348,7 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
     # passare proprio perche' la sua lista di sedi e' vuota.
     _role = user_manager.get_role(username_from_otp)
     if _role is None or user_manager.is_disabled(username_from_otp):
-        await websocket.send_text("[Accesso Negato] Account non attivo.\r\n")
+        await websocket.send_text(server_text("[Accesso Negato] Account non attivo.\r\n"))
         await websocket.close(code=1008)
         return
 
@@ -358,11 +359,11 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
         device = assert_device_allowed({"sub": username_from_otp, "role": _role}, ip, tenant or None)
     except HTTPException as e:
         reason = ("Sede non consentita per il tuo profilo." if e.status_code == 403 else e.detail)
-        await websocket.send_text(f"[Accesso Negato] {reason}\r\n")
+        await websocket.send_text(server_text(f"[Accesso Negato] {reason}\r\n"))
         await websocket.close(code=1008)
         return
     if not device:
-        await websocket.send_text("[Errore] Dispositivo non trovato in inventario.\r\n")
+        await websocket.send_text(server_text("[Errore] Dispositivo non trovato in inventario.\r\n"))
         await websocket.close()
         return
 
@@ -374,7 +375,7 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
         username, password, _ = core_engine.get_device_credentials(device)
     except (core_engine.CredentialResolveError,
             core_engine.CredentialDecryptError) as e:
-        await websocket.send_text(f"\r\n[Errore Credenziali] {e}\r\n")
+        await websocket.send_text(server_text(f"\r\n[Errore Credenziali] {e}\r\n"))
         await websocket.close(code=1008)
         return
 
@@ -386,13 +387,13 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
     if cli_kind != 'ssh':
         # Puntare paramiko a una porta Telnet darebbe di nuovo l'errore
         # "banner", cioè il sintomo meno leggibile per la causa più banale.
-        await websocket.send_text(
+        await websocket.send_text(server_text(
             f"\r\n[Errore] Il dispositivo dichiara il trasporto CLI "
-            f"'{cli_kind}': il terminale interattivo supporta solo SSH.\r\n")
+            f"'{cli_kind}': il terminale interattivo supporta solo SSH.\r\n"))
         await websocket.close()
         return
 
-    await websocket.send_text(f"[2/3] Connessione SSH a {username}@{ip}:{ssh_port}...\r\n")
+    await websocket.send_text(server_text(f"[2/3] Connessione SSH a {username}@{ip}:{ssh_port}...\r\n"))
 
     # Same bastion hop, and same check of who answers, as every netmiko session
     # (core/net_ssh.py): paramiko here is raw.
@@ -401,7 +402,7 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
             net_ssh.host_key_scope, ip, ssh_port, device.get("Group"))
     except Exception as e:
         with contextlib.suppress(WebSocketDisconnect):
-            await websocket.send_text(f"\r\n[Errore Connessione] {_ssh_failure_hint(e)}\r\n")
+            await websocket.send_text(server_text(f"\r\n[Errore Connessione] {_ssh_failure_hint(e)}\r\n"))
             await websocket.close()
         return
 
@@ -426,8 +427,8 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
         connected = True
     except paramiko.AuthenticationException:
         # 3. L'autenticazione è fallita! Chiediamo la password manualmente nel terminale
-        await websocket.send_text(f"\r\n[Errore Autenticazione] Credenziali non valide per l'utente '{username}'.\r\n")
-        await websocket.send_text(f"Inserisci la password per {username}@{ip}: ")
+        await websocket.send_text(server_text(f"\r\n[Errore Autenticazione] Credenziali non valide per l'utente '{username}'.\r\n"))
+        await websocket.send_text(server_text(f"Inserisci la password per {username}@{ip}: "))
         
         # Buffer temporaneo per leggere la digitazione dell'utente
         manual_password = ""
@@ -435,7 +436,7 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
             try:
                 data = await websocket.receive_text()
                 if data in ("\r", "\n"):
-                    await websocket.send_text("\r\n[Ritentando connessione...]\r\n")
+                    await websocket.send_text(server_text("\r\n[Ritentando connessione...]\r\n"))
                     break
                 elif data == "\x7f": # Gestione del tasto backspace
                     manual_password = manual_password[:-1]
@@ -450,7 +451,7 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
             connected = True
         except Exception as e:
             with contextlib.suppress(WebSocketDisconnect):
-                await websocket.send_text(f"\r\n[Accesso Negato] {_ssh_failure_hint(e)}\r\n")
+                await websocket.send_text(server_text(f"\r\n[Accesso Negato] {_ssh_failure_hint(e)}\r\n"))
                 await websocket.close()
             return
 
@@ -460,13 +461,13 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
         # then logs as an unhandled ASGI exception.
         with contextlib.suppress(WebSocketDisconnect):
             offer = getattr(getattr(client, "_transport", None), "remote_offer", None)
-            await websocket.send_text(f"\r\n[Errore Connessione] {_ssh_failure_hint(e, offer)}\r\n")
+            await websocket.send_text(server_text(f"\r\n[Errore Connessione] {_ssh_failure_hint(e, offer)}\r\n"))
             await websocket.close()
             return
 
     # 5. Connessione riuscita, apriamo la shell interattiva!
     if connected:
-        await websocket.send_text(f"[3/3] Allocazione shell PTY... [Pronto]\r\n\r\n")
+        await websocket.send_text(server_text(f"[3/3] Allocazione shell PTY... [Pronto]\r\n\r\n"))
         chan = client.invoke_shell()
         chan.settimeout(0.0)
 
@@ -486,10 +487,10 @@ async def ws_terminal(websocket: WebSocket, ip: str, tenant: str = ""):
                             if _cmd and not command_allowed(_cmd, _ws_user):
                                 # Annulla la riga sullo switch (kill-line) e avvisa
                                 chan.send(b"\x15")
-                                await websocket.send_text(
+                                await websocket.send_text(server_text(
                                     "\r\n[Comando bloccato] Operazione non consentita "
                                     "per motivi di sicurezza (in blacklist).\r\n"
-                                )
+                                ))
                                 log_audit(
                                     f"Comando da terminale bloccato per blacklist "
                                     f"('{_cmd}') su '{ip}' "

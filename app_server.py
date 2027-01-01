@@ -13,7 +13,7 @@ import webbrowser
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from contextlib import asynccontextmanager
@@ -170,7 +170,26 @@ async def lifespan(app: "FastAPI"):
 
 from core.version import __version__
 
-app = FastAPI(title="SentinelNet API", version=__version__, lifespan=lifespan)
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from core.server_texts import LanguageMiddleware, LocalizedJSONResponse, localize
+
+app = FastAPI(title="SentinelNet API", version=__version__, lifespan=lifespan,
+              default_response_class=LocalizedJSONResponse)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_error(request: Request, exc: StarletteHTTPException):
+    exc.detail = localize(exc.detail, sentence=True)
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(request: Request, exc: RequestValidationError):
+    return LocalizedJSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
 
 from core.device_credentials import CredentialDecryptError, CredentialResolveError
 
@@ -181,20 +200,20 @@ from core.device_credentials import CredentialDecryptError, CredentialResolveErr
 @app.exception_handler(CredentialResolveError)
 @app.exception_handler(CredentialDecryptError)
 async def _credential_error(request: Request, exc: Exception):
-    return JSONResponse(status_code=409, content={"detail": str(exc)})
+    return LocalizedJSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 # A device connection attempted in demo mode, from any route that lets it
 # propagate (core/demo_guard.py).
 @app.exception_handler(demo_guard.DemoModeError)
 async def _demo_mode_error(request: Request, exc: Exception):
-    return JSONResponse(status_code=409, content={"detail": demo_guard.MESSAGE})
+    return LocalizedJSONResponse(status_code=409, content={"detail": demo_guard.MESSAGE})
 
 
 @app.middleware("http")
 async def demo_mode_middleware(request: Request, call_next):
     if demo_guard.blocked(request.method, request.url.path):
-        return JSONResponse(status_code=409, content={"detail": demo_guard.MESSAGE})
+        return LocalizedJSONResponse(status_code=409, content={"detail": demo_guard.MESSAGE})
     return await call_next(request)
 
 @app.get("/api/version")
@@ -410,7 +429,7 @@ async def rate_limit_middleware(request: Request, call_next):
             hits = [t for t in _rate_hits.get(ip, []) if now - t < _RATE_LIMIT_WINDOW_S]
             if len(hits) >= _RATE_LIMIT_MAX:
                 _rate_hits[ip] = hits
-                return JSONResponse(
+                return LocalizedJSONResponse(
                     status_code=429,
                     content={"detail": "Troppe richieste: rallentare."},
                 )
@@ -421,6 +440,8 @@ async def rate_limit_middleware(request: Request, call_next):
 # Ultimo middleware aggiunto = piu' esterno: comprime il corpo finale.
 # I JS pesano (topology.js ~175KB) e la LAN di gestione spesso e' lenta.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+# Last added, so outermost: every handler and middleware below knows the language.
+app.add_middleware(LanguageMiddleware)
 
 def get_resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):

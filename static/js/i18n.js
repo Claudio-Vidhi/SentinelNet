@@ -11153,9 +11153,16 @@ function tr(key, vars) {
     return s;
 }
 
+// The server writes its messages in this language (core/server_texts.py).
+function tellServerLanguage() {
+    document.cookie = `sentinelnet_lang=${currentLang}; path=/; max-age=31536000; samesite=lax`;
+}
+tellServerLanguage();
+
 function changeLanguage(lang) {
     currentLang = lang;
     localStorage.setItem("sentinelnet_lang", lang);
+    tellServerLanguage();
     document.documentElement.lang = lang;
     // The words after a short <summary> are CSS content (dashboard.css, Disclosure).
     document.documentElement.style.setProperty('--sum-show', JSON.stringify(tr('uiShow')));

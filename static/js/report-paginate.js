@@ -113,11 +113,13 @@ function downloadPdf() {
 }
 
 function downloadDocx() {
-    if (window.parent && typeof window.parent.downloadModalDocx === 'function') {
-        window.parent.downloadModalDocx();
-    } else {
-        alert('Esportazione DOCX disponibile dal pannello principale.');
-    }
+    window.parent.downloadModalDocx();
+}
+
+// Only the application can make the Word file: a report opened on its own does
+// not offer it.
+if (!(window.parent && typeof window.parent.downloadModalDocx === 'function')) {
+    document.querySelectorAll('[onclick^="downloadDocx"]').forEach(function(b) { b.remove(); });
 }
 
 function downloadHtml() {

@@ -12,6 +12,7 @@ tooling. Report-only by default; --strict exits 1 for CI-style gating.
 
 Usage:  uv run python scripts/check_i18n_coverage.py [--strict]
 """
+import ast
 import re
 import sys
 from html.parser import HTMLParser
@@ -121,6 +122,61 @@ def scan_template(html: str):
     return p.hits
 
 
+# What the server writes in Italian needs its English in core/server_texts.py.
+SERVER_DIRS = ("ai", "collectors", "core", "drivers", "fw_analyzers", "observability",
+               "redundancy", "routers", "security", "services")
+SERVER_FIELDS = {"error", "message", "detail", "warning", "note", "reason", "hint", "msg"}
+SERVER_ITALIAN_RE = re.compile(
+    r"[àèéìòù]|\b(?:non|del|della|dello|dei|delle|degli|per|gli|una?|e'|con|di|nel|nella|sono|"
+    r"gia'|deve|obbligatori[oa]|nessun[oa]?|impossibile|errore|trovat[oa]|apparato|dispositivo|"
+    r"utente|mancante|mancanti|scadut[oa]|sonda|sede|sedi|negat[oa]|permessi|configurazione|"
+    r"inesistente|sconosciut[oaie]|fallit[oa]|troppo|troppi|troppe|massimo)\b", re.I)
+SERVER_ENGLISH_RE = re.compile(
+    r"\b(?:the|is|not|of|for|with|must|already|found|failed|cannot|only|this|and|are|invalid|"
+    r"required|missing|unknown)\b", re.I)
+
+
+def _template(node):
+    """The sentence of an expression, with {} where a value goes. None: not text."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(str(v.value) if isinstance(v, ast.Constant) else "{}" for v in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _template(node.left), _template(node.right)
+        if left is None and right is None:
+            return None
+        return ("{}" if left is None else left) + ("{}" if right is None else right)
+    return None
+
+
+def server_texts_missing(source: str, known):
+    """Italian sentences raised or returned by a server module with no English."""
+    out = []
+    for node in ast.walk(ast.parse(source)):
+        values = []
+        if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+            values = list(node.exc.args) + [k.value for k in node.exc.keywords if k.arg in SERVER_FIELDS]
+        elif isinstance(node, ast.Dict):
+            values = [v for k, v in zip(node.keys, node.values)
+                      if isinstance(k, ast.Constant) and k.value in SERVER_FIELDS]
+        for value in values:
+            for one in ([value.body, value.orelse] if isinstance(value, ast.IfExp) else [value]):
+                text = _template(one)
+                if (text and text not in known and len(SERVER_ITALIAN_RE.findall(text))
+                        > len(SERVER_ENGLISH_RE.findall(text))):
+                    out.append(f"{one.lineno}: {text[:90]}")
+    return out
+
+
+def scan_server():
+    sys.path.insert(0, str(ROOT))
+    from core.server_texts import EN
+    return [f"{p.relative_to(ROOT).as_posix()}:{h}" for d in SERVER_DIRS
+            for p in sorted((ROOT / d).rglob("*.py"))
+            for h in server_texts_missing(p.read_text(encoding="utf-8"), EN)]
+
+
 def scan_file(path: Path) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     flag = len(FLAG_TERNARY_RE.findall(text)) if FLAG_DECL_RE.search(text) else 0
@@ -159,6 +215,10 @@ def main(argv) -> int:
     print(f"Testo italiano visibile fuori dal dizionario: {len(untranslated)}")
     for hit in untranslated:
         print(f"  {hit}")
+    server = scan_server()
+    print(f"Messaggi del server senza inglese (core/server_texts.py): {len(server)}")
+    for hit in server:
+        print(f"  {hit}")
     if offenders:
         print("\nPer file:")
         for name, counts in offenders:
@@ -166,10 +226,10 @@ def main(argv) -> int:
                   f"italian_alert={counts['italian_alerts']}")
         print("\nObiettivo: zero ternarie inline e zero alert hardcoded — "
               "ogni stringa passa dal dizionario i18n.js (it + en).")
-    elif not untranslated:
+    elif not untranslated and not server:
         print("Copertura completa: nessuna stringa fuori dal dizionario.")
 
-    if strict and (offenders or untranslated):
+    if strict and (offenders or untranslated or server):
         return 1
     return 0
 

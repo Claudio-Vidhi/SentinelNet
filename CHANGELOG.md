@@ -38,6 +38,11 @@ happened — `git log --grep="chore(release)"` is the record for those.
   empty table before the first search.
 - Screen readers: the commands of a Config analysis card are outside the row that opens
   it, each menu group is a list of its own, and code boxes scroll from the keyboard.
+- With the interface in English the server answers in English too: errors, notes of the
+  configuration converter, routing and diagnosis warnings, the terminal, the questions
+  of the audit checklist and its report. Scripts that call the API still get Italian.
+- A compliance report opened outside the application no longer shows a Word button that
+  cannot work.
 - In the dark theme, critical CVE pills, links in the Blueprint checks and the numbers
   of the MCP guide are readable.
 - With the interface in English, the audit checklist, the probe agent panel,

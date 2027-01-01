@@ -198,11 +198,14 @@ not to a cloud service, when the inventory is a customer's.
 4. `uv run python scripts/check_no_private_data.py` clean. `Dev` and `master`
    carry the same tree, so anything committed is published: this is what
    stands between a customer's addresses and GitHub.
-5. New data files added to `SentinelNet.spec`, verified in source / exe / Docker.
-6. Documentation touched by the change updated (see the maintenance rule in
+5. A new message of the server, written in Italian, has its English in
+   `core/server_texts.py`: `uv run python scripts/check_i18n_coverage.py --strict`
+   names the missing ones.
+6. New data files added to `SentinelNet.spec`, verified in source / exe / Docker.
+7. Documentation touched by the change updated (see the maintenance rule in
    [README.md](README.md)); a decision that changes an invariant gets an
    [ADR](adr/).
-7. `graphify update .` to keep the knowledge graph current.
+8. `graphify update .` to keep the knowledge graph current.
 
 ---
 
